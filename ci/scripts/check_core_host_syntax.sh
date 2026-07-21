@@ -41,7 +41,7 @@ while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$ROOT_DIR/Core/Src"
 
 gcc "${COMMON[@]}" -DECU_BUILD_PROFILE=0 "${INCLUDES[@]}" "${SOURCES[@]}"
 gcc "${COMMON[@]}" -DECU_BUILD_PROFILE=1 -DECU_BSPD_INTERFACE_3V3_VALIDATED=1 \
+  -DECU_CM200_CAN_CONTRACT_VALIDATED=1 \
   "${INCLUDES[@]}" "${SOURCES[@]}"
 
 echo "Full ECU application syntax check passed for bench and vehicle profiles."
-
