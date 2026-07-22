@@ -112,6 +112,20 @@ static void test_power_limit_frames(void)
     CHECK(s.minimum_core_temp_c == 22);
     CHECK(s.thermal_energy_to_target_dWh == 264u);
     CHECK(s.r0_bootstrap_progress_pct == 65u);
+
+    uint8_t bindings[8] = { 0x23u, 0x15u, 0xE2u, 0x64u,
+                            0x02u, 0x41u, 0x3Fu, 0u };
+    ams_can_frame_t bindingsf = power_frame(AMS_POWER_CAN_ID_BINDINGS,
+                                             bindings);
+    CHECK(ams_dash_decode_frame(&s, &bindingsf, 100u));
+    CHECK(s.envelope_discharge_binding[0] == 1u);
+    CHECK(s.envelope_discharge_binding[1] == 5u);
+    CHECK(s.envelope_discharge_binding[2] == 14u);
+    CHECK(s.envelope_charge_binding[0] == 2u);
+    CHECK(s.envelope_charge_binding[2] == 4u);
+    CHECK(s.envelope_discharge_segment[2] == 4u);
+    CHECK(s.envelope_charge_segment[2] == 0x0Fu);
+
     CHECK(!ams_dash_power_data_stale(&s, 350u, 250u));
     CHECK(ams_dash_power_data_stale(&s, 351u, 250u));
 

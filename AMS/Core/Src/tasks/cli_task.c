@@ -2940,11 +2940,11 @@ int get_power_diag(int argc, char *argv[])
              (double)snapshot.discharge_power_w_1s,
              (double)snapshot.charge_power_w_1s,
              ams_sop_binding_name((ams_sop_binding_t)
-                                  snapshot.discharge_binding_1s),
-             (unsigned)snapshot.discharge_limiting_segment_1s,
+                                  snapshot.discharge_binding[1]),
+             (unsigned)snapshot.discharge_limiting_segment[1],
              ams_sop_binding_name((ams_sop_binding_t)
-                                  snapshot.charge_binding_1s),
-             (unsigned)snapshot.charge_limiting_segment_1s);
+                                  snapshot.charge_binding[1]),
+             (unsigned)snapshot.charge_limiting_segment[1]);
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,

@@ -13,12 +13,24 @@ extern "C" {
 #endif
 
 #define AMS_POWER_CAN_PROTOCOL_VERSION 2u
-#define AMS_POWER_CAN_DCL_ID      0x684u
-#define AMS_POWER_CAN_CCL_ID      0x685u
-#define AMS_POWER_CAN_SOH_ID      0x686u
-#define AMS_POWER_CAN_ENVELOPE_ID 0x687u
-#define AMS_POWER_CAN_STRATEGY_ID 0x689u
-#define AMS_POWER_CAN_MAX_AGE_MS  250u
+#define AMS_POWER_CAN_DCL_ID       0x684u
+#define AMS_POWER_CAN_CCL_ID       0x685u
+#define AMS_POWER_CAN_SOH_ID       0x686u
+#define AMS_POWER_CAN_ENVELOPE_ID  0x687u
+#define AMS_POWER_CAN_STRATEGY_ID  0x689u
+#define AMS_POWER_CAN_BINDINGS_ID  0x68Au
+#define AMS_POWER_CAN_MAX_AGE_MS   250u
+
+/* The wire envelope intentionally omits the internal 1 s horizon because the
+ * active 1 s / mission-selected scalar is carried at higher resolution in the
+ * DCL and CCL frames.  Never index this type with AMS_SOP_HORIZONS. */
+typedef enum
+{
+    AMS_POWER_CAN_HORIZON_0P1_S = 0,
+    AMS_POWER_CAN_HORIZON_10_S,
+    AMS_POWER_CAN_HORIZON_30_S,
+    AMS_POWER_CAN_WIRE_HORIZON_COUNT
+} ams_power_can_wire_horizon_t;
 
 #define AMS_POWER_CAN_FLAG_VALID             (1u << 0u)
 #define AMS_POWER_CAN_FLAG_AUTHORITY_VALID   (1u << 1u)
@@ -54,10 +66,22 @@ typedef struct
 
 typedef struct
 {
-    float discharge_current_a[AMS_SOP_HORIZONS];
-    float charge_current_a[AMS_SOP_HORIZONS];
+    /* Constant-current feasibility from the current battery state.  These
+     * values are not a pointwise current schedule and must not be repeatedly
+     * reset by a downstream controller. */
+    float discharge_constant_current_a[AMS_POWER_CAN_WIRE_HORIZON_COUNT];
+    float charge_constant_current_a[AMS_POWER_CAN_WIRE_HORIZON_COUNT];
     uint8_t counter;
 } ams_power_can_envelope_t;
+
+typedef struct
+{
+    uint8_t discharge_binding[AMS_POWER_CAN_WIRE_HORIZON_COUNT];
+    uint8_t charge_binding[AMS_POWER_CAN_WIRE_HORIZON_COUNT];
+    uint8_t discharge_limiting_segment[AMS_POWER_CAN_WIRE_HORIZON_COUNT];
+    uint8_t charge_limiting_segment[AMS_POWER_CAN_WIRE_HORIZON_COUNT];
+    uint8_t counter;
+} ams_power_can_bindings_t;
 
 typedef struct
 {
@@ -96,6 +120,10 @@ void ams_power_can_encode_strategy(const ams_power_can_snapshot_t *snapshot,
                                    uint8_t counter,
                                    uint32_t now_ms,
                                    uint8_t payload[8]);
+void ams_power_can_encode_bindings(const ams_power_can_snapshot_t *snapshot,
+                                   uint8_t counter,
+                                   uint32_t now_ms,
+                                   uint8_t payload[8]);
 bool ams_power_can_decode_limit(uint16_t can_id,
                                 const uint8_t payload[8],
                                 ams_power_can_limit_t *limit);
@@ -105,6 +133,8 @@ bool ams_power_can_decode_envelope(const uint8_t payload[8],
                                    ams_power_can_envelope_t *envelope);
 bool ams_power_can_decode_strategy(const uint8_t payload[8],
                                    ams_power_can_strategy_t *strategy);
+bool ams_power_can_decode_bindings(const uint8_t payload[8],
+                                   ams_power_can_bindings_t *bindings);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,7 @@
 # DER26 SoP/SoH CAN contract, power protocol version 2
 
+**Revision:** v0.3.3 CAN consumer/interface hardening (2026-07-22)
+
 ## Safety role
 
 These frames carry a dynamic physical envelope from the AMS to the ECU. They do
@@ -14,9 +16,11 @@ handled separately if hostile-node resistance is required.
 ## Transport requirements
 
 - Classic CAN, 11-bit standard data frames, DLC 8.
-- Nominal publication rate: 10 Hz as one required four-frame bundle plus one
-  independently advisory strategy-status frame.
-- All four frames in a bundle carry the same 4-bit rolling counter.
+- Nominal publication rate: 10 Hz as one required four-frame authority bundle
+  plus two independently advisory frames: strategy/resource status (`0x689`)
+  and per-horizon binding metadata (`0x68A`).
+- All six published frames in a cycle carry the same 4-bit rolling counter.
+  Only `0x684`-`0x687` are required for scalar authority.
 - Counter advances modulo 16 for the next bundle.
 - Receiver maximum bundle skew: 50 ms.
 - Receiver maximum completed-bundle age: 250 ms.
@@ -98,10 +102,19 @@ must not increase a DCL/CCL because a decoded SoH value appears favorable.
 
 ## 0x687 active horizon envelope
 
-The active 1 second values are carried at higher resolution in 0x684/0x685.
-This frame carries the other three strategy-limited horizons at 1 A/bit. All
-four raw physical horizons are still solved internally; Endurance and Limp may
-cap the transmitted short horizons to a longer-horizon value.
+The active scalar selected by the AMS mission policy is carried at higher
+resolution in `0x684`/`0x685`. This frame carries exactly three
+strategy-limited constant-current feasibility horizons at 1 A/bit: 0.1, 10,
+and 30 seconds. The internal 1 second result is not a fourth wire-array slot
+and is not independently transmitted. When the mission strategy selects the
+1 second capability, that selection is reflected in the higher-resolution
+active scalar frames. All four physical horizons are still solved internally.
+Endurance and Limp may cap transmitted short horizons to a longer-horizon
+value.
+
+These values are **constant-current feasibility boundaries from the current
+battery state**, not a pointwise current schedule. A downstream controller may
+not repeatedly request the 0.1 second value while resetting its dwell timer.
 
 | Byte | Field | Encoding |
 |---:|---|---|
@@ -175,14 +188,42 @@ bundle.
 | 6 | R0 bootstrap progress | 0-100 percent |
 | 7 | CRC | Common format bound to ID `0x689` |
 
+## 0x68A advisory per-horizon binding metadata
+
+This optional frame preserves the binding cause and limiting segment for each
+of the three wire horizons and each direction. Its loss never invalidates the
+scalar DCL/CCL authority bundle. A consumer may use it only when its counter
+matches the active four-frame bundle and it is fresh.
+
+The six nibbles are ordered as:
+
+```text
+DCL 0.1 s, DCL 10 s, DCL 30 s, CCL 0.1 s, CCL 10 s, CCL 30 s
+```
+
+| Byte | Field | Encoding |
+|---:|---|---|
+| 0 | Version/counter | Common power format |
+| 1 high/low | DCL 0.1 s / DCL 10 s binding | 4-bit `ams_sop_binding_t` values |
+| 2 high/low | DCL 30 s / CCL 0.1 s binding | 4-bit values |
+| 3 high/low | CCL 10 s / CCL 30 s binding | 4-bit values |
+| 4 high/low | DCL 0.1 s / DCL 10 s segment | 0-4, 15 none/unknown |
+| 5 high/low | DCL 30 s / CCL 0.1 s segment | 0-4, 15 none/unknown |
+| 6 high/low | CCL 10 s / CCL 30 s segment | 0-4, 15 none/unknown |
+| 7 | CRC | Common format bound to ID `0x68A` |
+
+The active scalar binding and segment remain in `0x684`/`0x685`. `0x68A` is
+planning/diagnostic metadata only.
+
 ## Sender behavior
 
 The estimator publishes an immutable snapshot after each new measurement epoch.
 The CAN task rechecks both measurement and solve timestamps immediately before
 encoding. An invalid or older-than-250-ms snapshot is encoded with zero limits,
 VALID/AUTHORITY_VALID clear, and FALLBACK set. Each required four-frame call
-uses one counter value. The separately advisory `0x689` uses the same cycle
-counter, but its loss does not invalidate the primary bundle.
+uses one counter value. The separately advisory `0x689` and `0x68A` frames use
+the same cycle counter, but loss of either does not invalidate the primary
+bundle.
 
 If one CAN transmission fails, receiver coherence rules prevent the partial
 bundle from becoming active. The sender must also retain its existing CAN error
@@ -206,11 +247,37 @@ Required behavior is:
    above 15 A, discharge power above 40 kW, charge power above 5 kW, unknown
    binding/segment values, contradictory validity/fallback flags, nonzero data
    while inhibited, invalid SoH ranges/confidence, a non-nested envelope, or an
-   envelope inconsistent with the 1-second high-resolution values.
+   envelope inconsistent with the active high-resolution scalar selected by
+   mission strategy.
 
-Unknown unrelated CAN IDs, `0x688`, and optional `0x689` should be ignored by
-the hard-bundle state machine rather than resetting a good power bundle.
-Malformed frames using one of the four required power IDs must invalidate it.
+Unknown unrelated CAN IDs, `0x688`, and optional `0x689`/`0x68A` frames must
+not disturb the hard-bundle state machine. Malformed frames using one of the
+four required power IDs invalidate authority. A malformed advisory frame
+invalidates only that advisory channel so an older same-counter value cannot
+remain visible after retransmission or modulo-16 wrap; scalar authority stays
+valid.
+
+## ECU typed-consumer boundary
+
+The portable consumer in `Tools/sop_reference/ecu_power_consumer.*` deliberately
+separates three interfaces:
+
+1. `der26_power_consumer_get_immediate_authority()` returns only the scalar
+   discharge and charge/regen current and power limits used by the final torque
+   clamp. This is the safe default API.
+2. `der26_power_consumer_get_feasibility_envelope()` returns exactly three
+   explicitly named constant-current feasibility horizons. The optional
+   per-horizon binding arrays are valid only when a synchronized `0x68A` was
+   accepted.
+3. `der26_power_consumer_get_resource_state()` returns AMS-owned fuse
+   utilization and thermal-energy state only when `0x689` is fresh, its
+   counter matches the active authority bundle, and it arrived within the
+   same-cycle 50 ms synchronization window. The ECU must not run a competing
+   authoritative fuse observer.
+
+Power protocol v2 does not publish polarization state, remaining fuse I²t, or
+a separate charger-versus-regen authorization bit. Consumers must not fabricate
+those fields.
 
 ## Torque-limit application
 
@@ -243,6 +310,8 @@ not the only torque-removal mechanism.
 - ECU atomic-bundle consumer:
   `Tools/sop_reference/tests/ecu_power_consumer_test.c`
 
-Any byte layout, scaling, flag, age, or recovery change requires a protocol
-version increment and simultaneous AMS, ECU, dashboard, test, and documentation
-updates.
+Any incompatible byte-layout, scaling, flag, age, or recovery change requires
+a protocol-version increment and simultaneous AMS, ECU, dashboard, test, and
+documentation updates. A new optional ID may remain on protocol v2 only when
+existing required-frame semantics and fail-zero behavior remain backward
+compatible, as with `0x68A`.

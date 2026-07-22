@@ -135,6 +135,14 @@ static void build_json_state(char *buf, size_t cap, const ams_dash_state_t *s)
     bool stale = ams_dash_data_stale(s, now_ms, DASH_STALE_TIMEOUT_MS);
     bool power_stale = ams_dash_power_data_stale(
         s, now_ms, DASH_POWER_STALE_MS);
+    bool binding_metadata_fresh =
+        ((s->power_counter_seen_mask & (uint8_t)(1u << 5u)) != 0u) &&
+        ((uint32_t)(now_ms - s->power_last_rx_ms[5]) <= DASH_POWER_STALE_MS) &&
+        !power_stale &&
+        (s->power_counter[5] == s->power_counter[0]) &&
+        (s->power_counter[0] == s->power_counter[1]) &&
+        (s->power_counter[0] == s->power_counter[2]) &&
+        (s->power_counter[0] == s->power_counter[3]);
 
     json_append(buf, cap, &off, "{");
     json_append(buf, cap, &off,
@@ -375,6 +383,11 @@ static void build_json_state(char *buf, size_t cap, const ams_dash_state_t *s)
                 "\"discharge_0p1s_A\":%u,\"discharge_10s_A\":%u,"
                 "\"discharge_30s_A\":%u,\"charge_0p1s_A\":%u,"
                 "\"charge_10s_A\":%u,\"charge_30s_A\":%u,"
+                "\"binding_metadata_fresh\":%s,"
+                "\"discharge_binding_by_horizon\":[%u,%u,%u],"
+                "\"charge_binding_by_horizon\":[%u,%u,%u],"
+                "\"discharge_segment_by_horizon\":[%u,%u,%u],"
+                "\"charge_segment_by_horizon\":[%u,%u,%u],"
                 "\"capacity_soh_pct\":%u,\"capacity_lower_pct\":%u,"
                 "\"resistance_growth_upper_pct\":%u,\"combined_soh_pct\":%u,"
                 "\"capacity_confidence_pct\":%u,"
@@ -407,6 +420,19 @@ static void build_json_state(char *buf, size_t cap, const ams_dash_state_t *s)
                 s->envelope_charge_a[0],
                 s->envelope_charge_a[1],
                 s->envelope_charge_a[2],
+                binding_metadata_fresh ? "true" : "false",
+                s->envelope_discharge_binding[0],
+                s->envelope_discharge_binding[1],
+                s->envelope_discharge_binding[2],
+                s->envelope_charge_binding[0],
+                s->envelope_charge_binding[1],
+                s->envelope_charge_binding[2],
+                s->envelope_discharge_segment[0],
+                s->envelope_discharge_segment[1],
+                s->envelope_discharge_segment[2],
+                s->envelope_charge_segment[0],
+                s->envelope_charge_segment[1],
+                s->envelope_charge_segment[2],
                 s->capacity_soh_pct,
                 s->capacity_soh_lower_pct,
                 s->resistance_growth_upper_pct,

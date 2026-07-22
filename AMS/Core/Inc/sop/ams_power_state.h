@@ -48,10 +48,10 @@ typedef struct
     float capacity_soh;
     float capacity_soh_lower;
     float resistance_growth_upper;
-    uint8_t discharge_binding_1s;
-    uint8_t charge_binding_1s;
-    uint8_t discharge_limiting_segment_1s;
-    uint8_t charge_limiting_segment_1s;
+    uint8_t discharge_binding[AMS_SOP_HORIZONS];
+    uint8_t charge_binding[AMS_SOP_HORIZONS];
+    uint8_t discharge_limiting_segment[AMS_SOP_HORIZONS];
+    uint8_t charge_limiting_segment[AMS_SOP_HORIZONS];
     uint8_t capacity_confidence_pct;
     uint8_t resistance_confidence_pct;
     uint8_t capacity_valid;

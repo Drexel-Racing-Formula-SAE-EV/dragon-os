@@ -980,7 +980,7 @@ static int16_t raw_for_temp_c(float temp_c)
 #define HOST_LOGGER_FRAME_COUNT 120u
 #define HOST_ECU_FRAME_COUNT 72u
 #define HOST_ECU_COMPACT_FRAME_COUNT 4u
-#define HOST_POWER_FRAME_COUNT 5u
+#define HOST_POWER_FRAME_COUNT 6u
 #define HOST_ECU_FAST_BUNDLE_FRAME_COUNT \
     (HOST_ECU_COMPACT_FRAME_COUNT + HOST_POWER_FRAME_COUNT)
 #define HOST_ECU_PHASE0_FRAME_COUNT 20u
@@ -1364,8 +1364,9 @@ static void test_can_priority_metrics_and_deadlines(void)
 {
     static CAN_HandleTypeDef hcan;
 
-    /* The fifth strategy frame is advisory. A failure on that exact send may
-     * not reclassify the four required power frames as a failed bundle. */
+    /* Strategy and per-horizon binding metadata are advisory. A failure on
+     * either send may not reclassify the four required power frames as a
+     * failed authority bundle. */
     init_fake_app();
     app.board.canbus.hcan = &hcan;
     tx_count = 0u;
@@ -1374,12 +1375,22 @@ static void test_can_priority_metrics_and_deadlines(void)
     fake_can_fail_on_call = 5u;
     CHECK(send_ecu_power_bundle(&app.board.canbus, &app, 3u,
                                 fake_tick) == HAL_OK);
-    CHECK(fake_can_add_tx_call_count == 5u);
-    CHECK(tx_count == 4u);
+    CHECK(fake_can_add_tx_call_count == 6u);
+    CHECK(tx_count == 5u);
     CHECK(tx_log[0].stdid == AMS_POWER_CAN_DCL_ID);
     CHECK(tx_log[1].stdid == AMS_POWER_CAN_CCL_ID);
     CHECK(tx_log[2].stdid == AMS_POWER_CAN_SOH_ID);
     CHECK(tx_log[3].stdid == AMS_POWER_CAN_ENVELOPE_ID);
+    CHECK(tx_log[4].stdid == AMS_POWER_CAN_BINDINGS_ID);
+
+    tx_count = 0u;
+    fake_can_add_tx_call_count = 0u;
+    fake_can_fail_on_call = 6u;
+    CHECK(send_ecu_power_bundle(&app.board.canbus, &app, 4u,
+                                fake_tick) == HAL_OK);
+    CHECK(fake_can_add_tx_call_count == 6u);
+    CHECK(tx_count == 5u);
+    CHECK(tx_log[4].stdid == AMS_POWER_CAN_STRATEGY_ID);
     fake_can_fail_on_call = 0u;
 
     /* A failed critical shutdown frame must not be mislabeled as a failed

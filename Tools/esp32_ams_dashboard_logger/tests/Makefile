@@ -20,7 +20,7 @@ $(RENDER_TARGET): main_render_test.c ../main/main.c ../main/ams_can_decode.c ../
 
 test: $(TARGET) $(RENDER_TARGET)
 	./$(TARGET)
-	./$(RENDER_TARGET) | python3 -c 'import json,sys; s=json.load(sys.stdin); assert "power" in s and "capacity_lower_pct" in s["power"]; print("main_render_test PASS")'
+	./$(RENDER_TARGET) | python3 -c 'import json,sys; s=json.load(sys.stdin); p=s["power"]; assert "capacity_lower_pct" in p; assert p["binding_metadata_fresh"] is False; assert len(p["discharge_binding_by_horizon"]) == 3; assert len(p["charge_binding_by_horizon"]) == 3; assert len(p["discharge_segment_by_horizon"]) == 3; assert len(p["charge_segment_by_horizon"]) == 3; print("main_render_test PASS")'
 
 syntax:
 	$(CC) -std=c11 -Wall -Wextra -Werror -Wformat=2 -pedantic \

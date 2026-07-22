@@ -160,8 +160,8 @@ HIL. Exercise:
 - valid, stale, corrupted, discontinuous, and wrong-DLC `0x688` mission
   requests; two-message recovery; Qualify entry with/without stationary
   confirmation; automatic 30% weakest-segment Limp latch;
-- optional `0x689` loss/corruption without invalidating the primary four-frame
-  bundle;
+- optional `0x689`/`0x68A` loss or corruption without invalidating
+  the primary four-frame bundle;
 - Endurance-to-Qualify and Qualify-to-Endurance transitions while confirming
   no profile exceeds any simultaneously calculated hard horizon.
 

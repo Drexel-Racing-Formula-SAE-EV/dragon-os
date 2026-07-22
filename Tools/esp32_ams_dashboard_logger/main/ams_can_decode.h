@@ -55,7 +55,8 @@
 #define AMS_POWER_CAN_ID_SOH               0x686u
 #define AMS_POWER_CAN_ID_ENVELOPE          0x687u
 #define AMS_POWER_CAN_ID_STRATEGY          0x689u
-#define AMS_POWER_CAN_FRAME_COUNT          5u
+#define AMS_POWER_CAN_ID_BINDINGS          0x68Au
+#define AMS_POWER_CAN_FRAME_COUNT          6u
 #define AMS_POWER_CAN_REQUIRED_FRAME_COUNT 4u
 
 #define AMS_POWER_FLAG_VALID              (1u << 0u)
@@ -257,6 +258,10 @@ typedef struct
     uint8_t resistance_soh_valid;
     uint8_t envelope_discharge_a[3];
     uint8_t envelope_charge_a[3];
+    uint8_t envelope_discharge_binding[3];
+    uint8_t envelope_charge_binding[3];
+    uint8_t envelope_discharge_segment[3];
+    uint8_t envelope_charge_segment[3];
     uint8_t mission_profile;
     uint8_t mission_horizon_index;
     uint8_t thermal_ready;

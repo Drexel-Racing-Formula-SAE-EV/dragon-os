@@ -329,12 +329,17 @@ static void refresh_can_snapshot(ams_power_state_t *state)
     can->capacity_soh_lower = state->soh.result.capacity_soh_lower;
     can->resistance_growth_upper =
         state->soh.result.resistance_growth_upper;
-    can->discharge_binding_1s = (uint8_t)result->discharge_binding[1];
-    can->charge_binding_1s = (uint8_t)result->charge_binding[1];
-    can->discharge_limiting_segment_1s =
-        result->discharge_limiting_segment[1];
-    can->charge_limiting_segment_1s =
-        result->charge_limiting_segment[1];
+    for(uint8_t horizon = 0u; horizon < AMS_SOP_HORIZONS; horizon++)
+    {
+        can->discharge_binding[horizon] =
+            (uint8_t)result->discharge_binding[horizon];
+        can->charge_binding[horizon] =
+            (uint8_t)result->charge_binding[horizon];
+        can->discharge_limiting_segment[horizon] =
+            result->discharge_limiting_segment[horizon];
+        can->charge_limiting_segment[horizon] =
+            result->charge_limiting_segment[horizon];
+    }
     can->capacity_confidence_pct =
         state->soh.result.capacity_confidence_pct;
     can->resistance_confidence_pct =

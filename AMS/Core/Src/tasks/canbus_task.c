@@ -701,6 +701,10 @@ static HAL_StatusTypeDef send_ecu_power_bundle(canbus_device_t *canbus,
     /* Strategy status is advisory. Its loss must not invalidate or reclassify
      * the atomic four-frame fail-zero power bundle. */
     (void)canbus_send(canbus, CAN_ID_STD, AMS_POWER_CAN_STRATEGY_ID, payload);
+    ams_power_can_encode_bindings(&snapshot, sequence, now_ms, payload);
+    /* Per-horizon binding metadata is also advisory.  The scalar DCL/CCL
+     * frames remain the only torque-authority inputs. */
+    (void)canbus_send(canbus, CAN_ID_STD, AMS_POWER_CAN_BINDINGS_ID, payload);
     return status;
 }
 

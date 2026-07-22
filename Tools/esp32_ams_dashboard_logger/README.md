@@ -104,17 +104,20 @@ The decoder includes the expanded AMS diagnostic frames:
 | `0x6A8..0x6AB` | temperature/fan and voltage plausibility diagnostics |
 | `0x6AC` | RTOS heap free/min-free, stack warning mask, minimum stack high-water mark, RTOS flags |
 | `0x421` | estimator active instance, flags, SoC, innovation, R0 |
-| `0x684` | 1 s DCL/current, discharge power, flags, binding and limiting segment |
-| `0x685` | 1 s CCL/current, charge power, flags, binding and limiting segment |
+| `0x684` | Active mission-selected DCL/current, discharge power, flags, binding and limiting segment |
+| `0x685` | Active CCL/current, charge power, flags, binding and limiting segment |
 | `0x686` | capacity SoH, conservative lower bound, resistance growth and confidence |
 | `0x687` | 0.1/10/30 s discharge and charge current envelope |
-| `0x689` | Advisory mission profile, fuse utilization, thermal readiness and R0 bootstrap progress |
+| `0x689` | Advisory mission profile, AMS-owned fuse utilization, thermal resource and R0 bootstrap progress |
+| `0x68A` | Advisory per-horizon/per-direction binding causes and limiting segments |
+| `0x200..0x202` | Optional HIL plant measurement/truth/summary frames when present |
 
 `0x688` is the CRC/counter-protected ECU-to-AMS mission request. It is not a
 logger authority path. The four-frame `0x684`-`0x687` bundle remains the only
-required fail-zero power contract; loss of advisory `0x689` does not invalidate
-the hard bundle.
-| `0x200..0x202` | optional HIL plant measurement/truth/summary frames when present |
+required fail-zero power contract; loss of advisory `0x689` or `0x68A` does
+not invalidate the hard bundle. `/api/state` reports whether `0x68A` metadata
+is fresh and exposes three-element discharge/charge binding and limiting-
+segment arrays ordered as `0.1/10/30 s`.
 
 Known non-dashboard frames such as ECU compatibility packet `0x069`, HIL image
 frames `0x210/0x211`, and extended charger frames are counted as ignored rather

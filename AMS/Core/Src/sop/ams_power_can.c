@@ -134,7 +134,8 @@ bool ams_power_can_frame_valid(uint16_t can_id, const uint8_t payload[8])
        (can_id != AMS_POWER_CAN_CCL_ID) &&
        (can_id != AMS_POWER_CAN_SOH_ID) &&
        (can_id != AMS_POWER_CAN_ENVELOPE_ID) &&
-       (can_id != AMS_POWER_CAN_STRATEGY_ID))
+       (can_id != AMS_POWER_CAN_STRATEGY_ID) &&
+       (can_id != AMS_POWER_CAN_BINDINGS_ID))
     {
         return false;
     }
@@ -167,12 +168,12 @@ static void encode_limit(const ams_power_can_snapshot_t *snapshot,
         (discharge ? snapshot->discharge_power_w_1s :
                      snapshot->charge_power_w_1s) : 0.0f;
     const uint8_t binding = (snapshot != NULL) ?
-        (discharge ? snapshot->discharge_binding_1s :
-                     snapshot->charge_binding_1s) :
+        (discharge ? snapshot->discharge_binding[1] :
+                     snapshot->charge_binding[1]) :
         (uint8_t)AMS_SOP_BIND_INVALID_INPUT;
     uint8_t segment = (snapshot != NULL) ?
-        (discharge ? snapshot->discharge_limiting_segment_1s :
-                     snapshot->charge_limiting_segment_1s) :
+        (discharge ? snapshot->discharge_limiting_segment[1] :
+                     snapshot->charge_limiting_segment[1]) :
         AMS_SOP_INVALID_INDEX;
     if(segment >= AMS_SOP_SEGMENTS)
     {
@@ -257,6 +258,22 @@ void ams_power_can_encode_envelope(const ams_power_can_snapshot_t *snapshot,
     payload[7] = ams_power_can_crc8(AMS_POWER_CAN_ENVELOPE_ID, payload);
 }
 
+static uint8_t binding_nibble(uint8_t binding)
+{
+    return (binding <= (uint8_t)AMS_SOP_BIND_MISSION_PROFILE) ?
+        binding : (uint8_t)AMS_SOP_BIND_INVALID_INPUT;
+}
+
+static uint8_t segment_nibble(uint8_t segment)
+{
+    return (segment < AMS_SOP_SEGMENTS) ? segment : 0x0Fu;
+}
+
+static uint8_t pack_nibbles(uint8_t high, uint8_t low)
+{
+    return (uint8_t)(((high & 0x0Fu) << 4u) | (low & 0x0Fu));
+}
+
 void ams_power_can_encode_strategy(const ams_power_can_snapshot_t *snapshot,
                                    uint8_t counter,
                                    uint32_t now_ms,
@@ -296,6 +313,62 @@ void ams_power_can_encode_strategy(const ams_power_can_snapshot_t *snapshot,
             snapshot->r0_bootstrap_progress_pct : 100u;
     }
     payload[7] = ams_power_can_crc8(AMS_POWER_CAN_STRATEGY_ID, payload);
+}
+
+void ams_power_can_encode_bindings(const ams_power_can_snapshot_t *snapshot,
+                                   uint8_t counter,
+                                   uint32_t now_ms,
+                                   uint8_t payload[8])
+{
+    memset(payload, 0, 8u);
+    const bool fresh = snapshot_fresh(snapshot, now_ms);
+    payload[0] = (uint8_t)((AMS_POWER_CAN_PROTOCOL_VERSION << 4u) |
+                           (counter & 0x0Fu));
+
+    if(fresh)
+    {
+        const uint8_t db0 = binding_nibble(snapshot->discharge_binding[0]);
+        const uint8_t db10 = binding_nibble(snapshot->discharge_binding[2]);
+        const uint8_t db30 = binding_nibble(snapshot->discharge_binding[3]);
+        const uint8_t cb0 = binding_nibble(snapshot->charge_binding[0]);
+        const uint8_t cb10 = binding_nibble(snapshot->charge_binding[2]);
+        const uint8_t cb30 = binding_nibble(snapshot->charge_binding[3]);
+        const uint8_t ds0 =
+            segment_nibble(snapshot->discharge_limiting_segment[0]);
+        const uint8_t ds10 =
+            segment_nibble(snapshot->discharge_limiting_segment[2]);
+        const uint8_t ds30 =
+            segment_nibble(snapshot->discharge_limiting_segment[3]);
+        const uint8_t cs0 =
+            segment_nibble(snapshot->charge_limiting_segment[0]);
+        const uint8_t cs10 =
+            segment_nibble(snapshot->charge_limiting_segment[2]);
+        const uint8_t cs30 =
+            segment_nibble(snapshot->charge_limiting_segment[3]);
+
+        payload[1] = pack_nibbles(db0, db10);
+        payload[2] = pack_nibbles(db30, cb0);
+        payload[3] = pack_nibbles(cb10, cb30);
+        payload[4] = pack_nibbles(ds0, ds10);
+        payload[5] = pack_nibbles(ds30, cs0);
+        payload[6] = pack_nibbles(cs10, cs30);
+    }
+    else
+    {
+        /* An all-invalid binding map is safer than stale metadata.  The core
+         * DCL/CCL frames already fail to zero when the snapshot is stale. */
+        payload[1] = pack_nibbles((uint8_t)AMS_SOP_BIND_INVALID_INPUT,
+                                  (uint8_t)AMS_SOP_BIND_INVALID_INPUT);
+        payload[2] = pack_nibbles((uint8_t)AMS_SOP_BIND_INVALID_INPUT,
+                                  (uint8_t)AMS_SOP_BIND_INVALID_INPUT);
+        payload[3] = pack_nibbles((uint8_t)AMS_SOP_BIND_INVALID_INPUT,
+                                  (uint8_t)AMS_SOP_BIND_INVALID_INPUT);
+        payload[4] = 0xFFu;
+        payload[5] = 0xFFu;
+        payload[6] = 0xFFu;
+    }
+
+    payload[7] = ams_power_can_crc8(AMS_POWER_CAN_BINDINGS_ID, payload);
 }
 
 bool ams_power_can_decode_limit(uint16_t can_id,
@@ -351,12 +424,18 @@ bool ams_power_can_decode_envelope(const uint8_t payload[8],
     }
     memset(envelope, 0, sizeof(*envelope));
     envelope->counter = payload[0] & 0x0Fu;
-    envelope->discharge_current_a[0] = (float)payload[1];
-    envelope->discharge_current_a[2] = (float)payload[2];
-    envelope->discharge_current_a[3] = (float)payload[3];
-    envelope->charge_current_a[0] = -(float)payload[4];
-    envelope->charge_current_a[2] = -(float)payload[5];
-    envelope->charge_current_a[3] = -(float)payload[6];
+    envelope->discharge_constant_current_a[AMS_POWER_CAN_HORIZON_0P1_S] =
+        (float)payload[1];
+    envelope->discharge_constant_current_a[AMS_POWER_CAN_HORIZON_10_S] =
+        (float)payload[2];
+    envelope->discharge_constant_current_a[AMS_POWER_CAN_HORIZON_30_S] =
+        (float)payload[3];
+    envelope->charge_constant_current_a[AMS_POWER_CAN_HORIZON_0P1_S] =
+        (float)payload[4];
+    envelope->charge_constant_current_a[AMS_POWER_CAN_HORIZON_10_S] =
+        (float)payload[5];
+    envelope->charge_constant_current_a[AMS_POWER_CAN_HORIZON_30_S] =
+        (float)payload[6];
     return true;
 }
 
@@ -385,3 +464,69 @@ bool ams_power_can_decode_strategy(const uint8_t payload[8],
     return (strategy->mission_profile <= (uint8_t)AMS_MISSION_LIMP_HOME) &&
            (strategy->r0_bootstrap_progress_pct <= 100u);
 }
+
+bool ams_power_can_decode_bindings(const uint8_t payload[8],
+                                   ams_power_can_bindings_t *bindings)
+{
+    if((bindings == NULL) ||
+       !ams_power_can_frame_valid(AMS_POWER_CAN_BINDINGS_ID, payload))
+    {
+        return false;
+    }
+
+    const uint8_t packed_binding[6] = {
+        (uint8_t)(payload[1] >> 4u),
+        (uint8_t)(payload[1] & 0x0Fu),
+        (uint8_t)(payload[2] >> 4u),
+        (uint8_t)(payload[2] & 0x0Fu),
+        (uint8_t)(payload[3] >> 4u),
+        (uint8_t)(payload[3] & 0x0Fu)
+    };
+    const uint8_t packed_segment[6] = {
+        (uint8_t)(payload[4] >> 4u),
+        (uint8_t)(payload[4] & 0x0Fu),
+        (uint8_t)(payload[5] >> 4u),
+        (uint8_t)(payload[5] & 0x0Fu),
+        (uint8_t)(payload[6] >> 4u),
+        (uint8_t)(payload[6] & 0x0Fu)
+    };
+
+    for(uint8_t index = 0u; index < 6u; index++)
+    {
+        if((packed_binding[index] > (uint8_t)AMS_SOP_BIND_MISSION_PROFILE) ||
+           !((packed_segment[index] < AMS_SOP_SEGMENTS) ||
+             (packed_segment[index] == 0x0Fu)))
+        {
+            return false;
+        }
+    }
+
+    memset(bindings, 0, sizeof(*bindings));
+    bindings->counter = payload[0] & 0x0Fu;
+    bindings->discharge_binding[AMS_POWER_CAN_HORIZON_0P1_S] =
+        packed_binding[0];
+    bindings->discharge_binding[AMS_POWER_CAN_HORIZON_10_S] =
+        packed_binding[1];
+    bindings->discharge_binding[AMS_POWER_CAN_HORIZON_30_S] =
+        packed_binding[2];
+    bindings->charge_binding[AMS_POWER_CAN_HORIZON_0P1_S] =
+        packed_binding[3];
+    bindings->charge_binding[AMS_POWER_CAN_HORIZON_10_S] =
+        packed_binding[4];
+    bindings->charge_binding[AMS_POWER_CAN_HORIZON_30_S] =
+        packed_binding[5];
+    bindings->discharge_limiting_segment[AMS_POWER_CAN_HORIZON_0P1_S] =
+        packed_segment[0];
+    bindings->discharge_limiting_segment[AMS_POWER_CAN_HORIZON_10_S] =
+        packed_segment[1];
+    bindings->discharge_limiting_segment[AMS_POWER_CAN_HORIZON_30_S] =
+        packed_segment[2];
+    bindings->charge_limiting_segment[AMS_POWER_CAN_HORIZON_0P1_S] =
+        packed_segment[3];
+    bindings->charge_limiting_segment[AMS_POWER_CAN_HORIZON_10_S] =
+        packed_segment[4];
+    bindings->charge_limiting_segment[AMS_POWER_CAN_HORIZON_30_S] =
+        packed_segment[5];
+    return true;
+}
+
