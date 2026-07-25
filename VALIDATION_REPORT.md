@@ -1,50 +1,153 @@
-# DER26 ECU Firmware v2.5.1 Validation Report
+# DER26 ECU Firmware v2.6.1 Validation Report
 
-Date: 2026-07-22
+Date: 2026-07-25
 
-## Scope
+## Disposition
 
-This report covers the second clean compatibility pass between the ECU and DER26 AMS v0.3.4 before implementation of the torque-to-DC-current model. It validates compact AMS health frames, power protocol v2 consumption, legacy diagnostic layout, direction-aware final authority, hardware-commit timing, CAN acceptance filters, and build interlocks. It does not claim a numeric DCL/CCL-to-torque clamp, MPC, target runtime timing, inverter bench validation, or vehicle validation.
+The v2.6.1 source completes the planned ECU torque-to-pack-current software architecture and closes the contract-breaking gaps found in v2.6.0. The implementation latch is enabled, but the vehicle validation latch and numerical calibration remain intentionally closed.
 
-## Automated validation completed
+This report covers portable/host validation only. It is not a target or vehicle release record.
 
-- `host_tests/make ci`: focused unit tests, host regression, portable AMS power-consumer conformance, ECU power integration, AMS-v0.3.4 producer golden vectors, system SIL/fault injection, build-profile gates, and GCC `-fanalyzer`.
-- 45 named unit/regression/SIL tests plus dedicated protocol-v2 conformance, ECU integration, and producer-golden-vector programs.
-- Extended deterministic stress with 50,000 AMS sequence iterations and 50,000 CM200 random-frame iterations.
-- AddressSanitizer plus UndefinedBehaviorSanitizer on the portable consumer, unit, regression, SIL, AMS power-integration, and producer-golden-vector suites.
-- Standalone UndefinedBehaviorSanitizer on the same coverage.
-- Clang static analyzer on portable-consumer, unit, regression, SIL, integration, and producer-golden-vector source sets.
-- GCC full-application analyzer on all 35 bench-profile application files.
-- Warning-as-error full-application syntax/type check for the bench profile.
-- Explicit negative build check proving the vehicle profile remains locked even when every external evidence flag is supplied.
-- Strict warning pass on the host-testable safety/parser core and changed AMS/CAN application path using conversion, sign-conversion, shadow, double-promotion, cast, format, undef, and float-equality warnings.
-- Direct source-to-source compatibility test: the actual AMS v0.3.4 `ams_power_can.c` encoder was compiled separately, linked to the ECU consumer, and decoded successfully.
-- GitHub workflow YAML parse and shell-script syntax checks.
-- Repository structure, hygiene, and `git diff --check` gates.
+## Source behavior reviewed
 
-## Compatibility and fault coverage
+- direct whole-cell path enumeration;
+- schema-enforced 21-point/20-cell maximum;
+- steady uncertainty and operating-region union;
+- transition profile/direction/full-span lookup;
+- transition monotonic containment validation;
+- bounded transition refinement;
+- raw/normalized torque separation;
+- zero hysteresis and persistent sign/reversal state;
+- settled tracking, microstep margin, cumulative drift, settling, and re-anchor;
+- battery-authority states;
+- boot-only CRC qualification;
+- APPS producer versus CAN hardware-commit ownership;
+- comparison-only final DCL/CCL/capability/generation verification;
+- state update after hardware-mailbox acceptance;
+- canonical pack-current residual monitoring;
+- source-independent AMS current behavior;
+- runtime `power` CLI diagnostics;
+- fixed provisional healthy-R2D auxiliary interval.
 
-- Legacy AMS frame bounds and tails for all 75 cell slots, 120 temperature slots, and 10 fan slots; current map is cells `3-27`, temperatures `28-67`, fans `68-71`.
-- Compile-time packet-layout assertions and rejection of unmapped headers inside the nominal packet range.
-- Compact AMS `0x680-0x683` decoding, protocol/sequence/freshness/fault gates, electrical/thermal plausibility, and immediate malformed-frame invalidation.
-- Electrical cross-consistency requiring the 0.1 V pack summary to lie within the 75-series min/max-cell bounds, allowing 200 mV for quantization/rounding.
-- Power protocol v2 required bundle `0x684-0x687`: ID-bound CRC-8/SAE-J1850, version/counter checks, all frame orders, duplicate/partial/skew rejection, two-good-bundle qualification, 250 ms freshness, semantic limits, and independent discharge versus charge/regen authority.
-- Advisory `0x689`/`0x68A` synchronization and containment: malformed advisory data invalidates only its own metadata and cannot revoke scalar authority.
-- Exactly three wire horizons (`0.1/10/30 s`), with no fabricated one-second array element.
-- Receive-path scalar-cache revocation immediately after malformed/CRC-invalid required power frames.
-- Final CM200 transmit authority check performed after mailbox wait and at bxCAN hardware enqueue while CAN RX is masked.
-- CAN freshness timestamps captured while RX is masked to prevent one-tick false-stale decisions.
-- CM200 broadcast parsing, freshness, rolling counter, torque echo, timer progression, capability, and fault supervision.
-- CAN filter list explicitly fills all 28 bxCAN 16-bit list slots; no implicit ID `0x000` entries remain. The stale permissive `MX_CAN1_Init()` filter was removed so `canbus_device_init()` is the single acceptance-filter owner before CAN start.
-- CAN notification activation has one checked owner after filters are installed and CAN is started; activation failure latches startup fault, and structure CI prevents generated duplicate ownership.
-- The ISR-owned CAN hardware-fault flag is consumed directly by both the APPS pre-gate and final command-commit gate, avoiding a lower-rate aggregation/clear race.
+## Commands and results
 
-## Vehicle build status
+### Full portable suite and Clang static analysis
 
-Vehicle output remains deliberately compile-locked. `ECU_AMS_POWER_CLAMP_IMPLEMENTED` is source-owned and set to `0`; defining it externally is rejected. `ECU_AMS_POWER_CLAMP_VALIDATED` is a separate release-evidence acknowledgement. Both will be required after the conservative low-speed/stall-safe torque-to-DC-current model and numeric DCL/CCL clamp are implemented.
+```bash
+make -C host_tests CC=clang CLANG=clang clang-ci
+```
 
-## Not completed in this environment
+Passed:
 
-- ARM target ELF/link/map generation: `arm-none-eabi-gcc` is unavailable.
-- Hardware CAN, CM200DX, motor, accumulator, WCET, stack-watermark, dyno, or vehicle tests.
-- Numeric battery-current-to-torque enforcement and MPC.
+- torque-clamp contract suite;
+- residual-monitor suite;
+- 12 independent Python/C current-model vectors;
+- focused ECU unit tests;
+- host regression tests;
+- AMS power-consumer conformance;
+- AMS/ECU power integration;
+- AMS v0.3.6 golden vectors;
+- system SIL/fault injection;
+- bench/vehicle profile gates;
+- Clang static analyzer with no reported findings.
+
+The torque-clamp suite includes 20,000 deterministic randomized contract iterations and checks torque quantization, CM200 capability limits, current authorization, transition requirements, and execution-count bounds.
+
+### Sanitizers
+
+```bash
+make -C host_tests CC=clang asan
+make -C host_tests CC=clang ubsan
+```
+
+All included parser, safety, SIL, protocol, clamp, and residual-monitor binaries passed AddressSanitizer and UndefinedBehaviorSanitizer. Leak detection was disabled for the FreeRTOS-style host harnesses as configured by the repository target.
+
+### Extended deterministic stress
+
+```bash
+make -C host_tests CC=clang stress
+```
+
+Passed the 50,000-cycle deterministic system SIL/fault-injection run.
+
+### Full application host syntax
+
+```bash
+CC=clang bash ci/scripts/check_core_host_syntax.sh
+```
+
+All 39 `Core/Src` C files parsed with warnings treated as errors for:
+
+- the inhibited bench profile;
+- the fully acknowledged vehicle source profile.
+
+The default vehicle profile remained blocked by missing external evidence acknowledgements.
+
+### Live AMS compatibility
+
+```bash
+make -C host_tests CC=clang power-source-compat \
+  AMS_ROOT=/path/to/DER26-AMS-v0.3.6/AMS
+```
+
+Passed live compilation of the AMS v0.3.6 `ams_power_can.c` producer with the ECU consumer and exact protocol-v2 payload/decoding checks.
+
+### Residual timestamp limitation
+
+Protocol v2 does not carry the physical AMS current-sample timestamp. The ECU therefore uses the coherent electrical-frame receive timestamp. AMS acquisition, filtering, publication, CAN, and receive jitter must be bounded by the certification campaign before vehicle validation. Automatic mid-run source failover remains disabled, so the first-release source epoch is fixed at boot.
+
+## Corrected v2.6.0 defects
+
+1. Whole-cell search no longer infers traversed-cell coverage from boundary point lookup.
+2. The actual bxCAN commit rechecks cached numerical current intervals against the newest DCL/CCL.
+3. Clamp state no longer advances before hardware-mailbox acceptance.
+4. Runtime search no longer recalculates the complete calibration CRC.
+5. Active transitions now settle and re-anchor deterministically.
+6. Tracking includes rate, band, anchor, drift, and physical-state conditions.
+7. Input age/uncertainty and region union are implemented.
+8. Transition profile/direction axes and monotonic containment are implemented.
+9. Optional increase transition refinement is implemented.
+10. Residual monitoring is connected to runtime command/current data.
+11. Battery-authority states are implemented.
+12. Python/C differential and broader contract/property tests are present.
+
+## Release locks and checked-in calibration
+
+```text
+ECU_AMS_POWER_CLAMP_IMPLEMENTED = 1
+ECU_AMS_POWER_CLAMP_VALIDATED   = 0
+```
+
+The checked-in calibration deliberately has:
+
+```text
+evidence_valid        = false
+torque_axis_points    = 0
+steady_cell_count     = 0
+transition_cell_count = 0
+crc32                 = 0
+```
+
+Therefore the production runtime cannot qualify the artifact or grant nonzero vehicle torque from it.
+
+## Explicitly not performed
+
+Per the task constraint and available environment:
+
+- no GCC host validation was attempted;
+- no `arm-none-eabi-gcc` target build was attempted;
+- no ELF/map/stack target review was performed;
+- no flash or hardware test was performed;
+- no HIL, dyno, or vehicle campaign was performed;
+- no APM-authoritative or automatic failover claim was made.
+
+## Remaining evidence before vehicle release
+
+- final canonical DHAB/APM branch-return drawing;
+- certified healthy R2D auxiliary bound;
+- steady whole-cell calibration including low-speed/stall/four-quadrant cases;
+- transition/composed-sequence and microstep holdout evidence;
+- target WCET, stack, ISR-interference, deadline, and map records;
+- CM200 command timeout and EEPROM contract;
+- HIL, dyno, restricted vehicle, and APM-primary validation;
+- formal margin-ledger and release review.
