@@ -15,7 +15,7 @@ As of 2026-12-27. The AMS and ECU firmware have previously undergone hardware br
 ## Still to run on the consolidated revision
 
 - [ ] The CubeIDE projects after the folder changes
-- [ ] CI on GitHub for this repository, and a release
+- [ ] A release from GitHub. Its CI passes since 04078d3
 
 On a board:
 
