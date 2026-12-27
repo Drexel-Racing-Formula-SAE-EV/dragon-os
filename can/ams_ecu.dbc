@@ -792,12 +792,12 @@ BO_ 1734 log_supply: 8 AMS
  SG_ valid : 8|1@0+ (1,0) [0|1] "" LOGGER
  SG_ from_start m4 : 9|1@0+ (1,0) [0|1] "" LOGGER
  SG_ reset_reason m4 : 14|3@0+ (1,0) [0|7] "" LOGGER
- SG_ supply : 23|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ supply : 23|16@0- (1,0) [-32768|32767] "mV" LOGGER
  SG_ temp : 39|16@0- (0.1,0) [-3276.8|3276.7] "C" LOGGER
- SG_ digital_supply_0 m0 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
- SG_ digital_supply_1 m1 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
- SG_ digital_supply_2 m2 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
- SG_ digital_supply_3 m3 : 55|16@0+ (1,0) [0|65535] "mV" LOGGER
+ SG_ digital_supply_0 m0 : 55|16@0- (1,0) [-32768|32767] "mV" LOGGER
+ SG_ digital_supply_1 m1 : 55|16@0- (1,0) [-32768|32767] "mV" LOGGER
+ SG_ digital_supply_2 m2 : 55|16@0- (1,0) [-32768|32767] "mV" LOGGER
+ SG_ digital_supply_3 m3 : 55|16@0- (1,0) [-32768|32767] "mV" LOGGER
  SG_ dips m4 : 55|16@0+ (1,0) [0|65535] "" LOGGER
 
 BO_ 1735 log_noise_spectrum: 8 AMS

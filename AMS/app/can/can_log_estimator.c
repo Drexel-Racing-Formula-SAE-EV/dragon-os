@@ -60,22 +60,23 @@ HAL_StatusTypeDef send_estimator_status(canbus_device_t *canbus, const app_data_
         return HAL_OK;
     }
 
-    uint8_t payload[8] = {0};
-    float soc = (inst->valid != 0u) ? inst->soc : data->estimator.cc_soc;
-    uint16_t soc_centi_pct = sat_u16_from_float(soc * 10000.0f);
-    int16_t innov_mV = sat_i16_from_float(inst->innovation_V * 1000.0f);
-    uint16_t r0_0p01_mohm = sat_u16_from_float(inst->r0_ohm * 100000.0f);
-
-    payload[0] = data->estimator.active_index;
-    payload[1] = ams_estimator_status_flags(&data->estimator);
-    payload[2] = TO_MSB16(soc_centi_pct);
-    payload[3] = TO_LSB16(soc_centi_pct);
-    payload[4] = TO_MSB16((uint16_t)innov_mV);
-    payload[5] = TO_LSB16((uint16_t)innov_mV);
-    payload[6] = TO_MSB16(r0_0p01_mohm);
-    payload[7] = TO_LSB16(r0_0p01_mohm);
-
-    return canbus_send(canbus, CAN_ID_STD, CAN_ID_LOG_ESTIMATOR, payload);
+    const float soc = (inst->valid != 0u) ? inst->soc : data->estimator.cc_soc;
+    const uint8_t flags = ams_estimator_status_flags(&data->estimator);
+    HAL_StatusTypeDef ret = HAL_OK;
+    SEND_LOG(ret, canbus, CAN_ID_LOG_ESTIMATOR, log_estimator,
+        .segment = data->estimator.active_index,
+        .valid = (flags & AMS_EKF_FLAG_VALID) != 0u,
+        .hil_source = (flags & AMS_EKF_FLAG_HIL_SOURCE) != 0u,
+        .fault = (flags & AMS_EKF_FLAG_FAULTED) != 0u,
+        .stale = (flags & AMS_EKF_FLAG_STALE) != 0u,
+        .clamped = (flags & AMS_EKF_FLAG_CLAMPED) != 0u,
+        .only_counting = (flags & AMS_EKF_FLAG_CC_FALLBACK) != 0u,
+        .model_clamped = (flags & AMS_EKF_FLAG_MODEL_CLAMPED) != 0u,
+        .soh_advisory = (flags & AMS_EKF_FLAG_SOH_ADVISORY) != 0u,
+        .charge = sat_u16_from_float(soc * 10000.0f),
+        .innovation = sat_i16_from_float(inst->innovation_V * 1000.0f),
+        .r0 = sat_u16_from_float(inst->r0_ohm * 100000.0f));
+    return ret;
 }
 
 HAL_StatusTypeDef send_estimator_voltage_compare(
@@ -104,21 +105,17 @@ HAL_StatusTypeDef send_estimator_voltage_compare(
         sat_i16_from_float((data->estimator.voltage_iir_V[active] -
                             data->estimator.voltage_raw_V[active]) * 1000.0f) : 0;
 
-    uint8_t payload[8] = {0};
-    payload[0] = active;
-    payload[1] = (uint8_t)((raw_valid ? 0x01u : 0u) |
-                           (avg_valid ? 0x02u : 0u) |
-                           (iir_valid ? 0x04u : 0u) |
-                           ((AMS_ESTIMATOR_VOLTAGE_SOURCE & 0x03u) << 4u));
-    payload[2] = TO_MSB16((uint16_t)avg_minus_raw_mV);
-    payload[3] = TO_LSB16((uint16_t)avg_minus_raw_mV);
-    payload[4] = TO_MSB16((uint16_t)iir_minus_raw_mV);
-    payload[5] = TO_LSB16((uint16_t)iir_minus_raw_mV);
-    payload[6] = TO_MSB16((uint16_t)data->estimator.voltage_compare_sequence);
-    payload[7] = TO_LSB16((uint16_t)data->estimator.voltage_compare_sequence);
-
-    return canbus_send(canbus, CAN_ID_STD,
-                       CAN_ID_LOG_ESTIMATOR_VOLTAGE, payload);
+    HAL_StatusTypeDef ret = HAL_OK;
+    SEND_LOG(ret, canbus, CAN_ID_LOG_ESTIMATOR_VOLTAGE, log_estimator_voltage,
+        .segment = active,
+        .raw_valid = raw_valid,
+        .avg8_valid = avg_valid,
+        .iir_valid = iir_valid,
+        .source = AMS_ESTIMATOR_VOLTAGE_SOURCE,
+        .avg8_minus_raw = avg_minus_raw_mV,
+        .iir_minus_raw = iir_minus_raw_mV,
+        .sequence = (uint16_t)data->estimator.voltage_compare_sequence);
+    return ret;
 }
 
 #if AMS_ENABLE_TUNING_CAN
@@ -194,26 +191,19 @@ static HAL_StatusTypeDef send_tuning_ekf_fast(
     for(uint8_t i = 0u; i < snapshot->instance_count; i++)
     {
         const ams_tuning_segment_t *seg = &snapshot->segment[i];
-        uint8_t payload[8] = {0};
-        payload[0] = i;
-        payload[1] = sequence;
-        logger_put_u16(payload, 2u, tuning_u16_scaled(seg->soc, 10000.0f));
-        logger_put_i16(payload, 4u, sat_i16_from_float(seg->vp1_v * 1000.0f));
-        logger_put_i16(payload, 6u, sat_i16_from_float(seg->vp2_v * 1000.0f));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_STATE,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_STATE, log_ekf_state,
+            .segment = i,
+            .sequence = sequence,
+            .charge = tuning_u16_scaled(seg->soc, 10000.0f),
+            .vp1 = sat_i16_from_float(seg->vp1_v * 1000.0f),
+            .vp2 = sat_i16_from_float(seg->vp2_v * 1000.0f));
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = sequence;
-        logger_put_u16(payload, 2u,
-                       tuning_u16_scaled(seg->measured_v, 1000.0f));
-        logger_put_u16(payload, 4u,
-                       tuning_u16_scaled(seg->v_pred_v, 1000.0f));
-        logger_put_i16(payload, 6u,
-                       sat_i16_from_float(seg->innovation_v * 1000.0f));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_MODEL,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_MODEL, log_ekf_model,
+            .segment = i,
+            .sequence = sequence,
+            .measured = tuning_u16_scaled(seg->measured_v, 1000.0f),
+            .predicted = tuning_u16_scaled(seg->v_pred_v, 1000.0f),
+            .innovation = sat_i16_from_float(seg->innovation_v * 1000.0f));
     }
     return status;
 }
@@ -227,144 +217,105 @@ HAL_StatusTypeDef send_tuning_ekf_slow(
     for(uint8_t i = 0u; i < snapshot->instance_count; i++)
     {
         const ams_tuning_segment_t *seg = &snapshot->segment[i];
-        uint8_t payload[8] = {0};
-        payload[0] = i;
-        payload[1] = sequence;
-        logger_put_u16(payload, 2u,
-                       tuning_u16_scaled(seg->p_soc, 1000000000.0f));
-        logger_put_u16(payload, 4u,
-                       tuning_u16_scaled(seg->p_vp1, 1000000000.0f));
-        logger_put_u16(payload, 6u,
-                       tuning_u16_scaled(seg->p_vp2, 1000000000.0f));
-        status |= send_logger_frame(canbus,
-                                    CAN_ID_LOG_EKF_COVARIANCE,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_COVARIANCE, log_ekf_covariance,
+            .segment = i,
+            .sequence = sequence,
+            .page = 0u,
+            .p_soc = tuning_u16_scaled(seg->p_soc, 1000000000.0f),
+            .p_vp1 = tuning_u16_scaled(seg->p_vp1, 1000000000.0f),
+            .p_vp2 = tuning_u16_scaled(seg->p_vp2, 1000000000.0f));
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = (uint8_t)(0x40u | sequence);
-        logger_put_u16(payload, 2u,
-                       tuning_u16_scaled(seg->p_r0, 1000000000000.0f));
-        logger_put_u16(payload, 4u,
-                       tuning_u16_scaled(seg->r_meas_v2, 1000000000.0f));
-        logger_put_u16(payload, 6u, (uint16_t)seg->dt_clamp_count);
-        status |= send_logger_frame(canbus,
-                                    CAN_ID_LOG_EKF_COVARIANCE,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_COVARIANCE, log_ekf_covariance,
+            .segment = i,
+            .sequence = sequence,
+            .page = 1u,
+            .p_r0 = tuning_u16_scaled(seg->p_r0, 1000000000000.0f),
+            .measurement_noise = tuning_u16_scaled(seg->r_meas_v2, 1000000000.0f),
+            .dt_clamps = (uint16_t)seg->dt_clamp_count);
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = (uint8_t)(0x80u | sequence);
-        logger_put_u16(payload, 2u,
-                       (uint16_t)seg->innovation_reject_count);
-        logger_put_u16(payload, 4u, (uint16_t)seg->fault_flags);
-        logger_put_u16(payload, 6u,
-                       tuning_u16_scaled(
-                           sqrtf(fmaxf(0.0f, seg->innovation_variance_v2)),
-                           1000.0f));
-        status |= send_logger_frame(canbus,
-                                    CAN_ID_LOG_EKF_COVARIANCE,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_COVARIANCE, log_ekf_covariance,
+            .segment = i,
+            .sequence = sequence,
+            .page = 2u,
+            .innovation_rejects = (uint16_t)seg->innovation_reject_count,
+            .fault_flags = (uint16_t)seg->fault_flags,
+            .innovation_sigma = tuning_u16_scaled(
+                sqrtf(fmaxf(0.0f, seg->innovation_variance_v2)), 1000.0f));
 
         /* Covariance page 3: signed full-covariance cross terms. Scale 1e7
          * gives 1e-7 native-unit resolution and +/-3.2767e-3 range, which
          * comfortably covers the qualified startup and normal covariance
          * envelopes while preserving useful offline NEES precision. */
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = (uint8_t)(0xC0u | sequence);
-        logger_put_i16(payload, 2u,
-                       tuning_i16_scaled(seg->p_soc_vp1, 10000000.0f));
-        logger_put_i16(payload, 4u,
-                       tuning_i16_scaled(seg->p_soc_vp2, 10000000.0f));
-        logger_put_i16(payload, 6u,
-                       tuning_i16_scaled(seg->p_vp1_vp2, 10000000.0f));
-        status |= send_logger_frame(canbus,
-                                    CAN_ID_LOG_EKF_COVARIANCE,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_COVARIANCE, log_ekf_covariance,
+            .segment = i,
+            .sequence = sequence,
+            .page = 3u,
+            .p_soc_vp1 = tuning_i16_scaled(seg->p_soc_vp1, 10000000.0f),
+            .p_soc_vp2 = tuning_i16_scaled(seg->p_soc_vp2, 10000000.0f),
+            .p_vp1_vp2 = tuning_i16_scaled(seg->p_vp1_vp2, 10000000.0f));
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = sequence;
-        logger_put_u16(payload, 2u,
-                       tuning_u16_scaled(seg->r0_ohm, 1000000.0f));
-        logger_put_u16(payload, 4u,
-                       tuning_u16_scaled(seg->resistance_growth_ratio,
-                                         10000.0f));
-        payload[6] = seg->soh_confidence_pct;
-        payload[7] = (uint8_t)((seg->valid ? 0x01u : 0u) |
-                               ((seg->soh_status_flags & 0x0Fu) << 1u) |
-                               ((seg->soh_reject_flags != 0u) ? 0x20u : 0u));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_SOH,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_SOH, log_ekf_soh,
+            .segment = i,
+            .sequence = sequence,
+            .page = 0u,
+            .r0 = tuning_u16_scaled(seg->r0_ohm, 1000000.0f),
+            .growth = tuning_u16_scaled(seg->resistance_growth_ratio, 10000.0f),
+            .confidence = seg->soh_confidence_pct,
+            .valid = seg->valid != 0u,
+            .status = seg->soh_status_flags,
+            .update_rejected = seg->soh_reject_flags != 0u);
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = (uint8_t)(0x80u | sequence);
-        logger_put_u16(payload, 2u,
-                       tuning_u16_scaled(seg->reference_r0_ohm, 1000000.0f));
-        logger_put_u16(payload, 4u,
-                       tuning_u16_scaled(seg->r0_variance_ohm2,
-                                         1000000000000.0f));
-        logger_put_u16(payload, 6u, (uint16_t)seg->soh_reject_flags);
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_SOH,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_SOH, log_ekf_soh,
+            .segment = i,
+            .sequence = sequence,
+            .page = 1u,
+            .reference_r0 = tuning_u16_scaled(seg->reference_r0_ohm, 1000000.0f),
+            .r0_variance = tuning_u16_scaled(seg->r0_variance_ohm2, 1000000000000.0f),
+            .reject_flags = (uint16_t)seg->soh_reject_flags);
 
         /* Context page 0: synchronized RAW/AVG8/IIR segment-voltage products. */
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = sequence;
-        logger_put_u16(payload, 2u,
-            (seg->voltage_valid_flags & 0x01u) ?
-            tuning_u16_scaled(seg->voltage_raw_v, 1000.0f) : UINT16_MAX);
-        logger_put_u16(payload, 4u,
-            (seg->voltage_valid_flags & 0x02u) ?
-            tuning_u16_scaled(seg->voltage_avg8_v, 1000.0f) : UINT16_MAX);
-        logger_put_u16(payload, 6u,
-            (seg->voltage_valid_flags & 0x04u) ?
-            tuning_u16_scaled(seg->voltage_iir_v, 1000.0f) : UINT16_MAX);
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_INPUTS,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_INPUTS, log_ekf_inputs,
+            .segment = i,
+            .sequence = sequence,
+            .page = 0u,
+            .voltage_raw = (seg->voltage_valid_flags & 0x01u) ?
+                tuning_u16_scaled(seg->voltage_raw_v, 1000.0f) : UINT16_MAX,
+            .voltage_avg8 = (seg->voltage_valid_flags & 0x02u) ?
+                tuning_u16_scaled(seg->voltage_avg8_v, 1000.0f) : UINT16_MAX,
+            .voltage_iir = (seg->voltage_valid_flags & 0x04u) ?
+                tuning_u16_scaled(seg->voltage_iir_v, 1000.0f) : UINT16_MAX);
 
         /* Context page 1: current and feed-forward surface/core temperature. */
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = (uint8_t)(0x40u | sequence);
-        logger_put_i16(payload, 2u,
-                       sat_i16_from_float(seg->current_a * 10.0f));
-        logger_put_i16(payload, 4u,
-                       sat_i16_from_float(seg->surface_temp_c * 10.0f));
-        logger_put_i16(payload, 6u,
-                       sat_i16_from_float(seg->t_core_c * 10.0f));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_INPUTS,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_INPUTS, log_ekf_inputs,
+            .segment = i,
+            .sequence = sequence,
+            .page = 1u,
+            .pack_current = sat_i16_from_float(seg->current_a * 10.0f),
+            .surface_temp = sat_i16_from_float(seg->surface_temp_c * 10.0f),
+            .core_temp = sat_i16_from_float(seg->t_core_c * 10.0f));
 
         /* Context page 2: acquisition keys and age (10-ms units). */
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = (uint8_t)(0x80u | sequence);
-        logger_put_u16(payload, 2u, (uint16_t)seg->measurement_sequence);
-        logger_put_u16(payload, 4u, (uint16_t)seg->current_sequence);
-        payload[6] = sat_u8_u32(seg->measurement_age_ms / 10u);
-        payload[7] = sat_u8_u32(seg->current_age_ms / 10u);
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_INPUTS,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_INPUTS, log_ekf_inputs,
+            .segment = i,
+            .sequence = sequence,
+            .page = 2u,
+            .measurement_sequence = (uint16_t)seg->measurement_sequence,
+            .current_sequence = (uint16_t)seg->current_sequence,
+            .measurement_age = sat_u8_u32(seg->measurement_age_ms / 10u),
+            .current_age = sat_u8_u32(seg->current_age_ms / 10u));
 
         /* Context page 3: health/counter detail. The global full estimator
          * step is already carried by 0x6BF, so the previous duplicate low16
          * segment step is replaced with the covariance-repair counter. */
-        memset(payload, 0, sizeof(payload));
-        payload[0] = i;
-        payload[1] = (uint8_t)(0xC0u | sequence);
-        payload[2] = (uint8_t)((seg->fresh_temp_count > 255u) ?
-                               255u : seg->fresh_temp_count);
-        payload[3] = seg->model_domain_flags;
-        logger_put_u16(payload, 4u,
-                       (uint16_t)seg->covariance_repair_count);
-        payload[6] = seg->soh_accepted_count;
-        payload[7] = seg->soh_rejected_count;
-        status |= send_logger_frame(canbus, CAN_ID_LOG_EKF_INPUTS,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_EKF_INPUTS, log_ekf_inputs,
+            .segment = i,
+            .sequence = sequence,
+            .page = 3u,
+            .fresh_temps = sat_u8_u32(seg->fresh_temp_count),
+            .model_domain = seg->model_domain_flags,
+            .covariance_repairs = (uint16_t)seg->covariance_repair_count,
+            .soh_accepted = seg->soh_accepted_count,
+            .soh_rejected = seg->soh_rejected_count);
     }
     return status;
 }
@@ -374,23 +325,21 @@ static HAL_StatusTypeDef send_tuning_meta(
     const ams_tuning_snapshot_t *snapshot)
 {
     HAL_StatusTypeDef status = HAL_OK;
-    uint8_t payload[8] = {0};
     const uint8_t sequence = (uint8_t)snapshot->snapshot_sequence;
 
-    payload[0] = 0u;
-    payload[1] = sequence;
-    payload[2] = snapshot->instance_count;
-    payload[3] = (uint8_t)((snapshot->power_valid ? 0x01u : 0u) |
-                           (snapshot->power_authority_valid ? 0x02u : 0u));
-    logger_put_u32(payload, 4u, snapshot->estimator_step);
-    status |= send_logger_frame(canbus, CAN_ID_LOG_TUNING, payload);
+    SEND_LOG(status, canbus, CAN_ID_LOG_TUNING, log_tuning,
+        .page = 0u,
+        .sequence = sequence,
+        .segments = snapshot->instance_count,
+        .limit_valid = snapshot->power_valid != 0u,
+        .limit_authority = snapshot->power_authority_valid != 0u,
+        .estimator_step = snapshot->estimator_step);
 
-    memset(payload, 0, sizeof(payload));
-    payload[0] = 1u;
-    payload[1] = sequence;
-    logger_put_u32(payload, 2u, snapshot->source_tick_ms);
-    logger_put_u16(payload, 6u, (uint16_t)snapshot->measurement_sequence);
-    status |= send_logger_frame(canbus, CAN_ID_LOG_TUNING, payload);
+    SEND_LOG(status, canbus, CAN_ID_LOG_TUNING, log_tuning,
+        .page = 1u,
+        .sequence = sequence,
+        .source_time = snapshot->source_tick_ms,
+        .measurement_sequence = (uint16_t)snapshot->measurement_sequence);
     return status;
 }
 
@@ -408,20 +357,16 @@ static HAL_StatusTypeDef send_tuning_acquisition_meta(
     for(uint8_t i = 0u; i < snapshot->instance_count; i++)
     {
         const ams_tuning_segment_t *seg = &snapshot->segment[i];
-        uint8_t payload[8] = {0};
         /* 0x6BF acquisition page: byte0 bit7 distinguishes per-segment
          * acquisition telemetry from global metadata pages 0/1. */
-        payload[0] = (uint8_t)(0x80u | (i & 0x0Fu));
-        payload[1] = sequence;
-        payload[2] = seg->acquisition_state;
-        payload[3] = seg->acquisition_reason;
-        payload[4] = seg->acquisition_sample_count;
-        payload[5] = seg->acquisition_reject_count;
-        logger_put_u16(payload, 6u,
-                       tuning_u16_scaled(seg->acquisition_candidate_soc,
-                                         10000.0f));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_TUNING,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_TUNING, log_tuning,
+            .page = (uint8_t)(0x80u | (i & 0x0Fu)),
+            .sequence = sequence,
+            .start_state = seg->acquisition_state,
+            .start_reason = seg->acquisition_reason,
+            .start_samples = seg->acquisition_sample_count,
+            .start_rejects = seg->acquisition_reject_count,
+            .start_charge = tuning_u16_scaled(seg->acquisition_candidate_soc, 10000.0f));
     }
     return status;
 }
@@ -435,108 +380,78 @@ static HAL_StatusTypeDef send_tuning_sop_fuse(
     for(uint8_t h = 0u; h < AMS_SOP_HORIZONS; h++)
     {
         const ams_tuning_sop_horizon_t *sop = &snapshot->horizon[h];
-        uint8_t payload[8] = {h, sequence, 0u, 0u, 0u, 0u, 0u, 0u};
-        logger_put_i16(payload, 2u,
-                       sat_i16_from_float(sop->raw_model_discharge_a * 10.0f));
-        logger_put_i16(payload, 4u,
-                       sat_i16_from_float(sop->strategy_discharge_a * 10.0f));
-        logger_put_i16(payload, 6u,
-                       sat_i16_from_float(sop->final_discharge_a * 10.0f));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_LIMIT_DISCHARGE,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_LIMIT_DISCHARGE, log_limit_discharge,
+            .horizon = h,
+            .sequence = sequence,
+            .model = sat_i16_from_float(sop->raw_model_discharge_a * 10.0f),
+            .after_strategy = sat_i16_from_float(sop->strategy_discharge_a * 10.0f),
+            .final = sat_i16_from_float(sop->final_discharge_a * 10.0f));
 
-        payload[0] = h;
-        payload[1] = sequence;
-        logger_put_i16(payload, 2u,
-                       sat_i16_from_float(sop->raw_model_charge_a * 10.0f));
-        logger_put_i16(payload, 4u,
-                       sat_i16_from_float(sop->strategy_charge_a * 10.0f));
-        logger_put_i16(payload, 6u,
-                       sat_i16_from_float(sop->final_charge_a * 10.0f));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_LIMIT_CHARGE,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_LIMIT_CHARGE, log_limit_charge,
+            .horizon = h,
+            .sequence = sequence,
+            .model = sat_i16_from_float(sop->raw_model_charge_a * 10.0f),
+            .after_strategy = sat_i16_from_float(sop->strategy_charge_a * 10.0f),
+            .final = sat_i16_from_float(sop->final_charge_a * 10.0f));
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = h;
-        payload[1] = sequence;
-        payload[2] = sop->discharge_binding;
-        payload[3] = sop->discharge_segment;
-        payload[4] = sop->discharge_cell;
-        payload[5] = sop->charge_binding;
-        payload[6] = sop->charge_segment;
-        payload[7] = sop->charge_cell;
-        status |= send_logger_frame(canbus, CAN_ID_LOG_LIMIT_BINDING,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_LIMIT_BINDING, log_limit_binding,
+            .horizon = h,
+            .page = 0u,
+            .sequence = sequence,
+            .discharge_binding = sop->discharge_binding,
+            .discharge_segment = sop->discharge_segment,
+            .discharge_cell = sop->discharge_cell,
+            .charge_binding = sop->charge_binding,
+            .charge_segment = sop->charge_segment,
+            .charge_cell = sop->charge_cell);
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = (uint8_t)(0x10u | h);
-        payload[1] = sequence;
-        logger_put_u16(payload, 2u,
-                       tuning_u16_scaled(sop->discharge_min_cell_v, 1000.0f));
-        logger_put_u16(payload, 4u,
-                       tuning_u16_scaled(sop->charge_max_cell_v, 1000.0f));
-        logger_put_i16(payload, 6u,
-                       sat_i16_from_float(sop->discharge_power_w / 100.0f));
-        status |= send_logger_frame(canbus, CAN_ID_LOG_LIMIT_BINDING,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_LIMIT_BINDING, log_limit_binding,
+            .horizon = h,
+            .page = 1u,
+            .sequence = sequence,
+            .discharge_min_cell = tuning_u16_scaled(sop->discharge_min_cell_v, 1000.0f),
+            .charge_max_cell = tuning_u16_scaled(sop->charge_max_cell_v, 1000.0f),
+            .discharge_power = sat_i16_from_float(sop->discharge_power_w / 100.0f));
 
         /* v3 closes the charge-power/full-reason reconstruction gap. */
-        memset(payload, 0, sizeof(payload));
-        payload[0] = h;
-        payload[1] = sequence;
-        logger_put_i16(payload, 2u,
-                       sat_i16_from_float(sop->charge_power_w / 100.0f));
-        logger_put_u32(payload, 4u, snapshot->reason_flags);
-        status |= send_logger_frame(canbus, CAN_ID_LOG_LIMIT_REASONS, payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_LIMIT_REASONS, log_limit_reasons,
+            .horizon = h,
+            .sequence = sequence,
+            .charge_power = sat_i16_from_float(sop->charge_power_w / 100.0f),
+            .reasons = snapshot->reason_flags);
 
-        memset(payload, 0, sizeof(payload));
-        payload[0] = h;
-        payload[1] = (uint8_t)((snapshot->fuse_valid ? 0x01u : 0u) |
-                               (snapshot->fuse_authority_valid ? 0x02u : 0u) |
-                               (snapshot->fuse_budget_exhausted ? 0x04u : 0u));
-        logger_put_u16(payload, 2u,
-                       tuning_u16_scaled(snapshot->fuse_cap_a[h], 10.0f));
-        logger_put_u16(payload, 4u,
-                       tuning_u16_scaled(snapshot->hardware_discharge_cap_a[h],
-                                         10.0f));
-        logger_put_u16(payload, 6u, (uint16_t)snapshot->reason_flags);
-        status |= send_logger_frame(canbus, CAN_ID_LOG_FUSE_LIMIT,
-                                    payload);
+        SEND_LOG(status, canbus, CAN_ID_LOG_FUSE_LIMIT, log_fuse_limit,
+            .horizon = h,
+            .valid = snapshot->fuse_valid != 0u,
+            .authority_valid = snapshot->fuse_authority_valid != 0u,
+            .budget_used = snapshot->fuse_budget_exhausted != 0u,
+            .fuse_limit = tuning_u16_scaled(snapshot->fuse_cap_a[h], 10.0f),
+            .hardware_limit = tuning_u16_scaled(snapshot->hardware_discharge_cap_a[h], 10.0f),
+            .limit_reasons = (uint16_t)snapshot->reason_flags);
     }
 
-    uint8_t payload[8] = {0};
-    payload[0] = 0u;
-    payload[1] = (uint8_t)((snapshot->fuse_valid ? 0x01u : 0u) |
-                           (snapshot->fuse_authority_valid ? 0x02u : 0u) |
-                           (snapshot->fuse_budget_exhausted ? 0x04u : 0u));
-    logger_put_u16(payload, 2u,
-                   tuning_u16_scaled(snapshot->fuse_utilization, 10000.0f));
-    logger_put_i16(payload, 4u,
-                   sat_i16_from_float(snapshot->fuse_temperature_c * 10.0f));
-    logger_put_u16(payload, 6u,
-                   tuning_u16_scaled(snapshot->fuse_derating, 10000.0f));
-    status |= send_logger_frame(canbus, CAN_ID_LOG_FUSE, payload);
+    SEND_LOG(status, canbus, CAN_ID_LOG_FUSE, log_fuse,
+        .page = 0u,
+        .valid = snapshot->fuse_valid != 0u,
+        .authority_valid = snapshot->fuse_authority_valid != 0u,
+        .budget_used = snapshot->fuse_budget_exhausted != 0u,
+        .utilization = tuning_u16_scaled(snapshot->fuse_utilization, 10000.0f),
+        .temperature = sat_i16_from_float(snapshot->fuse_temperature_c * 10.0f),
+        .derating = tuning_u16_scaled(snapshot->fuse_derating, 10000.0f));
 
-    memset(payload, 0, sizeof(payload));
-    payload[0] = 1u;
-    payload[1] = (uint8_t)snapshot->fuse_reason_flags;
-    logger_put_i16(payload, 2u,
-                   sat_i16_from_float(snapshot->fuse_effective_current_a * 10.0f));
-    logger_put_i16(payload, 4u,
-                   sat_i16_from_float(snapshot->fuse_equivalent_current_a * 10.0f));
-    logger_put_u16(payload, 6u,
-                   tuning_u16_scaled(snapshot->fuse_usable_melt_time_s, 10.0f));
-    status |= send_logger_frame(canbus, CAN_ID_LOG_FUSE, payload);
+    SEND_LOG(status, canbus, CAN_ID_LOG_FUSE, log_fuse,
+        .page = 1u,
+        .reasons_low = (uint8_t)snapshot->fuse_reason_flags,
+        .effective_current = sat_i16_from_float(snapshot->fuse_effective_current_a * 10.0f),
+        .equivalent_current = sat_i16_from_float(snapshot->fuse_equivalent_current_a * 10.0f),
+        .melt_time = tuning_u16_scaled(snapshot->fuse_usable_melt_time_s, 10.0f));
 
-    memset(payload, 0, sizeof(payload));
-    payload[0] = 2u;
-    payload[1] = sequence;
-    logger_put_u16(payload, 2u, snapshot->fuse_reason_flags);
-    logger_put_u16(payload, 4u,
-                   tuning_u16_scaled(snapshot->fuse_typical_melt_time_s, 10.0f));
-    logger_put_u16(payload, 6u,
-                   tuning_u16_scaled(snapshot->fuse_usable_melt_time_s, 10.0f));
-    status |= send_logger_frame(canbus, CAN_ID_LOG_FUSE, payload);
+    SEND_LOG(status, canbus, CAN_ID_LOG_FUSE, log_fuse,
+        .page = 2u,
+        .sequence = sequence,
+        .reasons = snapshot->fuse_reason_flags,
+        .typical_melt_time = tuning_u16_scaled(snapshot->fuse_typical_melt_time_s, 10.0f),
+        .melt_time = tuning_u16_scaled(snapshot->fuse_usable_melt_time_s, 10.0f));
     return status;
 }
 #endif

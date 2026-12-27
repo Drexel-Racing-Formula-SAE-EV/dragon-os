@@ -3,6 +3,7 @@
 #define APP_CAN_CAN_FRAMES_INTERNAL_H_
 
 #include "app/app.h"
+#include "can/generated/ams_ecu_messages.h"
 #include "config/ams_task_schedule.h"
 #include "drivers/can/canbus.h"
 #include "drivers/charger.h"
@@ -69,10 +70,17 @@ HAL_StatusTypeDef send_ecu_ams_phase(canbus_device_t *canbus,
                                       uint8_t phase);
 
 /* can_log_frames.c */
-void logger_put_u16(uint8_t payload[8], uint8_t offset, uint16_t value);
-void logger_put_i16(uint8_t payload[8], uint8_t offset, int16_t value);
-void logger_put_u32(uint8_t payload[8], uint8_t offset, uint32_t value);
 HAL_StatusTypeDef send_logger_frame(canbus_device_t *canbus, uint32_t id, const uint8_t payload[8]);
+/* One message of can/messages.toml by its field names: SEND_LOG(ret, canbus, CAN_ID_LOG_X, log_x, .field = ...).
+ * A field that is left out is 0. */
+#define SEND_LOG(ret, canbus, id, name, ...) \
+    do \
+    { \
+        const can_##name##_t message_ = { __VA_ARGS__ }; \
+        uint8_t payload_[8]; \
+        can_##name##_pack(&message_, payload_); \
+        (ret) |= send_logger_frame((canbus), (id), payload_); \
+    } while(0)
 HAL_StatusTypeDef canbus_publish_detail_snapshot(
     canbus_device_t *canbus,
     const app_data_t *data,

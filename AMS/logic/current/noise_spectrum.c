@@ -1,5 +1,6 @@
 /* noise_spectrum.c - see noise_spectrum.h. Author: Mahad Faisal* (2026) */
 #include "logic/current/noise_spectrum.h"
+#include "can/generated/ams_ecu_messages.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -166,27 +167,27 @@ static uint8_t level(float mv)
 void noise_spectrum_encode(const noise_spectrum_t *s, uint8_t part, uint8_t sequence,
                            uint8_t stream_starts, uint8_t d[8])
 {
-    const uint32_t flags = (s->out_of_range_50a ? 1u : 0u) | (s->out_of_range_800a ? 2u : 0u);
-    d[0] = (uint8_t)((uint32_t)(part & 3u) | ((uint32_t)sequence << 4u));
+    _Static_assert((NOISE_PEAKS == 3u) && (NOISE_BANDS == 3u), "the parts of log_noise_spectrum");
+    can_log_noise_spectrum_t m = { .part = part, .sequence = sequence };
     if(part < NOISE_PEAKS)
     {
         const noise_peak_t *const p = &s->peak[part];
-        const uint16_t hz = (uint16_t)(p->hz + 0.5f);
-        const uint16_t a = tenths(p->mv_50a);
-        const uint16_t b = tenths(p->mv_800a);
-        d[1] = (uint8_t)(hz >> 8u);
-        d[2] = (uint8_t)hz;
-        d[3] = (uint8_t)(a >> 8u);
-        d[4] = (uint8_t)a;
-        d[5] = (uint8_t)(b >> 8u);
-        d[6] = (uint8_t)b;
-        d[7] = (uint8_t)((uint32_t)p->verdict | (flags << 4u));
-        return;
+        m.frequency = (uint16_t)(p->hz + 0.5f);
+        m.level_50a = tenths(p->mv_50a);
+        m.level_800a = tenths(p->mv_800a);
+        m.verdict = (uint8_t)p->verdict;
+        m.out_of_range_50a = s->out_of_range_50a;
+        m.out_of_range_800a = s->out_of_range_800a;
     }
-    for(uint32_t b = 0u; b < NOISE_BANDS; b++)
+    else
     {
-        d[1u + b] = level(s->rms_mv_50a[b]);
-        d[4u + b] = level(s->rms_mv_800a[b]);
+        m.to_1khz_50a = level(s->rms_mv_50a[0]);
+        m.to_10khz_50a = level(s->rms_mv_50a[1]);
+        m.to_50khz_50a = level(s->rms_mv_50a[2]);
+        m.to_1khz_800a = level(s->rms_mv_800a[0]);
+        m.to_10khz_800a = level(s->rms_mv_800a[1]);
+        m.to_50khz_800a = level(s->rms_mv_800a[2]);
+        m.stream_starts = stream_starts;
     }
-    d[7] = stream_starts;
+    can_log_noise_spectrum_pack(&m, d);
 }

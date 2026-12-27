@@ -1,5 +1,6 @@
 /* crash_log.c - see crash_log.h. */
 #include "platform/log/crash_log.h"
+#include "can/generated/ams_ecu_messages.h"
 #include "platform/lib/crc.h"
 
 #include <stddef.h>
@@ -135,50 +136,41 @@ bool crash_may_reset(crash_times_t *t, uint32_t uptime_ms)
  * 4-7: a word, both big-endian. */
 void crash_frame_encode(const crash_record_t *r, uint8_t part, uint8_t copy, uint8_t d[8])
 {
-    uint32_t small = 0u;
-    uint32_t word = 0u;
+    can_log_crash_t m = { .part = part, .copy = copy, .number_low = (uint8_t)r->sequence };
     switch(part)
     {
-    case 0u: small = ((uint32_t)r->kind << 8u) | r->reason; word = r->boot; break;
-    case 1u: small = r->stuck_tasks;     word = r->pc;           break;
-    case 2u: small = r->reset_flags;     word = r->lr;           break;
-    case 3u: small = r->sequence >> 8u;  word = r->cfsr;         break;
-    case 4u: small = r->board;           word = r->firmware_crc; break;
-    case 5u:                             word = r->uptime_ms;    break;
-    default:                             word = r->detail;       break;
+    case 0u: m.kind = r->kind; m.reason = r->reason;       m.run = r->boot;              break;
+    case 1u: m.stuck_tasks = (uint16_t)r->stuck_tasks;     m.pc = r->pc;                 break;
+    case 2u: m.reset_cause = r->reset_flags;               m.lr = r->lr;                 break;
+    case 3u: m.number_high = (uint16_t)(r->sequence >> 8u); m.cfsr = r->cfsr;            break;
+    case 4u: m.board = r->board;                           m.firmware = r->firmware_crc; break;
+    case 5u:                                               m.uptime = r->uptime_ms;      break;
+    default:                                               m.detail = r->detail;         break;
     }
-    d[0] = (uint8_t)((part & 0x0Fu) | (uint8_t)(copy << 4u));
-    d[1] = (uint8_t)r->sequence;
-    d[2] = (uint8_t)(small >> 8u);
-    d[3] = (uint8_t)small;
-    d[4] = (uint8_t)(word >> 24u);
-    d[5] = (uint8_t)(word >> 16u);
-    d[6] = (uint8_t)(word >> 8u);
-    d[7] = (uint8_t)word;
+    can_log_crash_pack(&m, d);
 }
 
 bool crash_frame_decode(crash_record_t *r, uint8_t *have, const uint8_t d[8])
 {
-    const uint8_t part = d[0] & 0x0Fu;
-    const uint32_t small = ((uint32_t)d[2] << 8u) | d[3];
-    const uint32_t word = ((uint32_t)d[4] << 24u) | ((uint32_t)d[5] << 16u) |
-                          ((uint32_t)d[6] << 8u) | d[7];
+    can_log_crash_t m;
+    can_log_crash_unpack(d, &m);
+    const uint8_t part = m.part;
     if(part >= CRASH_FRAME_PARTS) return false;
-    if((*have == 0u) || ((uint8_t)r->sequence != d[1]))
+    if((*have == 0u) || ((uint8_t)r->sequence != m.number_low))
     {
         memset(r, 0, sizeof(*r));
-        r->sequence = d[1];
+        r->sequence = m.number_low;
         *have = 0u;
     }
     switch(part)
     {
-    case 0u: r->kind = d[2]; r->reason = d[3]; r->boot = word; break;
-    case 1u: r->stuck_tasks = small;     r->pc = word;           break;
-    case 2u: r->reset_flags = d[3];      r->lr = word;           break;
-    case 3u: r->sequence |= small << 8u; r->cfsr = word;         break;
-    case 4u: r->board = d[3];            r->firmware_crc = word; break;
-    case 5u: r->uptime_ms = word;        break;
-    default: r->detail = word;           break;
+    case 0u: r->kind = m.kind; r->reason = m.reason;    r->boot = m.run;              break;
+    case 1u: r->stuck_tasks = m.stuck_tasks;            r->pc = m.pc;                 break;
+    case 2u: r->reset_flags = (uint8_t)m.reset_cause;   r->lr = m.lr;                 break;
+    case 3u: r->sequence |= (uint32_t)m.number_high << 8u; r->cfsr = m.cfsr;          break;
+    case 4u: r->board = (uint8_t)m.board;               r->firmware_crc = m.firmware; break;
+    case 5u: r->uptime_ms = m.uptime;                   break;
+    default: r->detail = m.detail;                      break;
     }
     *have |= (uint8_t)(1u << part);
     return *have == ((1u << CRASH_FRAME_PARTS) - 1u);
@@ -194,32 +186,31 @@ static uint32_t calls_place(const crash_calls_t *calls, uint32_t index)
 
 void crash_calls_encode(const crash_calls_t *calls, uint8_t part, uint8_t copy, uint8_t d[8])
 {
-    d[0] = (uint8_t)(((CRASH_FRAME_PARTS + part) & 0x0Fu) | (uint8_t)(copy << 4u));
-    d[1] = (uint8_t)calls->sequence;
-    for(uint32_t i = 0u; i < 2u; i++)
-    {
-        const uint32_t a = calls_place(calls, (2u * (uint32_t)part) + i);
-        d[2u + (3u * i)] = (uint8_t)(a >> 16u);
-        d[3u + (3u * i)] = (uint8_t)(a >> 8u);
-        d[4u + (3u * i)] = (uint8_t)a;
-    }
+    const can_log_crash_t m = {
+        .part = (uint8_t)(CRASH_FRAME_PARTS + part),
+        .copy = copy,
+        .number_low = (uint8_t)calls->sequence,
+        .call_newer = calls_place(calls, 2u * (uint32_t)part),
+        .call_older = calls_place(calls, (2u * (uint32_t)part) + 1u) };
+    can_log_crash_pack(&m, d);
 }
 
 void crash_calls_decode(crash_calls_t *calls, const uint8_t d[8])
 {
-    const uint8_t part = d[0] & 0x0Fu;
+    can_log_crash_t m;
+    can_log_crash_unpack(d, &m);
+    const uint8_t part = m.part;
     if((part < CRASH_FRAME_PARTS) || (part >= (CRASH_FRAME_PARTS + CRASH_CALLS_PARTS))) return;
-    if((calls->kind != (uint8_t)CRASH_CALLS) || ((uint8_t)calls->sequence != d[1]))
+    if((calls->kind != (uint8_t)CRASH_CALLS) || ((uint8_t)calls->sequence != m.number_low))
     {
         memset(calls, 0, sizeof(*calls));
         calls->kind = CRASH_CALLS;
-        calls->sequence = d[1];
+        calls->sequence = m.number_low;
     }
     for(uint32_t i = 0u; i < 2u; i++)
     {
         const uint32_t index = (2u * (uint32_t)(part - CRASH_FRAME_PARTS)) + i;
-        const uint32_t a = ((uint32_t)d[2u + (3u * i)] << 16u) | ((uint32_t)d[3u + (3u * i)] << 8u) |
-                           d[4u + (3u * i)];
+        const uint32_t a = (i == 0u) ? m.call_newer : m.call_older;
         if((index >= CRASH_CALLS_MAX) || (a == 0u)) continue;
         calls->address[index] = (a & 0x007FFFFFu) | (((a & 0x00800000u) != 0u) ? 0u : 0x08000000u);
         if(calls->count <= index) calls->count = (uint8_t)(index + 1u);
