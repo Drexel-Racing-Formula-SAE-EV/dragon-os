@@ -8,6 +8,9 @@ app = (ROOT / "config/ams_app_config.h").read_text()
 main = (ROOT / "board/Core/Src/main.c").read_text()
 ioc = (ROOT / "board/DER26-AMS-60S-250.ioc").read_text()
 
+driver = (ROOT / "../platform/can/can_f7.c").read_text()
+canbus = (ROOT / "drivers/can/canbus.c").read_text()
+
 checks = {
     "default 250 kbps": r"#define\s+DER26_CAN_BITRATE_KBPS\s+250u",
     "1M prescaler 3": r"DER26_CAN_BITRATE_KBPS\s*==\s*1000u[\s\S]*?#define\s+DER26_CAN_PRESCALER\s+3u",
@@ -20,6 +23,13 @@ checks = {
 for label, pattern in checks.items():
     if not re.search(pattern, app):
         raise SystemExit(f"FAIL AMS CAN clock contract: {label}")
+
+# The shared driver makes the bit timing from the rate alone.
+for text, where in ((r"#define CLOCK_KHZ 54000u", driver), (r"#define BIT_QUANTA 18u", driver),
+                    (r"\(1u << CAN_BTR_SJW_Pos\) \| \(1u << CAN_BTR_TS2_Pos\) \| \(14u << CAN_BTR_TS1_Pos\)", driver),
+                    (r"\.kbps = DER26_CAN_BITRATE_KBPS", canbus)):
+    if not re.search(text, where):
+        raise SystemExit(f"FAIL AMS CAN clock contract: {text}")
 
 for token in [
     "hcan1.Init.Prescaler = DER26_CAN_PRESCALER",

@@ -5,11 +5,10 @@
  */
 
 static void test_periods_and_driver_edge_cases(void){
-    static CAN_HandleTypeDef hcan;
 	static SPI_HandleTypeDef hspi;
 	static GPIO_TypeDef cs_a;
 	static GPIO_TypeDef cs_b;
-    init_fake_app(); fill_nominal_pack(&app, 3.7f); app.board.canbus.hcan=&hcan; app.state=STATE_DISCARGE; fake_tick=123; tx_count=0; tx_free_level=3;
+    init_fake_app(); fill_nominal_pack(&app, 3.7f); app.board.canbus.initialized = true; app.state=STATE_DISCARGE; fake_tick=123; tx_count=0; tx_free_level=3;
     run_one_canbus_task_iteration(&app); CHECK(fake_tick == 123u + CAN_ECU_FAST_PERIOD_MS);
 
     init_fake_app(); app.bms_state=true; fake_tick=100; run_one_error_task_iteration(&app); CHECK(fake_tick == 100u + (1000u / ERR_FREQ));
@@ -60,23 +59,17 @@ static void test_periods_and_driver_edge_cases(void){
 	fake_adbms_diag_status = CELL_OK;
 
 	canbus_device_t cb = {0};
-	CHECK(canbus_device_init(NULL, &hcan) == HAL_ERROR);
-	fake_can_recover_status = HAL_ERROR;
-	CHECK(canbus_device_init(&cb, &hcan) == HAL_ERROR);
-	CHECK(cb.started == false);
-	CHECK(cb.notification_active == false);
-	fake_can_recover_status = HAL_OK;
-	fake_can_notification_status = HAL_ERROR;
-	CHECK(canbus_device_init(&cb, &hcan) == HAL_ERROR);
-	CHECK(cb.started == true);
-	CHECK(cb.notification_active == false);
-	fake_can_notification_status = HAL_OK;
-	CHECK(canbus_device_init(&cb, &hcan) == HAL_OK);
-	CHECK(cb.started == true);
-	CHECK(cb.notification_active == true);
+    CHECK(canbus_device_init(NULL) == HAL_ERROR);
+    fake_can_recover_status = HAL_ERROR;
+    CHECK(canbus_device_init(&cb) == HAL_ERROR);
+    CHECK(!cb.started && !cb.notification_active);
+    fake_can_recover_status = HAL_OK;
+    CHECK(canbus_device_init(&cb) == HAL_OK);
+    CHECK(cb.started && cb.notification_active);
 
-	CHECK(canbus_send(NULL, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, (uint8_t[8]){0}) == HAL_ERROR);
-	cb.hcan = NULL;
+    CHECK(canbus_send(NULL, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, (uint8_t[8]){0}) == HAL_ERROR);
+    cb.initialized = false;
     CHECK(canbus_send(&cb, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, (uint8_t[8]){0}) == HAL_ERROR);
-    cb.hcan = &hcan; CHECK(canbus_send(&cb, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, NULL) == HAL_ERROR);
+    cb.initialized = true;
+    CHECK(canbus_send(&cb, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, NULL) == HAL_ERROR);
 }

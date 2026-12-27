@@ -437,9 +437,8 @@ static void test_estimator_tuning_producer_enabled(void)
 
 static void test_passive_tuning_packet_contract(void)
 {
-    static CAN_HandleTypeDef hcan;
     init_fake_app();
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     ams_tuning_snapshot_t snapshot;
     memset(&snapshot, 0, sizeof(snapshot));
     snapshot.snapshot_sequence = 0x11u;

@@ -13,6 +13,7 @@
 #include "logic/power_limit/ams_power_can.h"
 #include "logic/power_limit/ams_power_strategy.h"
 #include "can/generated/ams_ecu_messages.h"
+#include "platform/can/can.h"
 
 #define SAME(a, b) do { if((a) != (b)) { printf("%s:%d: %s is not %s\n", __FILE__, __LINE__, #a, #b); exit(1); } } while(0)
 
@@ -28,14 +29,14 @@ uint32_t osKernelGetTickCount(void) { return tick; }
 uint32_t HAL_GetTick(void) { return tick; }
 void vPortEnterCritical(void) {}
 void vPortExitCritical(void) {}
-uint32_t HAL_CAN_GetTxMailboxesFreeLevel(const CAN_HandleTypeDef *hcan) { (void)hcan; return 3u; }
-HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan, const CAN_TxHeaderTypeDef *header, const uint8_t data[], uint32_t *mailbox)
+uint8_t can_busy(void) { return 0u; }
+bool can_send(unsigned mailbox, const can_frame_t *frame)
 {
-    (void)hcan; (void)mailbox;
-    SAME(header->IDE, CAN_ID_STD); SAME(header->DLC, 8u);
-    SAME(header->StdId >= 0x680u && header->StdId < 0x690u, true);
-    memcpy(sent[header->StdId - 0x680u], data, 8u);
-    return HAL_OK;
+    (void)mailbox;
+    SAME(frame->ext, false); SAME(frame->dlc, 8u);
+    SAME(frame->id >= 0x680u && frame->id < 0x690u, true);
+    memcpy(sent[frame->id - 0x680u], frame->data, 8u);
+    return true;
 }
 HAL_StatusTypeDef canbus_tx_build_append(canbus_device_t *dev, uint32_t ide, uint32_t id, const uint8_t payload[8])
 {

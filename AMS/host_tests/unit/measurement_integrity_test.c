@@ -5,6 +5,7 @@
 #include <string.h>
 #include "app/app.h"
 #include "can/generated/ams_ecu_messages.h"
+#include "platform/can/can.h"
 #define CHECK(x) do { if(!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); exit(1); } } while(0)
 #define NEAR(a,b) CHECK(fabs((double)(a)-(double)(b)) < 0.00001)
 app_data_t app;
@@ -13,9 +14,9 @@ static uint8_t packet[8];
 uint32_t osKernelGetTickCount(void) { return tick; }
 void vPortEnterCritical(void) {}
 void vPortExitCritical(void) {}
-uint32_t HAL_CAN_GetTxMailboxesFreeLevel(const CAN_HandleTypeDef *h) { (void)h; return 1; }
-HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *h, const CAN_TxHeaderTypeDef *hdr, const uint8_t *p, uint32_t *m)
-{ (void)h; (void)hdr; (void)m; memcpy(packet,p,8); return HAL_OK; }
+uint8_t can_busy(void) { return 0u; }
+bool can_send(unsigned mailbox, const can_frame_t *frame)
+{ (void)mailbox; memcpy(packet,frame->data,8); return true; }
 HAL_StatusTypeDef canbus_tx_build_append(canbus_device_t *d,uint32_t ide,uint32_t id,const uint8_t p[8])
 { (void)d; (void)ide; CHECK(id==CAN_ID_CURRENT_SOURCE); memcpy(packet,p,8); return HAL_OK; }
 /* Snapshot tests must never fall back to mutable driver storage. */

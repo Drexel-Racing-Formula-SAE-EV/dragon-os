@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify CAN1 NVIC/handler coverage matches the enabled HAL notifications."""
+"""Verify CAN1 NVIC/handler coverage matches the enabled CAN events."""
 from pathlib import Path
 import re
 import sys
@@ -26,16 +26,12 @@ lowest = priority_limit("configLIBRARY_LOWEST_INTERRUPT_PRIORITY")
 if not 0 < ceiling <= lowest < 16:
     raise SystemExit("FAIL invalid Cortex-M7 FreeRTOS IRQ limits")
 
-required_notifications = [
-    "CAN_IT_RX_FIFO0_MSG_PENDING",
-    "CAN_IT_RX_FIFO0_OVERRUN",
-    "CAN_IT_TX_MAILBOX_EMPTY",
-    "CAN_IT_BUSOFF",
-    "CAN_IT_ERROR",
-]
-for token in required_notifications:
-    if token not in canbus:
-        raise SystemExit(f"FAIL enabled CAN notification token missing: {token}")
+for setting in (".send_events = true", ".receive_events = 1u", ".bus_off_events = true"):
+    if setting not in canbus:
+        raise SystemExit(f"FAIL CAN interrupt setting missing: {setting}")
+# ERRI means a bus-off to the AMS, so no other error may raise it. FIFO1 is polled.
+if ".error_events" in canbus:
+    raise SystemExit("FAIL shared ERRI decoding must handle other errors before enabling them")
 
 # bxCAN routes the enabled classes above to RX0, TX, and SCE respectively.
 required_vectors = ["CAN1_RX0", "CAN1_TX", "CAN1_SCE"]
@@ -60,17 +56,10 @@ for vector in required_vectors:
     if handler not in it_h:
         raise SystemExit(f"FAIL {handler} prototype missing")
     block = re.search(rf"void\s+{handler}\s*\(void\)\s*\{{(.*?)\n\}}", it_c, re.S)
-    if not block or "canbus_irq_handler(&hcan1);" not in block.group(1):
+    if not block or "canbus_irq_handler();" not in block.group(1):
         raise SystemExit(f"FAIL {handler} bypasses deferred CAN mailbox refill")
 
-# RX1 is intentionally unused because no FIFO1 notification is activated.
-if "HAL_CAN_IRQHandler(hcan);" not in canbus:
-    raise SystemExit("FAIL CAN IRQ wrapper does not dispatch HAL callbacks")
-# Shared error dispatch relies on BOFF as the sole enabled ERRI source.
-for source in ("CAN_IT_ERROR_WARNING", "CAN_IT_ERROR_PASSIVE", "CAN_IT_LAST_ERROR_CODE"):
-    if source in canbus:
-        raise SystemExit(f"FAIL shared ERRI decoding must handle {source} before enabling it")
-if "CAN_IT_RX_FIFO1" in canbus:
-    raise SystemExit("FAIL FIFO1 notification introduced without extending IRQ contract")
+if "can_events()" not in canbus:
+    raise SystemExit("FAIL the CAN interrupt does not collect the controller's events")
 
-print("PASS CAN1 RX0/TX/SCE interrupt coverage matches HAL and " + ", ".join(ioc_configs))
+print("PASS CAN1 RX0/TX/SCE interrupt coverage matches canbus.c and " + ", ".join(ioc_configs))

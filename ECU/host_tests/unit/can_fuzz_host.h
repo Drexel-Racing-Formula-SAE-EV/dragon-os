@@ -8,3 +8,9 @@
 #define NVIC_DisableIRQ(number) ((void)0)
 #define SCB_InvalidateDCache_by_Addr(address, size) ((void)0)
 #define SCB_CleanDCache_by_Addr(address, size) ((void)0)
+#define __get_PRIMASK() 0u
+#define __set_PRIMASK(value) ((void)(value))
+#define __disable_irq() ((void)0)
+#include "FreeRTOS.h"
+#undef portYIELD
+#define portYIELD() ((void)0)

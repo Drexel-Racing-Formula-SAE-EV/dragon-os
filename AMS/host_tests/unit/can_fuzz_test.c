@@ -15,13 +15,10 @@
 } } while(0)
 
 app_data_t app;
-static CAN_HandleTypeDef hcan;
-static CAN_TypeDef regs;
 static uint32_t tick;
 static unsigned seed = 1u;
 static unsigned long frames;
-static CAN_RxHeaderTypeDef next_header;
-static uint8_t next_data[8];
+static can_frame_t next_frame;
 static bool next_ok;
 
 uint32_t osKernelGetTickCount(void) { return tick; }
@@ -34,14 +31,29 @@ void ams_fault_log_event(ams_fault_log_event_t event, uint16_t detail, uint32_t 
 { (void)event; (void)detail; (void)a; (void)b; }
 void vPortEnterCritical(void) {}
 void vPortExitCritical(void) {}
-HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo, CAN_RxHeaderTypeDef *header,
-                                       uint8_t data[])
+bool can_start(const can_config_t *config) { return config != NULL; }
+can_state_t can_state(void) { return CAN_ON_BUS; }
+can_events_t can_events(void) { return (can_events_t){.waiting = 1u}; }
+can_bus_errors_t can_bus_errors(void) { return (can_bus_errors_t){0}; }
+uint8_t can_error_type(void) { return 0u; }
+bool can_take_overrun(unsigned fifo) { (void)fifo; return false; }
+bool can_receive(unsigned fifo, can_frame_t *frame)
 {
-    CHECK((can == &hcan) && (fifo == CAN_RX_FIFO0));
-    if(!next_ok) return HAL_ERROR;
-    *header = next_header;
-    memcpy(data, next_data, 8u);
-    return HAL_OK;
+    CHECK(fifo == 0u);
+    if(!next_ok) return false;
+    next_ok = false;
+    *frame = next_frame;
+    return true;
+}
+bool can_waiting(unsigned fifo) { return fifo == 0u && next_ok; }
+uint8_t can_busy(void) { return 0u; }
+void can_cancel(uint8_t mask) { (void)mask; }
+void can_hold_results(bool hold) { (void)hold; }
+bool can_send(unsigned mailbox, const can_frame_t *frame)
+{
+    (void)mailbox;
+    (void)frame;
+    return false;
 }
 
 #include "drivers/can/canbus.c"
@@ -96,32 +108,33 @@ static const uint32_t known[] = {
 static void random_frame(void)
 {
     static const uint8_t edge[] = {0u, 1u, 0x7Fu, 0x80u, 0xFEu, 0xFFu};
-    memset(&next_header, 0, sizeof(next_header));
+    memset(&next_frame, 0, sizeof(next_frame));
     next_ok = rnd(200u) != 0u;
-    next_header.RTR = (rnd(20u) == 0u) ? CAN_RTR_REMOTE : CAN_RTR_DATA;
-    next_header.IDE = (rnd(4u) == 0u) ? CAN_ID_EXT : CAN_ID_STD;
-    next_header.StdId = (rnd(2u) == 0u) ? known[rnd(sizeof(known) / sizeof(known[0]))] : rnd(0x800u);
-    next_header.ExtId = (rnd(2u) == 0u) ? CHARGER_RX_ID : rnd(0x20000000u);
-    next_header.DLC = (rnd(2u) == 0u) ? 8u : rnd(9u);
+    next_frame.remote = rnd(20u) == 0u;
+    next_frame.ext = rnd(4u) == 0u;
+    next_frame.id = (rnd(2u) == 0u) ? known[rnd(sizeof(known) / sizeof(known[0]))] : rnd(0x800u);
+    const uint32_t ext_id = (rnd(2u) == 0u) ? CHARGER_RX_ID : rnd(0x20000000u);
+    next_frame.dlc = (rnd(2u) == 0u) ? 8u : rnd(9u);
     for(unsigned i = 0u; i < 8u; i++)
     {
         const uint32_t kind = rnd(4u);
-        next_data[i] = (uint8_t)((kind == 0u) ? edge[rnd(sizeof(edge))] : (kind == 1u) ? (32u + rnd(95u)) : rnd(256u));
+        next_frame.data[i] = (uint8_t)((kind == 0u) ? edge[rnd(sizeof(edge))] : (kind == 1u) ? (32u + rnd(95u)) : rnd(256u));
     }
-    if((next_header.StdId == CAN_DFU_CMD_ID) && (rnd(2u) == 0u))
+    if((next_frame.id == CAN_DFU_CMD_ID) && (rnd(2u) == 0u))
     {
-        memcpy(&next_data[1], "DFU", 3u);
-        next_data[4] = (uint8_t)rnd(3u);
-        next_data[0] = (uint8_t)rnd(12u);
+        memcpy(&next_frame.data[1], "DFU", 3u);
+        next_frame.data[4] = (uint8_t)rnd(3u);
+        next_frame.data[0] = (uint8_t)rnd(12u);
     }
-    if((next_header.StdId == CAN_DFU_CLI_ID) && (rnd(8u) != 0u))
+    if((next_frame.id == CAN_DFU_CLI_ID) && (rnd(8u) != 0u))
     {
         static uint32_t index; /* mostly in order, so that long lines happen */
         index = (rnd(30u) == 0u) ? 0u : ((index + 1u) & 31u);
-        next_data[0] = (uint8_t)(index | (rnd(4u) << 5) | ((rnd(25u) == 0u) ? 0x80u : 0u));
-        for(unsigned i = 1u; i < 8u; i++) next_data[i] = (uint8_t)(32u + rnd(95u));
-        next_header.DLC = 8u;
+        next_frame.data[0] = (uint8_t)(index | (rnd(4u) << 5) | ((rnd(25u) == 0u) ? 0x80u : 0u));
+        for(unsigned i = 1u; i < 8u; i++) next_frame.data[i] = (uint8_t)(32u + rnd(95u));
+        next_frame.dlc = 8u;
     }
+    if(next_frame.ext) next_frame.id = ext_id;
 }
 
 int main(int argc, char **argv)
@@ -129,8 +142,7 @@ int main(int argc, char **argv)
     if(argc > 1) seed = (unsigned)strtoul(argv[1], NULL, 0);
     const double seconds = (argc > 2) ? atof(argv[2]) : 0.0;
     canbus_device_t *const dev = &app.board.canbus;
-    hcan.Instance = &regs;
-    dev->hcan = &hcan;
+    dev->initialized = true;
     const clock_t start = clock();
     uint32_t lines = 0u, taken = 0u;
     while((frames < 2000000ul) || (((double)(clock() - start) / CLOCKS_PER_SEC) < seconds))
@@ -140,7 +152,7 @@ int main(int argc, char **argv)
             random_frame();
             frames++;
             tick += rnd(40u);
-            HAL_CAN_RxFifo0MsgPendingCallback(&hcan);
+            canbus_irq_handler();
         }
         CHECK(canbus_rx_queue_count(dev) < CANBUS_RX_QUEUE_DEPTH);
         app.state = (state_t)rnd((uint32_t)STATE_ERROR + 1u);

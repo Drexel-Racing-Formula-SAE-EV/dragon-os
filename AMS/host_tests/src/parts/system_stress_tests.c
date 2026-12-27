@@ -86,7 +86,6 @@ static void test_system_sil_startup_garbage_never_enables_bms(void)
 
 static void test_system_sil_long_run_seeded_fuzz_invariants(void)
 {
-    static CAN_HandleTypeDef hcan;
     uint32_t rng = 0x5EED1234u;
     uint32_t bms_true_seen = 0u;
     uint32_t bms_false_seen = 0u;
@@ -98,7 +97,7 @@ static void test_system_sil_long_run_seeded_fuzz_invariants(void)
 
     sil_prepare_ready_system(STATE_DISCARGE, 0.0f, 3.700f);
     sil_attach_fans(&app);
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     charger_init(&app.board.charger, &app.board.canbus);
     app.board.charger.last_rx_tick = fake_tick;
 
@@ -107,7 +106,7 @@ static void test_system_sil_long_run_seeded_fuzz_invariants(void)
         if((cycle % 125u) == 0u)
         {
             sil_prepare_ready_system(STATE_DISCARGE, 0.0f, 3.700f);
-            app.board.canbus.hcan = &hcan;
+            app.board.canbus.initialized = true;
             charger_init(&app.board.charger, &app.board.canbus);
             app.board.charger.last_rx_tick = fake_tick;
         }
@@ -202,7 +201,7 @@ static void test_system_sil_long_run_seeded_fuzz_invariants(void)
             }
             else if(op == 2u)
             {
-                sil_run_can_charge_iteration(&app, &hcan);
+                sil_run_can_charge_iteration(&app);
             }
             else
             {

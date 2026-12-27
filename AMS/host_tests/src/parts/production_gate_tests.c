@@ -75,7 +75,6 @@ static void test_testday_source_owned_inhibits(void)
 #if AMS_HOST_PRODUCTION_GATE_TEST
 static void test_production_safety_gates(void)
 {
-    static CAN_HandleTypeDef hcan;
 
     CHECK(AMS_ENABLE_HIL_CAN == 0);
     CHECK(AMS_ENABLE_SERVICE_CLI == 0);
@@ -102,13 +101,13 @@ static void test_production_safety_gates(void)
 
     memset(&fake_rx_hdr, 0, sizeof(fake_rx_hdr));
     memset(fake_rx_data, 0, sizeof(fake_rx_data));
-    fake_rx_hdr.IDE = CAN_ID_STD;
-    fake_rx_hdr.StdId = AMS_HIL_CAN_ID_MEAS;
-    fake_rx_hdr.DLC = 7u;
+    fake_rx_hdr.ext = false;
+    fake_rx_hdr.id = AMS_HIL_CAN_ID_MEAS;
+    fake_rx_hdr.dlc = 7u;
     fake_rx_data[0] = 0x0Bu;
     fake_rx_data[1] = 0xB8u;
-    app.board.canbus.hcan = &hcan;
-    (void)host_receive_can_frame(&hcan);
+    app.board.canbus.initialized = true;
+    (void)host_receive_can_frame();
     CHECK(app.hil.meas.fresh == 0u);
 
     /* Service actions remain visible for diagnosis but are immutable in the

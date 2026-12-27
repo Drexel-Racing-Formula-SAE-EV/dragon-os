@@ -65,7 +65,7 @@ if "hcan1.Init.TransmitFifoPriority = DISABLE" not in (ROOT / "board/Core/Src/ma
     raise SystemExit("FAIL TXFP must remain disabled so CAN-ID arbitration is authoritative")
 if "CAN_TX_TIMEOUT_TICKS" in canbus:
     raise SystemExit("FAIL historical 1-tick mailbox timeout remains in production canbus*.c")
-if re.search(r"HAL_CAN_GetTxMailboxesFreeLevel[^\n]*\n(?:.|\n){0,300}?osDelay\(", canbus):
+if re.search(r"can_busy\(\)[^\n]*\n(?:.|\n){0,300}?osDelay\(", canbus):
     raise SystemExit("FAIL production TX path still polls mailboxes with osDelay")
 if "AMS_CAN_DETAIL_FULL_PERIOD_MS 500u" not in profile:
     raise SystemExit("FAIL detail snapshot period is not 500 ms / 2 Hz")
@@ -85,7 +85,7 @@ if "canbus_tuning_health_guard" not in task or "can_tuning_suppressed" not in ta
     raise SystemExit("FAIL tuning stream lacks one-way runtime suppression guard")
 if "ams_can_tx_publish_protected" not in canbus or "ams_can_tx_publish_detail" not in canbus:
     raise SystemExit("FAIL CAN driver does not commit publications into V4 TX scheduler")
-if "HAL_CAN_TxMailbox0CompleteCallback" not in canbus or "canbus_tx_kick_from_isr" not in canbus:
+if "canbus_tx_complete_callback(dev, i," not in canbus or "can_events()" not in canbus or "canbus_tx_kick_from_isr" not in canbus:
     raise SystemExit("FAIL interrupt-driven TX refill callbacks are missing")
 
 # Prevent accidental resurrection of old active production IDs. Strings/docs are
