@@ -60,7 +60,6 @@
 /* USER CODE END 0 */
 
 /* External variables --------------------------------------------------------*/
-extern CAN_HandleTypeDef hcan1;
 extern TIM_HandleTypeDef htim2;
 extern UART_HandleTypeDef huart3;
 extern TIM_HandleTypeDef htim7;
@@ -154,7 +153,7 @@ void CAN1_TX_IRQHandler(void)
   /* TX-mailbox-empty notifications are enabled by canbus.c so the
    * asynchronous scheduler can retire mailbox tokens and pump the next
    * protected/detail frame without polling. */
-  canbus_irq_handler(&hcan1);
+  canbus_irq_handler();
 
   task_cpu_irq_exit();
 }
@@ -168,7 +167,7 @@ void CAN1_RX0_IRQHandler(void)
   /* USER CODE BEGIN CAN1_RX0_IRQn 0 */
 
   /* USER CODE END CAN1_RX0_IRQn 0 */
-  canbus_irq_handler(&hcan1);
+  canbus_irq_handler();
   /* USER CODE BEGIN CAN1_RX0_IRQn 1 */
 
   /* USER CODE END CAN1_RX0_IRQn 1 */
@@ -182,7 +181,7 @@ void CAN1_RX0_IRQHandler(void)
 void CAN1_SCE_IRQHandler(void)
 {
   task_cpu_irq_enter();
-  canbus_irq_handler(&hcan1);
+  canbus_irq_handler();
 
   task_cpu_irq_exit();
 }

@@ -14,11 +14,13 @@ static uint32_t send_interrupt;         /* TMEIE, or 0 when the board polls */
 
 static void set_filters(const can_filter_t *filter, uint32_t count)
 {
-    uint32_t list = 0u, wide = 0u, fifo1 = 0u;
+    uint32_t list = 0u, wide = 0u, fifo1 = 0u, active = 0u;
     CAN1->FMR = CAN_FMR_FINIT | (BANKS << CAN_FMR_CAN2SB_Pos);
     CAN1->FA1R = 0u;
     for(uint32_t i = 0u; i < count; i++)
     {
+        if(filter[i].disabled) continue;
+        active |= 1u << i;
         CAN1->sFilterRegister[i].FR1 = filter[i].fr1;
         CAN1->sFilterRegister[i].FR2 = filter[i].fr2;
         list |= (filter[i].list ? 1u : 0u) << i;
@@ -28,7 +30,7 @@ static void set_filters(const can_filter_t *filter, uint32_t count)
     CAN1->FM1R = list;
     CAN1->FS1R = wide;
     CAN1->FFA1R = fifo1;
-    CAN1->FA1R = (1u << count) - 1u;
+    CAN1->FA1R = active;
     CAN1->FMR = BANKS << CAN_FMR_CAN2SB_Pos;
 }
 
@@ -132,6 +134,15 @@ can_events_t can_events(void)
 }
 
 static volatile uint32_t *fifo_register(unsigned fifo) { return (fifo == 0u) ? &CAN1->RF0R : &CAN1->RF1R; }
+
+bool can_take_overrun(unsigned fifo)
+{
+    if(fifo > 1u) return false;
+    volatile uint32_t *const rf = fifo_register(fifo);
+    if((*rf & CAN_RF0R_FOVR0) == 0u) return false;
+    *rf = CAN_RF0R_FOVR0;
+    return true;
+}
 
 bool can_waiting(unsigned fifo)
 {

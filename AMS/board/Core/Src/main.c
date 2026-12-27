@@ -409,10 +409,7 @@ static void MX_CAN1_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN CAN1_Init 2 */
-  if (canbus_configure_rx_filters(&hcan1) != HAL_OK)
-  {
-    Error_Handler();
-  }
+  /* platform/can sets the controller up again when the CAN task starts it. */
   /* USER CODE END CAN1_Init 2 */
 
 }

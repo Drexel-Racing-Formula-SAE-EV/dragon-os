@@ -36,8 +36,6 @@ def load():
                 sys.exit(f"{name}.{field} is on top of another field")
             for p in f["pages"] or [None]:
                 used[p] = used.get(p, 0) | mask
-            if not m.get("id_only") and (f["pages"] or f["bits"] == 24):
-                sys.exit(f"{name}.{field}: the C code cannot do that, only a message with id_only")
         if "page" in m and m["page"] not in m["fields"]:
             sys.exit(f"{name}: there is no field {m['page']}")
         if m["id"] in ids:
@@ -49,6 +47,8 @@ def load():
 def checksum():
     """Of the list without its comments. Two programs with the same number read the messages the same way."""
     listed = tomllib.loads((ROOT / "can/messages.toml").read_text(encoding="utf-8"))
+    for message in listed.values():
+        message.pop("codec", None)
     return zlib.crc32(json.dumps(listed, sort_keys=True).encode())
 
 
@@ -71,7 +71,7 @@ def c_header(messages):
            "#ifndef AMS_ECU_MESSAGES_H", "#define AMS_ECU_MESSAGES_H", "", "#include <stdbool.h>", "#include <stdint.h>", "",
            "/* The same number: the other board knows the same messages */", f"#define CAN_MESSAGES_HASH 0x{checksum():08X}u", "",
            "/* CRC-8 SAE J1850 over the id and bytes 0 to 6 */",
-           "static inline uint8_t can_checksum(uint16_t id, const uint8_t d[8])", "{",
+           "static inline uint8_t can_checksum(uint16_t id, const uint8_t d[7])", "{",
            "    uint8_t crc = 0xFFu;", "    for(int i = -2; i < 7; i++)", "    {",
            "        crc ^= (i == -2) ? (uint8_t)(id >> 8) : ((i == -1) ? (uint8_t)id : d[i]);",
            "        for(int bit = 0; bit < 8; bit++) crc = (uint8_t)((crc << 1) ^ (((crc & 0x80u) != 0u) ? 0x1Du : 0u));",
@@ -80,7 +80,7 @@ def c_header(messages):
         kind = m.get("same_fields_as", name)
         out += ["", f"/* 0x{m['id']:X}, from the {m['from']}" + (f", every {m['every_ms']} ms" if "every_ms" in m else "")
                 + (f": {m['note']}" if "note" in m else "") + " */", f"#define CAN_ID_{name.upper()} 0x{m['id']:X}u"]
-        if m.get("id_only"):
+        if m.get("id_only") and not m.get("codec"):
             continue
         if kind != name:
             out += [f"typedef can_{kind}_t can_{name}_t;"]
@@ -89,7 +89,8 @@ def c_header(messages):
             for field, f in m["fields"].items():
                 if f["type"] == "crc":
                     continue
-                c = "bool" if f["bits"] == 1 else ("int" if f["type"][0] == "i" else "uint") + f"{max(f['bits'], 8)}_t"
+                width = 32 if f["bits"] == 24 else max(f["bits"], 8)
+                c = "bool" if f["bits"] == 1 else ("int" if f["type"][0] == "i" else "uint") + f"{width}_t"
                 note = text(f)
                 out.append(f"    {c} {field};".ljust(38) + (f"/* {note} */" if note else ""))
             out += [f"}} can_{name}_t;"]
@@ -98,7 +99,13 @@ def c_header(messages):
             b, bit, n = f["byte"], f["bit"], f["bits"]
             if f["type"] == "crc":
                 continue
-            if n == 32:
+            start = len(unpack)
+            lengths = [len(parts) for parts in pack]
+            if n == 24:
+                for i in range(3):
+                    pack[b + i].append(f"(uint8_t)(m->{field} >> {16 - 8 * i})")
+                unpack.append(f"m->{field} = ((uint32_t)d[{b}] << 16) | ((uint32_t)d[{b + 1}] << 8) | d[{b + 2}];")
+            elif n == 32:
                 for i in range(4):
                     pack[b + i].append(f"(uint8_t)((uint32_t)m->{field} >> {24 - 8 * i})" if i < 3 else f"(uint8_t)m->{field}")
                 joined = " | ".join(f"((uint32_t)d[{b + i}] << {24 - 8 * i})" for i in range(3)) + f" | d[{b + 3}]"
@@ -117,6 +124,13 @@ def c_header(messages):
                 pack[b].append(one)
                 unpack.append(f"m->{field} = " + (f"(d[{b}] & 0x{1 << bit:02X}u) != 0u;" if n == 1 else
                               f"(d[{b}]{f' >> {bit}' if bit else ''}) & {mask};"))
+            if f["pages"]:
+                member_condition = " || ".join(f"m->{m['page']} == {page}u" for page in f["pages"])
+                wire_condition = member_condition.replace(f"m->{m['page']}", "page")
+                unpack[start] = f"if({wire_condition}) {{ {unpack[start]} }}"
+                for parts, length in zip(pack, lengths):
+                    if len(parts) != length:
+                        parts[-1] = f"(({member_condition}) ? ({parts[-1]}) : 0u)"
         crc = any(f["type"] == "crc" for f in m["fields"].values())
         out += ["", f"static inline void can_{name}_pack(const can_{name}_t *m, uint8_t d[8])", "{"]
         for i, parts in enumerate(pack):
@@ -129,6 +143,11 @@ def c_header(messages):
             else:
                 out.append(f"    d[{i}] = 0u;")
         out += ["}", "", f"static inline void can_{name}_unpack(const uint8_t d[8], can_{name}_t *m)", "{"]
+        if "page" in m:
+            if any(f["pages"] for f in m["fields"].values()):
+                selector = m["fields"][m["page"]]
+                out += [f"    const uint32_t page = (d[{selector['byte']}] >> {selector['bit']}u) & {(1 << selector['bits']) - 1}u;",
+                        f"    *m = (can_{name}_t){{0}};"]
         out += [f"    {line}" for line in unpack] + ["}"]
     return "\n".join([line.rstrip() for line in out] + ["", "#endif", ""])
 

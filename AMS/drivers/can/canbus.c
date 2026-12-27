@@ -8,168 +8,66 @@
 #include "drivers/can/canbus_internal.h"
 #include "platform/link/values.h"
 
-#define CANBUS_FILTER_BANK_CHARGER 0u
-#define CANBUS_FILTER_BANK_HIL_0   1u
-#define CANBUS_FILTER_BANK_HIL_1   2u
-#define CANBUS_FILTER_BANK_MISSION 3u
-#define CANBUS_FILTER_BANK_ECU_DIAG 4u
-#define CANBUS_FILTER_BANK_VALUES   5u
-
-_Static_assert(CANBUS_FILTER_BANK_VALUES < CANBUS_SLAVE_FILTER_START,
-               "CAN1 filter ownership must stay below CAN2 split bank");
-
-static uint16_t canbus_filter_ext_high(uint32_t id)
+/* Keep bank positions fixed even in builds that use fewer filters. */
+static const can_filter_t filters[] =
 {
-    return (uint16_t)((id >> 13u) & 0xFFFFu);
-}
-
-static uint16_t canbus_filter_ext_low(uint32_t id)
-{
-    return (uint16_t)(((id << 3u) & 0xFFF8u) | CAN_ID_EXT | CAN_RTR_DATA);
-}
-
-static uint16_t canbus_filter_std16(uint32_t id)
-{
-    return (uint16_t)(((id & 0x7FFu) << 5u) | CAN_ID_STD | CAN_RTR_DATA);
-}
-
-HAL_StatusTypeDef canbus_configure_rx_filters(CAN_HandleTypeDef *hcan)
-{
-    CAN_FilterTypeDef filter;
-
-    if(hcan == NULL)
-    {
-        return HAL_ERROR;
-    }
-
-    memset(&filter, 0, sizeof(filter));
-    filter.FilterBank = CANBUS_FILTER_BANK_CHARGER;
-    filter.FilterMode = CAN_FILTERMODE_IDMASK;
-    filter.FilterFIFOAssignment = CAN_RX_FIFO0;
-    filter.FilterIdHigh = canbus_filter_ext_high(CHARGER_RX_ID);
-    filter.FilterIdLow = canbus_filter_ext_low(CHARGER_RX_ID);
-    filter.FilterMaskIdHigh = 0xFFFFu;
-    /* Match all remaining identifier bits plus IDE and RTR. Bit zero in the
-     * bxCAN filter word is reserved and intentionally ignored. */
-    filter.FilterMaskIdLow = 0xFFFEu;
-    filter.FilterScale = CAN_FILTERSCALE_32BIT;
-    filter.FilterActivation = ENABLE;
-    filter.SlaveStartFilterBank = CANBUS_SLAVE_FILTER_START;
-    if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-    {
-        return HAL_ERROR;
-    }
-
+    CAN_FILTER_EXT(0u, CHARGER_RX_ID),
 #if AMS_ENABLE_HIL_CAN
-    /* HIL is an explicit non-production profile. Four standard identifiers fit
-     * in the first 16-bit list bank; the fifth is repeated in the unused slots
-     * of a second bank so no unrelated standard frames are admitted. */
-    memset(&filter, 0, sizeof(filter));
-    filter.FilterBank = CANBUS_FILTER_BANK_HIL_0;
-    filter.FilterMode = CAN_FILTERMODE_IDLIST;
-    filter.FilterFIFOAssignment = CAN_RX_FIFO0;
-    filter.FilterIdHigh = canbus_filter_std16(AMS_HIL_CAN_ID_MEAS);
-    filter.FilterIdLow = canbus_filter_std16(AMS_HIL_CAN_ID_TRUTH);
-    filter.FilterMaskIdHigh = canbus_filter_std16(AMS_HIL_CAN_ID_SUMMARY);
-    filter.FilterMaskIdLow = canbus_filter_std16(AMS_HIL_CAN_ID_CELL_SAMPLE);
-    filter.FilterScale = CAN_FILTERSCALE_16BIT;
-    filter.FilterActivation = ENABLE;
-    filter.SlaveStartFilterBank = CANBUS_SLAVE_FILTER_START;
-    if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-    {
-        return HAL_ERROR;
-    }
-
-    memset(&filter, 0, sizeof(filter));
-    filter.FilterBank = CANBUS_FILTER_BANK_HIL_1;
-    filter.FilterMode = CAN_FILTERMODE_IDLIST;
-    filter.FilterFIFOAssignment = CAN_RX_FIFO0;
-    filter.FilterIdHigh = canbus_filter_std16(AMS_HIL_CAN_ID_TEMP_SAMPLE);
-    filter.FilterIdLow = canbus_filter_std16(AMS_HIL_CAN_ID_TEMP_SAMPLE);
-    filter.FilterMaskIdHigh = canbus_filter_std16(AMS_HIL_CAN_ID_TEMP_SAMPLE);
-    filter.FilterMaskIdLow = canbus_filter_std16(AMS_HIL_CAN_ID_TEMP_SAMPLE);
-    filter.FilterScale = CAN_FILTERSCALE_16BIT;
-    filter.FilterActivation = ENABLE;
-    filter.SlaveStartFilterBank = CANBUS_SLAVE_FILTER_START;
-    if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-    {
-        return HAL_ERROR;
-    }
-#endif
-
-#if AMS_ENABLE_MISSION_CAN
-    memset(&filter, 0, sizeof(filter));
-    filter.FilterBank = CANBUS_FILTER_BANK_MISSION;
-    filter.FilterMode = CAN_FILTERMODE_IDLIST;
-    filter.FilterFIFOAssignment = CAN_RX_FIFO0;
-    filter.FilterIdHigh = canbus_filter_std16(AMS_MISSION_CAN_REQUEST_ID);
-    filter.FilterIdLow = canbus_filter_std16(AMS_MISSION_CAN_REQUEST_ID);
-    filter.FilterMaskIdHigh = canbus_filter_std16(AMS_MISSION_CAN_REQUEST_ID);
-    filter.FilterMaskIdLow = canbus_filter_std16(AMS_MISSION_CAN_REQUEST_ID);
-    filter.FilterScale = CAN_FILTERSCALE_16BIT;
-    filter.FilterActivation = ENABLE;
-    filter.SlaveStartFilterBank = CANBUS_SLAVE_FILTER_START;
-    if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-    {
-        return HAL_ERROR;
-    }
-#endif
-
-#if !AMS_CHARGER_ONLY_BUILD
-    /* DER26-CAN-V4 ECU->AMS application-level observability. List-mode
-     * includes the RTR bit, so only a standard data frame at 0x6F0 reaches
-     * FIFO0. Software still rejects RTR explicitly as defense in depth. */
-    memset(&filter, 0, sizeof(filter));
-    filter.FilterBank = CANBUS_FILTER_BANK_ECU_DIAG;
-    filter.FilterMode = CAN_FILTERMODE_IDLIST;
-    filter.FilterFIFOAssignment = CAN_RX_FIFO0;
-    filter.FilterIdHigh = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
-    filter.FilterIdLow = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
-#if AMS_CAN_BOOT
-    filter.FilterMaskIdHigh = canbus_filter_std16(CAN_DFU_CLI_ID);
-    filter.FilterMaskIdLow = canbus_filter_std16(CAN_DFU_CMD_ID);
+    CAN_FILTER_LIST(0u, AMS_HIL_CAN_ID_MEAS, AMS_HIL_CAN_ID_TRUTH,
+                    AMS_HIL_CAN_ID_SUMMARY, AMS_HIL_CAN_ID_CELL_SAMPLE),
+    CAN_FILTER_LIST(0u, AMS_HIL_CAN_ID_TEMP_SAMPLE, AMS_HIL_CAN_ID_TEMP_SAMPLE,
+                    AMS_HIL_CAN_ID_TEMP_SAMPLE, AMS_HIL_CAN_ID_TEMP_SAMPLE),
 #else
-    filter.FilterMaskIdHigh = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
-    filter.FilterMaskIdLow = canbus_filter_std16(CAN_ID_ECU_FEEDBACK);
+    { .disabled = true },
+    { .disabled = true },
 #endif
-    filter.FilterScale = CAN_FILTERSCALE_16BIT;
-    filter.FilterActivation = ENABLE;
-    filter.SlaveStartFilterBank = CANBUS_SLAVE_FILTER_START;
-    if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-    {
-        return HAL_ERROR;
-    }
-
-    /* Requests of a laptop, app/values_table.h. The only ones in FIFO1, whose interrupts stay
-     * off, so that they can never push out a message above or count as a CAN error. */
-    filter.FilterBank = CANBUS_FILTER_BANK_VALUES;
-    filter.FilterFIFOAssignment = CAN_RX_FIFO1;
-    filter.FilterIdHigh = canbus_filter_std16(DER_ID_TO_AMS);
-    filter.FilterIdLow = canbus_filter_std16(DER_ID_TO_AMS);
-    filter.FilterMaskIdHigh = canbus_filter_std16(DER_ID_TO_AMS);
-    filter.FilterMaskIdLow = canbus_filter_std16(DER_ID_TO_AMS);
-    if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-    {
-        return HAL_ERROR;
-    }
+#if AMS_ENABLE_MISSION_CAN
+    CAN_FILTER_LIST(0u, AMS_MISSION_CAN_REQUEST_ID, AMS_MISSION_CAN_REQUEST_ID,
+                    AMS_MISSION_CAN_REQUEST_ID, AMS_MISSION_CAN_REQUEST_ID),
+#else
+    { .disabled = true },
 #endif
-    return HAL_OK;
-}
+#if AMS_CHARGER_ONLY_BUILD
+    { .disabled = true },
+    { .disabled = true },
+#else
+#if AMS_CAN_BOOT
+    CAN_FILTER_LIST(0u, CAN_ID_ECU_FEEDBACK, CAN_ID_ECU_FEEDBACK,
+                    CAN_DFU_CLI_ID, CAN_DFU_CMD_ID),
+#else
+    CAN_FILTER_LIST(0u, CAN_ID_ECU_FEEDBACK, CAN_ID_ECU_FEEDBACK,
+                    CAN_ID_ECU_FEEDBACK, CAN_ID_ECU_FEEDBACK),
+#endif
+    CAN_FILTER_LIST(1u, DER_ID_TO_AMS, DER_ID_TO_AMS, DER_ID_TO_AMS, DER_ID_TO_AMS),
+#endif
+};
 
-HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev, CAN_HandleTypeDef *hcan)
+static const can_config_t config = {
+    .kbps = DER26_CAN_BITRATE_KBPS,
+    .retry = true,
+    .filter = filters,
+    .filters = sizeof(filters) / sizeof(filters[0]),
+    .send_events = true,
+    .receive_events = 1u,   /* FIFO1 is polled by the values service. */
+    .bus_off_events = true,
+};
+
+#define CANBUS_JOIN_TIMEOUT_MS 10u
+
+HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev)
 {
     if(dev == NULL)
     {
         return HAL_ERROR;
     }
 
-    dev->hcan = hcan;
-    dev->tx_mailbox = 0u;
+    dev->initialized = false;
     memset(&dev->rx_packet, 0, sizeof(dev->rx_packet));
     ams_can_tx_scheduler_init(&dev->tx_scheduler);
     memset(&dev->tx_builder, 0, sizeof(dev->tx_builder));
     canbus_tx_reset_mailbox_metadata(dev);
     dev->tx_pump_busy = false;
+    dev->tx_results_held = false;
     dev->tx_kick_pending = false;
     dev->tx_phase = CANBUS_TX_RUNNING;
     dev->settlement_timed = false;
@@ -231,6 +129,7 @@ HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev, CAN_HandleTypeDef *hc
     dev->rx_remote_reject_count = 0u;
     dev->rx_malformed_count = 0u;
     dev->rx_fifo_overrun_count = 0u;
+    dev->values_rx_overruns = 0u;
     dev->rx_queue_drop_count = 0u;
     dev->rx_hal_error_count = 0u;
     dev->rx_feedback_count = 0u;
@@ -244,45 +143,48 @@ HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev, CAN_HandleTypeDef *hc
     dev->ecu_feedback_rx_diag = 0u;
     dev->ecu_feedback_uptime_counter = 0u;
     dev->ecu_feedback_last_tick = 0u;
-	dev->init_status = HAL_ERROR;
-	dev->start_status = HAL_ERROR;
-	dev->notification_status = HAL_ERROR;
-	dev->started = false;
-	dev->notification_active = false;
+    dev->init_status = HAL_ERROR;
+    dev->start_status = HAL_ERROR;
+    dev->notification_status = HAL_ERROR;
+    dev->started = false;
+    dev->notification_active = false;
 
-    dev->tx_header.IDE = CAN_ID_STD;
-    dev->tx_header.StdId = 0x00;
-    dev->tx_header.ExtId = 0x00;
-    dev->tx_header.RTR = CAN_RTR_DATA;
-    dev->tx_header.DLC = DATALEN;
-    dev->tx_header.TransmitGlobalTime = DISABLE;
+    canbus_memory_barrier();
+    dev->initialized = true;
+    return canbus_start(dev);
+}
 
-    if(hcan == NULL)
-    {
-		return dev->init_status;
-    }
-
-	return canbus_start(dev);
+void canbus_note_joined(canbus_device_t *dev)
+{
+    dev->started = true;
+    dev->start_status = HAL_OK;
+    dev->init_status = HAL_OK;
 }
 
 HAL_StatusTypeDef canbus_start(canbus_device_t *dev)
 {
-	dev->start_status = HAL_CAN_Start(dev->hcan);
-	dev->started = (dev->start_status == HAL_OK);
-	if(!dev->started)
-	{
-		dev->init_status = dev->start_status;
-		return dev->init_status;
-	}
+    taskENTER_CRITICAL();
+    dev->started = false;
+    dev->start_status = HAL_ERROR;
+    dev->init_status = HAL_ERROR;
+    dev->notification_active = can_start(&config);
+    dev->notification_status = dev->notification_active ? HAL_OK : HAL_ERROR;
+    dev->tx_results_held = false;
+    taskEXIT_CRITICAL();
+    if(!dev->notification_active) return HAL_ERROR;
 
-	dev->notification_status = HAL_CAN_ActivateNotification(
-		dev->hcan, CAN_IT_RX_FIFO0_MSG_PENDING |
-             CAN_IT_RX_FIFO0_OVERRUN |
-             CAN_IT_TX_MAILBOX_EMPTY |
-             CAN_IT_BUSOFF | CAN_IT_ERROR);
-	dev->notification_active = (dev->notification_status == HAL_OK);
-	dev->init_status = dev->notification_status;
-	return dev->init_status;
+    /* Keep the original start timeout; a later poll can finish the join. */
+    const uint32_t start_tick = HAL_GetTick();
+    while(can_state() == CAN_JOINING)
+    {
+        if((uint32_t)(HAL_GetTick() - start_tick) > CANBUS_JOIN_TIMEOUT_MS)
+        {
+            return HAL_ERROR;
+        }
+    }
+
+    canbus_note_joined(dev);
+    return HAL_OK;
 }
 
 const char *canbus_error_str(uint32_t err)
@@ -300,60 +202,40 @@ const char *canbus_error_str(uint32_t err)
     return "other";
 }
 
-void canbus_sce_irq_note(CAN_HandleTypeDef *hcan)
+void canbus_note_irq_error(canbus_device_t *dev, const can_events_t *events)
 {
-    canbus_device_t *dev = &app.board.canbus;
-
-    if((hcan == NULL) || (dev->hcan != hcan) || (hcan->Instance == NULL))
+    uint32_t error = HAL_CAN_ERROR_NONE;
+    if(events->error)
     {
-        return;
-    }
-
-    /* Shared IRQ entry owns ERRI. HAL_CAN_GetError() is intentionally not
-     * used here because HAL ErrorCode accumulates BOF until reset and could
-     * make a later unrelated error callback look like another bus-off. */
-    if((hcan->Instance->MSR & CAN_MSR_ERRI) != 0u)
-    {
-        /* BOFF is the only enabled ERRI source. ABOM can already have
-         * cleared ESR.BOFF by the time the interrupt runs. */
+        /* BOFF is the only enabled source of ERRI. ABOM may already have
+         * cleared the hardware BOFF status by the time the interrupt runs. */
         canbus_record_busoff_event(dev, &app, CANBUS_ISR_TICK(),
                                    (uint8_t)app.state);
+        error |= HAL_CAN_ERROR_BOF;
     }
-}
-
-void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan)
-{
-    canbus_device_t *dev = &app.board.canbus;
-    uint32_t isr_error;
-
-    if((hcan == NULL) || (dev->hcan != hcan))
-    {
-        return;
-    }
-
-    isr_error = HAL_CAN_GetError(hcan);
-    dev->error_isr_code |= isr_error;
-#if AMS_HOST_TEST
-    if(((isr_error & HAL_CAN_ERROR_BOF) != 0u) &&
-       (dev->hcan->Instance == NULL))
-    {
-        /* Legacy host harness has no SCE register instance; treat the direct
-         * callback as one physical-equivalent event for regression parity. */
-        canbus_record_busoff_event(dev, &app, CANBUS_ISR_TICK(),
-                                   (uint8_t)app.state);
-    }
-#endif
-    if((isr_error & HAL_CAN_ERROR_BOF) != 0u)
-    {
-        /* Sticky HAL BOF is not physical event identity, but it remains safe
-         * to keep TX suspended while task/SCE bookkeeping settles. */
-        canbus_begin_settlement(dev);
-        (void)canbus_abort_mailboxes(dev->hcan,
-            CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 | CAN_TX_MAILBOX2);
-    }
-    if((isr_error & HAL_CAN_ERROR_RX_FOV0) != 0u)
+    if((events->overrun & 1u) != 0u)
     {
         canbus_increment_u32_sat(&dev->rx_fifo_overrun_count);
+        error |= HAL_CAN_ERROR_RX_FOV0;
     }
-    dev->error_isr_pending = true;
+    if((events->overrun & 2u) != 0u)
+    {
+        canbus_increment_u32_sat(&dev->values_rx_overruns);
+    }
+    for(unsigned i = 0u; i < CAN_MAILBOXES; i++)
+    {
+        if((events->lost & (1u << i)) != 0u)
+        {
+            error |= HAL_CAN_ERROR_TX_ALST0 << (2u * i);
+        }
+        if((events->failed & (1u << i)) != 0u)
+        {
+            error |= HAL_CAN_ERROR_TX_TERR0 << (2u * i);
+        }
+    }
+    if(error != HAL_CAN_ERROR_NONE)
+    {
+        dev->error_isr_code |= error;
+        dev->error_isr_pending = true;
+    }
 }

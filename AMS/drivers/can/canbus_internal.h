@@ -26,13 +26,20 @@ extern app_data_t app;
 
 /* canbus.c */
 HAL_StatusTypeDef canbus_start(canbus_device_t *dev);
+void canbus_note_joined(canbus_device_t *dev);
+void canbus_note_irq_error(canbus_device_t *dev, const can_events_t *events);
 
 /* canbus_tx.c */
-HAL_StatusTypeDef canbus_abort_mailboxes(CAN_HandleTypeDef *hcan, uint32_t mask);
+HAL_StatusTypeDef canbus_abort_mailboxes(canbus_device_t *dev, uint32_t mask);
 bool canbus_hardware_busoff(const canbus_device_t *dev);
 void canbus_tx_reset_mailbox_metadata(canbus_device_t *dev);
 bool canbus_tx_mailboxes_settled(const canbus_device_t *dev);
 bool canbus_tx_note_recovered_for_sequence(canbus_device_t *dev, uint32_t sequence);
+
+/* canbus_rx.c */
+void canbus_receive_fifo0(canbus_device_t *dev);
+
+#define CANBUS_ALL_MAILBOXES ((1u << CAN_MAILBOXES) - 1u)
 
 static inline void canbus_memory_barrier(void)
 {

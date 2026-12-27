@@ -6,48 +6,48 @@
  */
 #include "drivers/can/canbus_internal.h"
 
-static bool canbus_rx_header_allowed(const CAN_RxHeaderTypeDef *header)
+static bool canbus_rx_header_allowed(const can_frame_t *header)
 {
-    if((header == NULL) || (header->RTR != CAN_RTR_DATA))
+    if((header == NULL) || (header->remote))
     {
         return false;
     }
 
-    if(header->IDE == CAN_ID_EXT)
+    if(header->ext)
     {
-        return (header->ExtId == CHARGER_RX_ID) && (header->DLC >= 5u);
+        return (header->id == CHARGER_RX_ID) && (header->dlc >= 5u);
     }
 
 #if !AMS_CHARGER_ONLY_BUILD
-    if((header->IDE == CAN_ID_STD) &&
-       (header->StdId == CAN_ID_ECU_FEEDBACK))
+    if((!header->ext) &&
+       (header->id == CAN_ID_ECU_FEEDBACK))
     {
-        return header->DLC == AMS_ECU_DIAG_FEEDBACK_DLC;
+        return header->dlc == AMS_ECU_DIAG_FEEDBACK_DLC;
     }
 #endif
 
 #if AMS_ENABLE_HIL_CAN
-    if(header->IDE == CAN_ID_STD)
+    if(!header->ext)
     {
-        switch(header->StdId)
+        switch(header->id)
         {
         case AMS_HIL_CAN_ID_MEAS:
-            return header->DLC >= 7u;
+            return header->dlc >= 7u;
         case AMS_HIL_CAN_ID_TRUTH:
         case AMS_HIL_CAN_ID_SUMMARY:
         case AMS_HIL_CAN_ID_CELL_SAMPLE:
         case AMS_HIL_CAN_ID_TEMP_SAMPLE:
-            return header->DLC >= 8u;
+            return header->dlc >= 8u;
         default:
             break;
         }
     }
 #endif
 #if AMS_ENABLE_MISSION_CAN
-    if((header->IDE == CAN_ID_STD) &&
-       (header->StdId == AMS_MISSION_CAN_REQUEST_ID))
+    if((!header->ext) &&
+       (header->id == AMS_MISSION_CAN_REQUEST_ID))
     {
-        return header->DLC == 8u;
+        return header->dlc == 8u;
     }
 #endif
     return false;
@@ -88,8 +88,7 @@ uint16_t canbus_rx_queue_count(const canbus_device_t *dev)
 }
 
 static bool canbus_enqueue_from_isr(canbus_device_t *dev,
-                                    const CAN_RxHeaderTypeDef *rx_header,
-                                    const uint8_t rx_data[DATALEN],
+                                    const can_frame_t *rx_header,
                                     uint32_t tick)
 {
     uint16_t head;
@@ -98,7 +97,7 @@ static bool canbus_enqueue_from_isr(canbus_device_t *dev,
     uint16_t queued;
     canbus_rx_frame_t *frame;
 
-    if((dev == NULL) || (rx_header == NULL) || (rx_data == NULL))
+    if((dev == NULL) || (rx_header == NULL))
     {
         return false;
     }
@@ -113,13 +112,13 @@ static bool canbus_enqueue_from_isr(canbus_device_t *dev,
     }
 
     frame = &dev->rx_queue[head];
-    frame->id = (rx_header->IDE == CAN_ID_EXT) ? rx_header->ExtId : rx_header->StdId;
+    frame->id = rx_header->id;
     frame->tick = tick;
-    frame->ide = (uint8_t)rx_header->IDE;
-    frame->rtr = (uint8_t)rx_header->RTR;
-    frame->dlc = (uint8_t)((rx_header->DLC <= DATALEN) ? rx_header->DLC : DATALEN);
+    frame->ide = rx_header->ext ? CAN_ID_EXT : CAN_ID_STD;
+    frame->rtr = rx_header->remote ? CAN_RTR_REMOTE : CAN_RTR_DATA;
+    frame->dlc = rx_header->dlc;
     memset(frame->data, 0, sizeof(frame->data));
-    memcpy(frame->data, rx_data, frame->dlc);
+    memcpy(frame->data, rx_header->data, frame->dlc);
 
     /* Publish the entry only after every byte of the frame is visible. */
     canbus_memory_barrier();
@@ -354,14 +353,14 @@ static void canbus_process_rx_frame(canbus_device_t *dev,
        (frame->id == CAN_ID_ECU_FEEDBACK) &&
        (frame->dlc == AMS_ECU_DIAG_FEEDBACK_DLC))
     {
-        dev->ecu_feedback_version = frame->data[0];
-        dev->ecu_feedback_protected_sequence = frame->data[1];
-        dev->ecu_feedback_snapshot_sequence = frame->data[2];
+        can_ecu_feedback_t feedback;
+        can_ecu_feedback_unpack(frame->data, &feedback);
+        dev->ecu_feedback_version = feedback.version;
+        dev->ecu_feedback_protected_sequence = feedback.last_sequence;
+        dev->ecu_feedback_snapshot_sequence = feedback.last_snapshot;
         dev->ecu_feedback_flags = frame->data[3];
-        dev->ecu_feedback_rx_diag =
-            (uint16_t)(((uint16_t)frame->data[4] << 8u) | frame->data[5]);
-        dev->ecu_feedback_uptime_counter =
-            (uint16_t)(((uint16_t)frame->data[6] << 8u) | frame->data[7]);
+        dev->ecu_feedback_rx_diag = feedback.receive_drops;
+        dev->ecu_feedback_uptime_counter = feedback.uptime;
         dev->ecu_feedback_last_tick = frame->tick;
         canbus_increment_u32_sat(&dev->rx_feedback_count);
         return;
@@ -445,57 +444,49 @@ uint32_t canbus_process_rx_queue(canbus_device_t *dev, app_data_t *data, uint32_
     return processed;
 }
 
-void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
+void canbus_receive_fifo0(canbus_device_t *dev)
 {
-    CAN_RxHeaderTypeDef rx_header;
-    uint8_t rx_data[8] = {0};
-    canbus_device_t *dev = &app.board.canbus;
-
-    if((hcan == NULL) || (dev->hcan != hcan))
-    {
-        return;
-    }
-
-    if(HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data) != HAL_OK)
+    can_frame_t rx;
+    if(!can_receive(0u, &rx))
     {
         canbus_increment_u32_sat(&dev->rx_hal_error_count);
         return;
     }
 
     canbus_increment_u32_sat(&dev->rx_isr_count);
-    if(rx_header.RTR != CAN_RTR_DATA)
+    if(rx.remote)
     {
         canbus_increment_u32_sat(&dev->rx_remote_reject_count);
         canbus_increment_u32_sat(&dev->rx_filtered_count);
         return;
     }
 #if AMS_CAN_BOOT
-    if((rx_header.IDE == CAN_ID_STD) &&
-       ((rx_header.StdId == CAN_DFU_CMD_ID) || (rx_header.StdId == CAN_DFU_CLI_ID)))
+    if((!rx.ext) &&
+       ((rx.id == CAN_DFU_CMD_ID) || (rx.id == CAN_DFU_CLI_ID)))
     {
-        if(rx_header.DLC == 8u)
+        if(rx.dlc == 8u)
         {
-            if(rx_header.StdId == CAN_DFU_CMD_ID) can_dfu_app_on_frame_isr(rx_data);
-            else can_link_on_frame_isr(rx_data);
+            if(rx.id == CAN_DFU_CMD_ID) can_dfu_app_on_frame_isr(rx.data);
+            else can_link_on_frame_isr(rx.data);
         }
         return;
     }
 #endif
-    if(!canbus_rx_header_allowed(&rx_header))
+    if(!canbus_rx_header_allowed(&rx))
     {
         /* Hardware filters should already reject almost all unrelated IDs. A
          * frame reaching this point with a known ID but wrong DLC is malformed;
          * all other unexpected data frames are simply filtered. */
-        if(((rx_header.IDE == CAN_ID_STD) &&
-            (rx_header.StdId == CAN_ID_ECU_FEEDBACK)) ||
-           ((rx_header.IDE == CAN_ID_EXT) &&
-            (rx_header.ExtId == CHARGER_RX_ID)))
+        if(((!rx.ext) &&
+            (rx.id == CAN_ID_ECU_FEEDBACK)) ||
+           ((rx.ext) &&
+            (rx.id == CHARGER_RX_ID)))
         {
             canbus_increment_u32_sat(&dev->rx_malformed_count);
         }
         canbus_increment_u32_sat(&dev->rx_filtered_count);
         return;
     }
-    (void)canbus_enqueue_from_isr(dev, &rx_header, rx_data,
+    (void)canbus_enqueue_from_isr(dev, &rx,
                                   CANBUS_ISR_TICK());
 }

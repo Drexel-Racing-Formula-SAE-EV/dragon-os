@@ -50,8 +50,7 @@ static uint32_t special(uint8_t which)
         case LIMIT_BY: return app.power_can_snapshot.discharge_binding[1];
         case CAN_WAITING: return waiting(&app.board.canbus);
         case DER_STARTS: return ams_fault_log_get()->boot_sequence;
-        default: return der_board_value(&ams_values, which, (can_bus_errors_t){
-            .sending = (uint8_t)(app.board.canbus.hcan->Instance->ESR >> 16), .receiving = (uint8_t)(app.board.canbus.hcan->Instance->ESR >> 24) });
+        default: return der_board_value(&ams_values, which, can_bus_errors());
     }
 }
 
@@ -173,25 +172,27 @@ der_values_t ams_values = {
 
 void ams_values_answer(canbus_device_t *canbus, uint32_t now)
 {
-    CAN_HandleTypeDef *const can = canbus->hcan;
-    /* Full: at least one more came and is gone. No interrupt for it, so no CAN error. */
-    if((can->Instance->RF1R & CAN_RF1R_FOVR1) != 0u)
+    /* A different CAN interrupt can have collected the FIFO1 flag first. */
+    taskENTER_CRITICAL();
+    const uint32_t overruns = canbus->values_rx_overruns;
+    canbus->values_rx_overruns = 0u;
+    const bool polled_overrun = can_take_overrun(1u);
+    taskEXIT_CRITICAL();
+    ams_values.dropped += overruns;
+    if(polled_overrun) ams_values.dropped++;
+
+    for(uint32_t i = 0u; i < 3u; i++)
     {
-        can->Instance->RF1R = CAN_RF1R_FOVR1;
-        ams_values.dropped++;
-    }
-    for(uint32_t i = 0u; (i < 3u) && (HAL_CAN_GetRxFifoFillLevel(can, CAN_RX_FIFO1) != 0u); i++)
-    {
-        CAN_RxHeaderTypeDef header;
-        uint8_t request[8] = {0}, reply[8];
-        if(HAL_CAN_GetRxMessage(can, CAN_RX_FIFO1, &header, request) != HAL_OK) return;
-        if((header.IDE != CAN_ID_STD) || (header.StdId != DER_ID_TO_AMS) || (header.RTR != CAN_RTR_DATA)) continue;
+        can_frame_t request;
+        uint8_t reply[8];
+        if(!can_receive(1u, &request)) return;
+        if(request.ext || request.remote || request.id != DER_ID_TO_AMS) continue;
         if(waiting(canbus) >= (AMS_CAN_TX_AUX_DEPTH / 2u))
         {
             ams_values.dropped++;
             continue;
         }
-        if(der_values_answer(&ams_values, now, request, (uint8_t)header.DLC, reply))
+        if(der_values_answer(&ams_values, now, request.data, request.dlc, reply))
         {
             (void)canbus_tx_aux(canbus, DER_ID_FROM_AMS, reply);
         }

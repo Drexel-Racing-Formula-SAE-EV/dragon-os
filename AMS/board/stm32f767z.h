@@ -28,8 +28,6 @@ typedef struct
 	ADC_HandleTypeDef *hadc1;
 	ADC_HandleTypeDef *hadc2;
 
-	CAN_HandleTypeDef *hcan1;
-
 	SPI_HandleTypeDef *hspi6;
 
 	TIM_HandleTypeDef *htim1;

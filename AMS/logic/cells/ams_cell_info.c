@@ -4,6 +4,7 @@
  */
 
 #include "logic/cells/ams_cell_info.h"
+#include "can/generated/ams_ecu_messages.h"
 
 #include "logic/estimator/ams_estimator_lut.h"
 
@@ -155,11 +156,6 @@ static uint8_t count_u8(uint32_t count)
     return (count > 0xFEu) ? 0xFEu : (uint8_t)count;
 }
 
-static uint8_t cell_location(uint8_t segment, uint8_t cell)
-{
-    return (uint8_t)((segment << 4u) | (cell & 0x0Fu));
-}
-
 void ams_cell_info_encode(const ams_cell_info_t *info,
                           uint8_t sequence,
                           uint32_t now_ms,
@@ -170,52 +166,47 @@ void ams_cell_info_encode(const ams_cell_info_t *info,
         return;
     }
 
-    /* A value that is not valid is sent as all ones, never as zero. */
-    memset(payload, 0xFF, 8u);
-    payload[0] = 0u;
-    payload[1] = sequence;
-
-    if(info->reset_count_valid)
-    {
-        payload[0] |= AMS_CELL_INFO_RESETS_VALID;
-        payload[2] = count_u8(info->reset_count);
-        payload[3] = count_u8(info->chain_restart_count);
-    }
+    /* Unknown counts, charge and locations are sent as all ones. */
+    can_log_cell_info_t message = {
+        .sequence = sequence,
+        .resets_valid = info->reset_count_valid,
+        .chip_resets = info->reset_count_valid ? count_u8(info->reset_count) : UINT8_MAX,
+        .chain_restarts = info->reset_count_valid ? count_u8(info->chain_restart_count) : UINT8_MAX,
+        .weakest_charge = UINT16_MAX,
+        .weakest_cell = 0xFu,
+        .weakest_segment = 0xFu,
+        .suspect_cell = 0xFu,
+        .suspect_segment = 0xFu,
+        .parallel_checked = info->parallel_valid,
+        .parallel_warning = info->parallel_valid && info->parallel_warning
+    };
 
     const ams_weak_cell_t *weak = &info->weakest;
-    if(weak->valid &&
-       ((uint32_t)(now_ms - weak->tick) <= AMS_WEAK_CELL_MAX_AGE_MS))
+    if(weak->valid && ((uint32_t)(now_ms - weak->tick) <= AMS_WEAK_CELL_MAX_AGE_MS))
     {
-        const uint16_t charge = (uint16_t)(weak->soc * 1000.0f + 0.5f);
-        payload[0] |= AMS_CELL_INFO_WEAKEST_VALID;
-        if(weak->held)
-        {
-            payload[0] |= AMS_CELL_INFO_WEAKEST_HELD;
-        }
-        payload[4] = (uint8_t)(charge >> 8u);
-        payload[5] = (uint8_t)charge;
-        payload[6] = cell_location(weak->segment, weak->cell);
+        message.weakest_valid = true;
+        message.weakest_held = weak->held;
+        message.weakest_charge = (uint16_t)(weak->soc * 1000.0f + 0.5f);
+        message.weakest_segment = weak->segment;
+        message.weakest_cell = weak->cell;
     }
 
-    if(info->parallel_valid)
+    if(message.parallel_warning)
     {
-        payload[0] |= AMS_CELL_INFO_PARALLEL_VALID;
-        if(info->parallel_warning)
+        for(uint8_t seg = 0u; seg < NSMBS && message.suspect_segment == 0xFu; seg++)
         {
-            payload[0] |= AMS_CELL_INFO_PARALLEL_WARN;
-            for(uint8_t seg = 0u; (seg < NSMBS) && (payload[7] == 0xFFu); seg++)
+            for(uint8_t cell = 0u; cell < NCELLS; cell++)
             {
-                for(uint8_t cell = 0u; cell < NCELLS; cell++)
+                if((info->parallel_suspect_mask[seg] & (1u << cell)) != 0u)
                 {
-                    if((info->parallel_suspect_mask[seg] & (1u << cell)) != 0u)
-                    {
-                        payload[7] = cell_location(seg, cell);
-                        break;
-                    }
+                    message.suspect_segment = seg;
+                    message.suspect_cell = cell;
+                    break;
                 }
             }
         }
     }
+    can_log_cell_info_pack(&message, payload);
 }
 
 void ams_chip_reset_encode(const ams_chip_reset_event_t *event, uint8_t payload[8])
@@ -225,15 +216,15 @@ void ams_chip_reset_encode(const ams_chip_reset_event_t *event, uint8_t payload[
         return;
     }
 
-    payload[0] = event->sequence;
-    payload[1] = event->chip_mask;
-    payload[2] = (uint8_t)((event->full ? AMS_CHIP_RESET_FULL : 0u) |
-                           (event->bms_dropped ? AMS_CHIP_RESET_BMS_DROPPED : 0u) |
-                           (((event->chip_mask != 0u) && (event->duration_ms != 0xFFFFu)) ?
-                            AMS_CHIP_RESET_FINISHED : 0u));
-    payload[3] = (uint8_t)(event->duration_ms >> 8u);
-    payload[4] = (uint8_t)event->duration_ms;
-    payload[5] = count_u8(event->quiet_count);
-    payload[6] = count_u8(event->full_count);
-    payload[7] = 0u;
+    const can_log_chip_reset_t message = {
+        .sequence = event->sequence,
+        .chips = event->chip_mask,
+        .full_restart = event->full,
+        .bms_ok_dropped = event->bms_dropped,
+        .finished = (event->chip_mask != 0u) && (event->duration_ms != UINT16_MAX),
+        .duration = event->duration_ms,
+        .quiet_recoveries = count_u8(event->quiet_count),
+        .full_restarts = count_u8(event->full_count)
+    };
+    can_log_chip_reset_pack(&message, payload);
 }

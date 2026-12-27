@@ -40,11 +40,6 @@ static uint32_t u32_be(const uint8_t *data)
            (uint32_t)data[3];
 }
 
-static bool bit_is_set(uint8_t value, uint8_t bit)
-{
-    return ((value & (uint8_t)(1u << bit)) != 0u);
-}
-
 static uint8_t popcount8(uint8_t value)
 {
     uint8_t count = 0u;
@@ -921,27 +916,29 @@ ams_cell_info_t ams_cell_info(const ams_t *dev, uint32_t now_ms)
         return info;
     }
 
-    const uint8_t *d = dev->cell_info;
-    if(bit_is_set(d[0], 0u))
+    can_log_cell_info_t message;
+    can_log_cell_info_unpack(dev->cell_info, &message);
+    if(message.resets_valid)
     {
-        info.chip_resets = d[2];
-        info.chain_restarts = d[3];
+        info.chip_resets = message.chip_resets;
+        info.chain_restarts = message.chain_restarts;
     }
-    if(bit_is_set(d[0], 1u))
+    if(message.parallel_checked)
     {
-        info.parallel_warning = bit_is_set(d[0], 2u) ? 1 : 0;
-        if((info.parallel_warning == 1) && (d[7] != 0xFFu))
+        info.parallel_warning = message.parallel_warning ? 1 : 0;
+        if(message.parallel_warning &&
+           ((message.suspect_segment != 0xFu) || (message.suspect_cell != 0xFu)))
         {
-            info.parallel_segment = (int8_t)(d[7] >> 4u);
-            info.parallel_cell = (int8_t)(d[7] & 0x0Fu);
+            info.parallel_segment = (int8_t)message.suspect_segment;
+            info.parallel_cell = (int8_t)message.suspect_cell;
         }
     }
-    if(bit_is_set(d[0], 3u) && (u16_be(&d[4]) <= 1000u))
+    if(message.weakest_valid && (message.weakest_charge <= 1000u))
     {
-        info.weak_charge_0p1pct = s16_be(&d[4]);
-        info.weak_segment = (int8_t)(d[6] >> 4u);
-        info.weak_cell = (int8_t)(d[6] & 0x0Fu);
-        info.weak_held = bit_is_set(d[0], 4u) ? 1 : 0;
+        info.weak_charge_0p1pct = (int16_t)message.weakest_charge;
+        info.weak_segment = (int8_t)message.weakest_segment;
+        info.weak_cell = (int8_t)message.weakest_cell;
+        info.weak_held = message.weakest_held ? 1 : 0;
     }
     return info;
 }
@@ -957,18 +954,19 @@ ams_chip_reset_t ams_chip_reset(const ams_t *dev, uint32_t now_ms)
         return reset;
     }
 
-    const uint8_t *d = dev->chip_reset;
-    reset.sequence = d[0];
-    reset.chip_mask = d[1];
-    reset.quiet_count = d[5];
-    reset.full_count = d[6];
-    if(d[1] != 0u)
+    can_log_chip_reset_t message;
+    can_log_chip_reset_unpack(dev->chip_reset, &message);
+    reset.sequence = message.sequence;
+    reset.chip_mask = message.chips;
+    reset.quiet_count = message.quiet_recoveries;
+    reset.full_count = message.full_restarts;
+    if(message.chips != 0u)
     {
-        reset.full = bit_is_set(d[2], 0u) ? 1 : 0;
-        reset.bms_dropped = bit_is_set(d[2], 1u) ? 1 : 0;
-        if(bit_is_set(d[2], 2u))
+        reset.full = message.full_restart ? 1 : 0;
+        reset.bms_dropped = message.bms_ok_dropped ? 1 : 0;
+        if(message.finished)
         {
-            reset.duration_ms = (int32_t)u16_be(&d[3]);
+            reset.duration_ms = message.duration;
         }
     }
     return reset;

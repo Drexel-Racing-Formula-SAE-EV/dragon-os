@@ -1071,6 +1071,7 @@ from = "AMS"
 to = "LOGGER"
 every_ms = 1000
 id_only = true
+codec = true
 note = "0xFF where a value is not valid"
 [log_cell_info.fields]
 resets_valid     = { at = "0.0", note = "for the two counts" }
@@ -1093,6 +1094,7 @@ from = "AMS"
 to = "LOGGER"
 every_ms = 1000
 id_only = true
+codec = true
 note = "the last cell chip that reset by itself. Also at once after an event"
 [log_chip_reset.fields]
 sequence         = { at = "0", type = "u8" }
@@ -1289,6 +1291,7 @@ frame = { at = "0", type = "u8", note = "0: a header, else 7 bytes of readings f
 id = 0x6F0
 from = "ECU"
 id_only = true
+codec = true
 note = "what the ECU received from the AMS"
 [ecu_feedback.fields]
 version           = { at = "0", type = "u8", note = "1" }
