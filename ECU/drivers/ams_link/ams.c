@@ -27,19 +27,6 @@ static uint16_t u16_be(const uint8_t *data)
     return (uint16_t)(((uint16_t)data[0] << 8u) | (uint16_t)data[1]);
 }
 
-static int16_t s16_be(const uint8_t *data)
-{
-    return (int16_t)u16_be(data);
-}
-
-static uint32_t u32_be(const uint8_t *data)
-{
-    return ((uint32_t)data[0] << 24u) |
-           ((uint32_t)data[1] << 16u) |
-           ((uint32_t)data[2] << 8u) |
-           (uint32_t)data[3];
-}
-
 static uint8_t popcount8(uint8_t value)
 {
     uint8_t count = 0u;
@@ -719,62 +706,77 @@ static bool ams_parse_logger_frame(ams_t *dev,
 
     switch(std_id)
     {
-    case AMS_LOGGER_CAN_ID_HEARTBEAT:
-        dev->logger_protocol_version = data[0];
-        dev->logger_sequence = data[1];
-        dev->diag_state = data[2];
+    /* The flags stay whole bytes: `ams why` and the log use them so. */
+    case CAN_ID_LOG_HEARTBEAT:
+    {
+        can_log_heartbeat_t m;
+        can_log_heartbeat_unpack(data, &m);
+        dev->logger_protocol_version = m.version;
+        dev->logger_sequence = m.sequence;
+        dev->diag_state = m.state;
         dev->diag_hb_flags = data[3];
         dev->diag_valid_flags = data[4];
         dev->diag_current_flags = data[5];
         dev->diag_hb_rx_tick = now_ms;
         dev->diag_seen_mask |= 0x01u;
         break;
-    case AMS_DIAG_CAN_ID_FAULT_REASONS:
+    }
+    case CAN_ID_LOG_FAULT_REASONS:
         memcpy(dev->diag_reasons, data, sizeof(dev->diag_reasons));
         dev->diag_seen_mask |= 0x02u;
         break;
-    case AMS_DIAG_CAN_ID_SAFETY:
+    case CAN_ID_LOG_SAFETY:
         dev->diag_safety_flags = data[7];
         dev->diag_seen_mask |= 0x04u;
         break;
-    case AMS_DIAG_CAN_ID_WATCHDOG:
+    case CAN_ID_LOG_WATCHDOG:
         dev->diag_watchdog_flags = data[0];
         dev->diag_seen_mask |= 0x08u;
         break;
-    case AMS_LOGGER_CAN_ID_SOP_META:
-        if(data[0] == 0u)
+    case CAN_ID_LOG_LIMIT_REASONS:
+    {
+        can_log_limit_reasons_t m;
+        can_log_limit_reasons_unpack(data, &m);
+        if(m.horizon == 0u)
         {
-            dev->diag_sop_reason = u32_be(&data[4]);
+            dev->diag_sop_reason = m.reasons;
             dev->diag_sop_seen |= 0x01u;
         }
         break;
-    case AMS_LOGGER_CAN_ID_FUSE_STATE:
-        if(data[0] == 0u)
+    }
+    case CAN_ID_LOG_FUSE:
+    {
+        can_log_fuse_t m;
+        can_log_fuse_unpack(data, &m);
+        if(m.page == 0u)
         {
             dev->diag_fuse_flags = data[1];
-            dev->diag_fuse_util = u16_be(&data[2]);
+            dev->diag_fuse_util = m.utilization;
             dev->diag_sop_seen |= 0x02u;
         }
-        else if(data[0] == 2u)
+        else if(m.page == 2u)
         {
-            dev->diag_fuse_reason = u16_be(&data[2]);
+            dev->diag_fuse_reason = m.reasons;
             dev->diag_sop_seen |= 0x04u;
         }
         break;
-    case AMS_DIAG_CAN_ID_ADBMS:
+    }
+    case CAN_ID_LOG_CELL_CHIP_CHECKS:
         dev->diag_adbms_flags = data[6];
         dev->diag_adbms_state = data[7];
         dev->diag_seen_mask |= 0x10u;
         break;
-    case AMS_LOGGER_CAN_ID_SNAPSHOT_META:
+    case CAN_ID_LOG_SNAPSHOT:
     {
         const uint8_t old_sequence = dev->logger_snapshot_sequence;
         const uint8_t old_version = dev->logger_snapshot_version;
-        dev->logger_snapshot_version = data[0];
-        dev->logger_snapshot_sequence = data[1];
-        dev->logger_phase = data[2];
-        dev->logger_phase_count = data[3];
-        dev->logger_measurement_sequence = u32_be(&data[4]);
+        can_log_snapshot_t m;
+        can_log_snapshot_unpack(data, &m);
+        dev->logger_snapshot_version = m.version;
+        dev->logger_snapshot_sequence = m.sequence;
+        dev->logger_phase = m.part;
+        dev->logger_phase_count = m.parts;
+        dev->logger_measurement_sequence = m.measurement_sequence;
 
         if((old_version == AMS_LOGGER_SNAPSHOT_VERSION_V4) &&
            (dev->logger_snapshot_version == AMS_LOGGER_SNAPSHOT_VERSION_V4) &&
@@ -791,12 +793,12 @@ static bool ams_parse_logger_frame(ams_t *dev,
 
         if(dev->logger_snapshot_version == AMS_LOGGER_SNAPSHOT_VERSION_V4)
         {
-            const uint8_t seq5 = (uint8_t)(data[1] &
+            const uint8_t seq5 = (uint8_t)(m.sequence &
                 AMS_LOGGER_FRAGMENT_SEQ_MASK);
             if(logger_note_fragment_sequence(dev, seq5) &&
-               (data[2] < NSEGS))
+               (m.part < NSEGS))
             {
-                const uint8_t bit = (uint8_t)(1u << data[2]);
+                const uint8_t bit = (uint8_t)(1u << m.part);
                 if((dev->logger_phase_seen_mask & bit) != 0u)
                 {
                     sat_count(&dev->logger_duplicate_fragment_count);
@@ -807,11 +809,13 @@ static bool ams_parse_logger_frame(ams_t *dev,
         }
         break;
     }
-    case AMS_LOGGER_CAN_ID_CELL_DETAIL:
+    case CAN_ID_LOG_CELLS:
     {
-        const uint8_t phase = ams_logger_phase_from_tag(data[0]);
-        const uint8_t seq5 = ams_logger_seq5_from_tag(data[0]);
-        const uint8_t fragment = (uint8_t)(data[1] / 3u);
+        can_log_cells_t m;
+        can_log_cells_unpack(data, &m);
+        const uint8_t phase = m.segment;
+        const uint8_t seq5 = m.sequence;
+        const uint8_t fragment = (uint8_t)(m.first_cell / 3u);
         if(logger_note_fragment_sequence(dev, seq5) &&
            (phase < NSEGS) && (fragment < 5u))
         {
@@ -825,11 +829,13 @@ static bool ams_parse_logger_frame(ams_t *dev,
         }
         break;
     }
-    case AMS_LOGGER_CAN_ID_TEMP_DETAIL:
+    case CAN_ID_LOG_TEMPS:
     {
-        const uint8_t phase = ams_logger_phase_from_tag(data[0]);
-        const uint8_t seq5 = ams_logger_seq5_from_tag(data[0]);
-        const uint8_t fragment = (uint8_t)(data[1] / 3u);
+        can_log_temps_t m;
+        can_log_temps_unpack(data, &m);
+        const uint8_t phase = m.segment;
+        const uint8_t seq5 = m.sequence;
+        const uint8_t fragment = (uint8_t)(m.first_sensor / 3u);
         if(logger_note_fragment_sequence(dev, seq5) &&
            (phase < NSEGS) && (fragment < 8u))
         {
@@ -843,40 +849,60 @@ static bool ams_parse_logger_frame(ams_t *dev,
         }
         break;
     }
-    case AMS_LOGGER_CAN_ID_TX_SCHED_DIAG:
-        dev->tx_sched_protected_deadline_miss = u16_be(&data[0]);
-        dev->tx_sched_detail_superseded = u16_be(&data[2]);
-        dev->tx_sched_detail_recovery_discard = u16_be(&data[4]);
-        dev->tx_sched_protected_superseded = data[6];
+    case CAN_ID_LOG_CAN_SEND:
+    {
+        can_log_can_send_t m;
+        can_log_can_send_unpack(data, &m);
+        dev->tx_sched_protected_deadline_miss = m.late_protected;
+        dev->tx_sched_detail_superseded = m.replaced_detail;
+        dev->tx_sched_detail_recovery_discard = m.dropped_detail;
+        dev->tx_sched_protected_superseded = m.replaced_protected;
         dev->tx_sched_flags = data[7];
         break;
-    case AMS_LOGGER_CAN_ID_ESTIMATOR_VOLTAGE_COMPARE:
-        dev->estimator_voltage_compare_index = data[0];
+    }
+    case CAN_ID_LOG_ESTIMATOR_VOLTAGE:
+    {
+        can_log_estimator_voltage_t m;
+        can_log_estimator_voltage_unpack(data, &m);
+        dev->estimator_voltage_compare_index = m.segment;
         dev->estimator_voltage_compare_flags = data[1];
-        dev->estimator_avg_minus_raw_mv = s16_be(&data[2]);
-        dev->estimator_iir_minus_raw_mv = s16_be(&data[4]);
-        dev->estimator_voltage_compare_sequence = u16_be(&data[6]);
+        dev->estimator_avg_minus_raw_mv = m.avg8_minus_raw;
+        dev->estimator_iir_minus_raw_mv = m.iir_minus_raw;
+        dev->estimator_voltage_compare_sequence = m.sequence;
         break;
-    case AMS_LOGGER_CAN_ID_APM_SAMPLE:
-        dev->apm_current1_0p01a = s16_be(&data[0]);
-        dev->apm_current2_0p01a = s16_be(&data[2]);
-        dev->apm_voltage1_0p1v = u16_be(&data[4]);
-        dev->apm_voltage2_0p1v = u16_be(&data[6]);
+    }
+    case CAN_ID_LOG_PACK_MONITOR_SAMPLE:
+    {
+        can_log_pack_monitor_sample_t m;
+        can_log_pack_monitor_sample_unpack(data, &m);
+        dev->apm_current1_0p01a = m.current_1;
+        dev->apm_current2_0p01a = m.current_2;
+        dev->apm_voltage1_0p1v = m.voltage_1;
+        dev->apm_voltage2_0p1v = m.voltage_2;
         break;
-    case AMS_LOGGER_CAN_ID_APM_HEALTH:
+    }
+    case CAN_ID_LOG_PACK_MONITOR_HEALTH:
+    {
+        can_log_pack_monitor_health_t m;
+        can_log_pack_monitor_health_unpack(data, &m);
         dev->apm_flags = data[0];
-        dev->apm_stage = data[1];
-        dev->apm_reason = data[2];
-        dev->apm_device_id = data[3];
-        dev->apm_conversion_count = u16_be(&data[4]);
-        dev->apm_sample_age_ms = u16_be(&data[6]);
+        dev->apm_stage = m.stage;
+        dev->apm_reason = m.reason;
+        dev->apm_device_id = m.device;
+        dev->apm_conversion_count = m.conversions;
+        dev->apm_sample_age_ms = m.age;
         break;
-    case AMS_LOGGER_CAN_ID_APM_RAW:
-        dev->apm_i1_raw = (int32_t)u32_be(&data[0]);
-        dev->apm_vb1_raw = s16_be(&data[4]);
-        dev->apm_i1_phase = data[6];
-        dev->apm_calibration_profile = data[7];
+    }
+    case CAN_ID_LOG_PACK_MONITOR_RAW:
+    {
+        can_log_pack_monitor_raw_t m;
+        can_log_pack_monitor_raw_unpack(data, &m);
+        dev->apm_i1_raw = m.current_1;
+        dev->apm_vb1_raw = m.voltage_1;
+        dev->apm_i1_phase = m.phase;
+        dev->apm_calibration_profile = m.calibration;
         break;
+    }
     default:
         break;
     }
