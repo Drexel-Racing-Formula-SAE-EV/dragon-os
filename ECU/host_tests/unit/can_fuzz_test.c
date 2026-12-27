@@ -19,18 +19,20 @@
     fprintf(stderr, "FAIL %s:%d: %s (seed %u, frame %lu)\n", __FILE__, __LINE__, #x, seed, frames); exit(1); \
 } } while(0)
 
-void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan);
-void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan);
+void CAN1_RX0_IRQHandler(void);
+void CAN1_RX1_IRQHandler(void);
 
 app_data_t app;
 uint32_t SystemCoreClock = 216000000u;
-static CAN_HandleTypeDef hcan;
-static CAN_TypeDef regs;
 static uint32_t tick;
 static unsigned seed = 1u;
 static unsigned long frames;
 static uint32_t waiting;
-static bool fail_next;
+static unsigned receive_fifo;
+static uint8_t overrun;
+static uint8_t sent;
+static uint32_t replies;
+static bool checked_bus_errors;
 
 uint32_t osKernelGetTickCount(void) { return tick; }
 uint32_t HAL_GetTick(void) { return tick; }
@@ -39,8 +41,26 @@ void vPortExitCritical(void) {}
 chip_supply_t chip_supply_get(void) { return (chip_supply_t){0}; }
 bool stm32f767_cycle_counter_available(void) { return false; }
 uint32_t stm32f767_cycle_counter_read(void) { return 0u; }
-uint32_t HAL_CAN_GetRxFifoFillLevel(const CAN_HandleTypeDef *can, uint32_t fifo)
-{ (void)can; (void)fifo; return waiting; }
+bool can_waiting(unsigned fifo) { return (fifo == receive_fifo) && (waiting != 0u); }
+
+can_events_t can_events(void)
+{
+    const can_events_t events = {
+        .sent = sent,
+        .waiting = (waiting != 0u) ? (uint8_t)(1u << receive_fifo) : 0u,
+        .overrun = overrun,
+    };
+    sent = overrun = 0u;
+    return events;
+}
+
+can_bus_errors_t can_bus_errors(void)
+{
+    checked_bus_errors = true;
+    return (can_bus_errors_t){0};
+}
+uint8_t can_error_type(void) { return 0u; }
+void can_cancel(uint8_t mailboxes) { (void)mailboxes; }
 
 static uint32_t rnd(uint32_t n)
 {
@@ -50,50 +70,49 @@ static uint32_t rnd(uint32_t n)
     return (uint32_t)(s >> 32) % n;
 }
 
-HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *can, uint32_t fifo, CAN_RxHeaderTypeDef *header,
-                                       uint8_t data[])
+bool can_receive(unsigned fifo, can_frame_t *frame)
 {
     static const uint8_t edge[] = {0u, 1u, 0x7Fu, 0x80u, 0xFEu, 0xFFu};
     static uint8_t count;
-    CHECK((can == &hcan) && (fifo <= CAN_RX_FIFO1) && (waiting != 0u));
+    if(!can_waiting(fifo)) return false;
     waiting--;
     frames++;
-    if(fail_next || (rnd(500u) == 0u)) { fail_next = false; return HAL_ERROR; }
-    memset(header, 0, sizeof(*header));
-    header->RTR = (rnd(20u) == 0u) ? CAN_RTR_REMOTE : CAN_RTR_DATA;
-    header->IDE = (rnd(20u) == 0u) ? CAN_ID_EXT : CAN_ID_STD;
+    frame->remote = rnd(20u) == 0u;
+    frame->ext = rnd(20u) == 0u;
     switch(rnd(4u)) /* mostly where the readers have messages */
     {
-        case 0u: header->StdId = 0x0A0u + rnd(0x30u); break;
-        case 1u: header->StdId = 0x680u + rnd(0x80u); break;
-        case 2u: header->StdId = (rnd(2u) != 0u) ? DFU_CAN_ID_FW : DFU_CAN_ID_CLI_OUT; break;
-        default: header->StdId = (rnd(4u) == 0u) ? DER_ID_TO_ECU : rnd(0x800u); break;
+        case 0u: frame->id = 0x0A0u + rnd(0x30u); break;
+        case 1u: frame->id = 0x680u + rnd(0x80u); break;
+        case 2u: frame->id = (rnd(2u) != 0u) ? DFU_CAN_ID_FW : DFU_CAN_ID_CLI_OUT; break;
+        default: frame->id = (rnd(4u) == 0u) ? DER_ID_TO_ECU : rnd(0x800u); break;
     }
-    const bool record = (header->StdId == DER_ID_TO_ECU) && (rnd(2u) != 0u);
-    header->ExtId = rnd(0x20000000u);
-    header->DLC = (rnd(4u) != 0u) ? 8u : rnd(9u);
+    const bool record = (frame->id == DER_ID_TO_ECU) && (rnd(2u) != 0u);
+    const uint32_t ext_id = rnd(0x20000000u);
+    frame->dlc = (rnd(4u) != 0u) ? 8u : rnd(9u);
     for(unsigned i = 0u; i < 8u; i++)
     {
         const uint32_t kind = rnd(4u);
-        data[i] = (uint8_t)((kind == 0u) ? edge[rnd(sizeof(edge))] : (kind == 1u) ? rnd(16u) : rnd(256u));
+        frame->data[i] = (uint8_t)((kind == 0u) ? edge[rnd(sizeof(edge))] : (kind == 1u) ? rnd(16u) : rnd(256u));
     }
     if(record)
     {
-        data[0] = (uint8_t)(DER_OP_RECORD + rnd(2u));
-        data[4] = data[1];
-        data[5] = data[6] = data[7] = 0u;
-        return HAL_OK;
+        frame->data[0] = (uint8_t)(DER_OP_RECORD + rnd(2u));
+        frame->data[4] = frame->data[1];
+        frame->data[5] = frame->data[6] = frame->data[7] = 0u;
+        if(frame->ext) frame->id = ext_id;
+        return true;
     }
-    if(rnd(3u) == 0u) data[0] = count++; /* messages in several parts */
-    if((header->StdId >= 0x6D0u) && (header->StdId < 0x6E0u)) /* more of the AMS crash frames */
+    if(rnd(3u) == 0u) frame->data[0] = count++; /* messages in several parts */
+    if((frame->id >= 0x6D0u) && (frame->id < 0x6E0u)) /* more of the AMS crash frames */
     {
         static uint8_t sequence;
         if(rnd(400u) == 0u) sequence++;
-        header->StdId = 0x6C5u;
-        data[0] = (uint8_t)((rnd(256u) & 0xF0u) | (data[0] & 0x0Fu));
-        data[1] = sequence;
+        frame->id = 0x6C5u;
+        frame->data[0] = (uint8_t)((rnd(256u) & 0xF0u) | (frame->data[0] & 0x0Fu));
+        frame->data[1] = sequence;
     }
-    return HAL_OK;
+    if(frame->ext) frame->id = ext_id;
+    return true;
 }
 
 /* Room for the messages that the car needs, order, ages, and what is lost when the task
@@ -127,9 +146,8 @@ static void test_fault_mark(void)
     canbus_t *const canbus = &app.board.canbus;
     can_rx_frame_t f = {.id = CM200_FAULTS_CAN_ID, .tick = tick, .length = 8u, .is_standard = true, .needed = true};
     CHECK(can_rx_put_isr(&f) && can_rx_put_isr(&f));
-    waiting = 1u;
-    fail_next = true;
-    HAL_CAN_RxFifo0MsgPendingCallback(&hcan);
+    overrun = 1u;
+    CAN1_RX0_IRQHandler();
     CHECK(app.canbus_rx_fault && (app.can_rx_fault_accept_mark == canbus->rx0_accepted_count));
     can_rx_drain(&app);
     CHECK(app.can_rx_fault_accept_mark == canbus->rx0_accepted_count);
@@ -159,21 +177,29 @@ static void random_frames(uint32_t burst)
     {
         tick += rnd(20u);
         waiting = rnd(4u);
-        if(rnd(2u) != 0u) HAL_CAN_RxFifo0MsgPendingCallback(&hcan);
-        else HAL_CAN_RxFifo1MsgPendingCallback(&hcan);
+        receive_fifo = (rnd(2u) != 0u) ? 0u : 1u;
+        if((waiting != 0u) && (rnd(500u) < waiting))
+        {
+            waiting--;
+            frames++;
+            overrun = (uint8_t)(1u << receive_fifo);
+        }
+        if(receive_fifo == 0u) CAN1_RX0_IRQHandler();
+        else CAN1_RX1_IRQHandler();
         if(rnd(8u) != 0u) can_rx_drain(&app);   /* sometimes the task comes late */
     }
 }
 
 /* What the CAN task answers to the requests among them. */
-static uint32_t replies;
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task) { CHECK(task != NULL); return 100u; }
-HAL_StatusTypeDef canbus_send_after_torque(canbus_t *dev, const canbus_packet_t *packet, bool quiet)
+bool can_send(unsigned mailbox, const can_frame_t *frame)
 {
-    (void)dev;
-    CHECK(quiet && (packet->id == DER_ID_FROM_ECU) && ((packet->data[0] & 0x80u) != 0u) && (packet->data[3] <= DER_READ_ONLY));
+    CHECK(checked_bus_errors && (sent == 0u) && (mailbox < CAN_MAILBOXES) && !frame->ext && !frame->remote &&
+          (frame->id == DER_ID_FROM_ECU) && (frame->dlc == 8u) &&
+          ((frame->data[0] & 0x80u) != 0u) && (frame->data[3] <= DER_READ_ONLY));
+    sent = (uint8_t)(1u << mailbox);
     replies++;
-    return HAL_OK;
+    return true;
 }
 
 /* `ams ...` on the ECU's serial port: frames arrive while it waits. */
@@ -198,10 +224,8 @@ int main(int argc, char **argv)
     if(argc > 1) seed = (unsigned)strtoul(argv[1], NULL, 0);
     const double seconds = (argc > 2) ? atof(argv[2]) : 0.0;
     canbus_t *const canbus = &app.board.canbus;
-    hcan.Instance = &regs;
-    canbus->hcan = &hcan;
     canbus->after.limit = 1u;
-    app.apps_task = app.canbus_task = (TaskHandle_t)&hcan;
+    app.apps_task = app.canbus_task = (TaskHandle_t)&app;
     for(uint32_t i = 0u; i < ecu_values.count; i++)
     {
         const der_value_t *const v = &ecu_values.table[i];
@@ -218,6 +242,8 @@ int main(int argc, char **argv)
     while((frames < 1000000ul) || (((double)(clock() - start) / CLOCKS_PER_SEC) < seconds))
     {
         random_frames(rnd(100u) + 1u);
+        canbus_after_torque_open(canbus);
+        checked_bus_errors = false;
         ecu_values_answer(canbus, tick, rnd(4u) != 0u);
         if(rnd(500u) == 0u)
         {

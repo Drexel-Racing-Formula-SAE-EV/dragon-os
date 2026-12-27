@@ -231,6 +231,15 @@
     "status": "host-executed",
     "target": "drivers/board-integration/cross-stress"
   },
+  "platform/can/can_f7.c": {
+    "status": "target-build",
+    "target": "headless-build/platform CAN ARM emulator",
+    "rationale": "CAN1 registers; PC tests use a chip stand-in."
+  },
+  "platform/can/can_tx.c": {
+    "status": "host-executed",
+    "target": "drivers/can-fuzz-test/platform CAN scenarios"
+  },
   "platform/health/call_stack.c": {
     "status": "target-build",
     "target": "STM32 build",

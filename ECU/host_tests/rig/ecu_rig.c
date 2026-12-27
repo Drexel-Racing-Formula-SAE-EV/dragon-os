@@ -153,7 +153,6 @@ static void record_state(void)
 static double rig_jitter(void) { return G.jitter; }
 static uint32_t rig_late(void) { return G.late_max ? G.late_max : 3u; }
 static bool chance(double p) { return p > 0 && (rand() / (double)RAND_MAX) < p; }
-static CAN_TypeDef can_regs; static CAN_HandleTypeDef hcan = { .Instance = &can_regs }; static CAN_TxHeaderTypeDef hdr;
 static struct { bool busy; uint32_t id; uint8_t d[8]; } mb;
 /* Each enable restarts the inverter: for this long it sits in VSM 5 and gives
  * and echoes 0 Nm whatever it is asked for. Not measured on the car, and the
@@ -164,12 +163,6 @@ static struct { bool busy; uint32_t id; uint8_t d[8]; } mb;
 static uint32_t cm_restart_ms = CM_RESTART_MS;
 static struct { uint8_t next; int16_t cmd; bool en, lockout; uint32_t last_ms, timer, t0, on_at; bool up, seen, tripped; } cm;
 static uint32_t try_at = 9500u, armed_at; static int tries; static int cmds_on, cmds_off, tx_lost;
-HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *h, CAN_FilterTypeDef *f) { (void)h; (void)f; return HAL_OK; }
-HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *h) { (void)h; mb.busy = false; return HAL_OK; }
-HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *h) { (void)h; return T < can_free_at ? HAL_ERROR : HAL_OK; }
-bool ecu_can_enable_interrupts(void) { return true; }
-HAL_CAN_StateTypeDef HAL_CAN_GetState(CAN_HandleTypeDef *h) { (void)h; return HAL_CAN_STATE_LISTENING; }
-HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *h) { (void)h; return HAL_OK; }
 /* RIG_BUS=file: every message the ECU got onto the bus. */
 static FILE *bus_file;
 static void note_bus(bool lost) { if(bus_file) { fprintf(bus_file, "%u %d %03X ", T, lost, mb.id); for(int i = 0; i < 8; i++) fprintf(bus_file, "%02X", mb.d[i]); fputc('\n', bus_file); } }
@@ -178,11 +171,87 @@ static void note_bus(bool lost) { if(bus_file) { fprintf(bus_file, "%u %d %03X "
 static bool lost_extra(double p) { static uint32_t r = 1u; r = r * 1664525u + 1013904223u; return (r >> 8) % 1000000u < p * 1e6; }
 static bool is_extra(uint32_t id) { return id >= 0x700u || (id >= 0x6F2u && id <= 0x6F4u); }
 static void (*before_commit)(void);   /* a CAN message can arrive between the command and its commit */
+static void load_mailbox(uint32_t id, const uint8_t d[8])
+{
+  if(id == CM_CANBUS_ID) record_message(d);
+  mb.busy = true;
+  mb.id = id;
+  memcpy(mb.d, d, sizeof mb.d);
+}
+
+#if __has_include("platform/can/can.h")
+static bool result_muted;
+
+bool can_start(const can_config_t *config)
+{
+  (void)config;
+  mb.busy = result_muted = false;
+  return true;
+}
+can_state_t can_state(void) { return T < can_free_at ? CAN_JOINING : CAN_ON_BUS; }
+can_bus_errors_t can_bus_errors(void) { return (can_bus_errors_t){0}; }
+uint8_t can_busy(void)
+{
+  if(mb.busy || result_muted) return 1u;
+  if(before_commit) before_commit();
+  return 0u;
+}
+bool can_send(unsigned mailbox, const can_frame_t *frame)
+{
+  if(mailbox != 0u || mb.busy || result_muted) return false;
+  load_mailbox(frame->id, frame->data);
+  return true;
+}
+void can_cancel(uint8_t mailboxes) { (void)mailboxes; }
+
+static void start_can(void)
+{
+  canbus_device_init(&app.board.canbus, DER26_CAN_BITRATE_KBPS);
+  (void)canbus_start(&app.board.canbus);
+}
+
+static void report_tx_result(bool lost, bool dead)
+{
+  if(!lost && F.tx_mute)
+  {
+    result_muted = true;
+    return;
+  }
+  const can_events_t events = { .sent = !lost, .lost = lost && !dead, .failed = lost && dead };
+  const uint32_t code = canbus_error_code(&events, 0u);
+  (void)canbus_events_isr(&app.board.canbus, &events, code);
+}
+#else
+static CAN_TypeDef can_regs;
+static CAN_HandleTypeDef hcan = { .Instance = &can_regs };
+static CAN_TxHeaderTypeDef hdr;
+HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *h, CAN_FilterTypeDef *f) { (void)h; (void)f; return HAL_OK; }
+HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *h) { (void)h; mb.busy = false; return HAL_OK; }
+HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *h) { (void)h; return T < can_free_at ? HAL_ERROR : HAL_OK; }
+bool ecu_can_enable_interrupts(void) { return true; }
+HAL_CAN_StateTypeDef HAL_CAN_GetState(CAN_HandleTypeDef *h) { (void)h; return HAL_CAN_STATE_LISTENING; }
+HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *h) { (void)h; return HAL_OK; }
 uint32_t HAL_CAN_GetTxMailboxesFreeLevel(CAN_HandleTypeDef *h) { (void)h; if(before_commit) before_commit(); return mb.busy ? 2u : 3u; }
 HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *h, CAN_TxHeaderTypeDef *x, uint8_t d[], uint32_t *m)
-{ (void)h; if(x->StdId == CM_CANBUS_ID) record_message(d); mb.busy = true; mb.id = x->StdId; memcpy(mb.d, d, 8); *m = CAN_TX_MAILBOX0; return HAL_OK; }
-static bool abort_req;
-HAL_StatusTypeDef HAL_CAN_AbortTxRequest(CAN_HandleTypeDef *h, uint32_t m) { (void)h; (void)m; abort_req = true; return HAL_OK; }
+{ (void)h; load_mailbox(x->StdId, d); *m = CAN_TX_MAILBOX0; return HAL_OK; }
+HAL_StatusTypeDef HAL_CAN_AbortTxRequest(CAN_HandleTypeDef *h, uint32_t m) { (void)h; (void)m; return HAL_OK; }
+
+static void start_can(void) { canbus_device_init(&app.board.canbus, &hcan, &hdr); }
+
+static void report_tx_result(bool lost, bool dead)
+{
+  if(lost)
+  {
+    const uint32_t code = dead ? HAL_CAN_ERROR_TX_TERR0 : HAL_CAN_ERROR_TX_ALST0;
+    (void)canbus_tx_error_isr(&app.board.canbus, code);
+  }
+  else if(!F.tx_mute)
+  {
+    canbus_tx_complete_isr(&app.board.canbus, CAN_TX_MAILBOX0);
+  }
+}
+#endif
+
 bool ecu_ams_link_tx_poll(canbus_t *c) { (void)c; return false; }
 void ecu_dfu_poll(app_data_t *d) { (void)d; }
 #include "app/logging/ecu_data_logger.h"
@@ -252,11 +321,13 @@ static void bus_step(void)
   /* At 1 Mbit/s about seven messages fit into a millisecond. */
   for(int n = 0; mb.busy && n < 7; n++) { if(n && !is_extra(mb.id)) break; const bool dead = F.bus_dead || F.ecu_tx_dead; const bool lost = dead || (is_extra(mb.id) ? lost_extra(F.ecu_tx_loss) : chance(F.ecu_tx_loss)); note_bus(lost);
     mb.busy = false;
-    if(lost) { if(!is_extra(mb.id)) tx_lost++; if(mb.id == CM_CANBUS_ID) move_after_loss(); const uint32_t e = dead ? HAL_CAN_ERROR_TX_TERR0 : HAL_CAN_ERROR_TX_ALST0; (void)canbus_tx_error_isr(&app.board.canbus, e); }
-    else { if(!F.tx_mute) canbus_tx_complete_isr(&app.board.canbus, CAN_TX_MAILBOX0);
-      if(mb.id == CM_CANBUS_ID && cm.up) { const bool en = mb.d[5] & 1u; if((mb.d[5] >> 4) == cm.next || !cm.seen) { cm.seen = true; cm.next = (uint8_t)(((mb.d[5] >> 4) + 1) & 15);
-          const bool was_on = cm.en; const int16_t asked = (int16_t)(mb.d[0] | mb.d[1] << 8); if(!en) cm.lockout = false; cm.en = en && !cm.lockout && !cm.tripped; if(cm.en && !was_on) cm.on_at = T;
-          cm.cmd = cm.en && T - cm.on_at >= cm_restart_ms ? asked : 0; cm.last_ms = T; ped_command(was_on, asked); en ? cmds_on++ : cmds_off++; } } } }
+    const uint32_t id = mb.id;
+    uint8_t sent[8]; memcpy(sent, mb.d, sizeof sent);
+    if(lost) { if(!is_extra(id)) tx_lost++; if(id == CM_CANBUS_ID) move_after_loss(); }
+    report_tx_result(lost, dead);  /* the interrupt can load another message */
+    if(!lost && id == CM_CANBUS_ID && cm.up) { const bool en = sent[5] & 1u; if((sent[5] >> 4) == cm.next || !cm.seen) { cm.seen = true; cm.next = (uint8_t)(((sent[5] >> 4) + 1) & 15);
+        const bool was_on = cm.en; const int16_t asked = (int16_t)(sent[0] | sent[1] << 8); if(!en) cm.lockout = false; cm.en = en && !cm.lockout && !cm.tripped; if(cm.en && !was_on) cm.on_at = T;
+        cm.cmd = cm.en && T - cm.on_at >= cm_restart_ms ? asked : 0; cm.last_ms = T; ped_command(was_on, asked); en ? cmds_on++ : cmds_off++; } } }
   if(!cas_on) { memset(&cm, 0, sizeof cm); cm.t0 = T; } else if(!cm.up && T - cm.t0 > 500u) { cm.up = true; cm.lockout = true; cm.timer = 0; }
   if(F.cm_trip && cm.up) { F.cm_trip = false; cm.tripped = true; }   /* stays until it is switched off */
   if(cm.tripped) { cm.en = false; cm.cmd = 0; }
@@ -519,7 +590,7 @@ int RIG_MAIN(int argc, char **argv)
   ams_init(&app.board.ams); cm200_init(&app.board.cm200); ecu_char_limiter_init(&app.char_limiter);
   poten_init(&app.board.apps1, APPS1_0, APPS1_100, &a1); poten_init(&app.board.apps2, APPS2_0, APPS2_100, &a2);
   pressure_sensor_init(&app.board.bse1, BSE1_MIN, BSE1_MAX, &a3, BSE1_ADC_CH); pressure_sensor_init(&app.board.bse2, BSE2_MIN, BSE2_MAX, &a3, BSE2_ADC_CH);
-  canbus_device_init(&app.board.canbus, &hcan, &hdr); app.board.stm32f767.adc3_mutex = &a3;
+  start_can(); app.board.stm32f767.adc3_mutex = &a3;
   app.can_start_pending = app.canbus_hw_fault = !app.board.canbus.started;
   rtd_task_start(&app); error_task_start(&app); canbus_task_start(&app); bse_task_start(&app); apps_task_start(&app); bppc_task_start(&app);
   const uint32_t INJ = 22000u, END = getenv("RIG_END") ? (uint32_t)atoi(getenv("RIG_END")) : xp ? 50000u : 46000u; int rtd_lost = 0, air_open = 0; double before = 0, mn = 1e9, maxjump = 0, prev = 0; uint32_t t90 = 0, zero = 0; int off0 = 0; bool below = false;

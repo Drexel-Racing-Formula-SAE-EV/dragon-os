@@ -7,7 +7,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define HOST_MAX_CAN_FILTERS 16u
 #define HOST_MAX_I2C_WRITES 16u
 #define HOST_UART_CAPTURE_SIZE 1024u
 
@@ -51,22 +50,7 @@ typedef struct {
     uint8_t i2c_read_data[32];
     size_t i2c_read_len;
 
-    HAL_StatusTypeDef can_filter_status;
-    int32_t can_filter_fail_index;
-    HAL_StatusTypeDef can_start_status;
-    HAL_StatusTypeDef can_add_status;
-    HAL_StatusTypeDef can_abort_status;
     void (*delay_hook)(void);
-    CAN_FilterTypeDef can_filters[HOST_MAX_CAN_FILTERS];
-    size_t can_filter_count;
-    uint32_t can_free_level;
-    uint32_t can_init_calls;
-    uint32_t can_start_calls;
-    uint32_t can_add_calls;
-    uint32_t can_abort_calls;
-    uint32_t can_last_abort_mailbox;
-    CAN_TxHeaderTypeDef can_last_header;
-    uint8_t can_last_payload[8];
     uint32_t yield_calls;
 } host_fake_hal_t;
 
