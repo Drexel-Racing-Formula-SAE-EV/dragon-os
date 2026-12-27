@@ -1,12 +1,9 @@
 # file -> include that breaks the layer rules. Only remove lines, never add them.
-board/Core/Inc/FreeRTOSConfig.h -> app/diagnostics/ams_perf.h
 board/Core/Src/main.c -> app/app.h
-board/Core/Src/main.c -> app/diagnostics/ams_perf.h
 board/Core/Src/main.c -> app/update/can_dfu_app.h
 board/Core/Src/main.c -> drivers/cell_monitor/ams_spi6_transport.h
 board/Core/Src/main.c -> logic/faults/ams_safety.h
 board/Core/Src/stm32f7xx_it.c -> app/app.h
-board/Core/Src/stm32f7xx_it.c -> app/diagnostics/ams_perf.h
 board/Core/Src/stm32f7xx_it.c -> app/update/can_dfu_app.h
 board/Core/Src/stm32f7xx_it.c -> drivers/cell_monitor/ams_spi6_transport.h
 board/Core/Src/stm32f7xx_it.c -> logic/faults/ams_safety.h

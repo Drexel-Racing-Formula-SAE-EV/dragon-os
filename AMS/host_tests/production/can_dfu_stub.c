@@ -2,6 +2,8 @@
  * application link these empty entry points unless they build the real one. */
 #include "app/update/can_dfu_app.h"
 
+__attribute__((weak)) uint32_t SystemCoreClock = 216000000u;
+
 __attribute__((weak)) void can_dfu_app_poll(app_data_t *data) { (void)data; }
 __attribute__((weak)) void can_dfu_app_on_frame_isr(const uint8_t data[8]) { (void)data; }
 __attribute__((weak)) void can_dfu_serial_poll(app_data_t *data) { (void)data; }

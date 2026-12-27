@@ -1,7 +1,7 @@
 /* side_task_guard.c - see side_task_guard.h. Author: Mahad Faisal* (2026) */
 #include "app/tasks/side_task_guard.h"
 
-#include "drivers/task_time.h"
+#include "platform/health/task_cpu.h"
 #include "main.h"
 
 #define PERIOD_MS 100u
@@ -24,10 +24,10 @@ void side_task_guard_poll(app_data_t *data, uint32_t now_ms)
     const uint32_t at = count % SAMPLES;
     for(uint32_t i = 0u; i < (uint32_t)SIDE_TASKS; i++)
     {
-        task_time_t time = {0};
-        if(!task_time_get(task[i], &time)) continue;
-        const uint32_t used = time.cycles - cycles[i][at];
-        cycles[i][at] = time.cycles;
+        task_cpu_t time = {0};
+        if(!task_cpu_get(task[i], &time)) continue;
+        const uint32_t used = (uint32_t)time.cycles - cycles[i][at];
+        cycles[i][at] = (uint32_t)time.cycles;
         if((count >= SAMPLES) && (used > (SIDE_TASK_LIMIT_MS * (SystemCoreClock / 1000u))) &&
            ((data->side_tasks_stopped & (1u << i)) == 0u))
         {

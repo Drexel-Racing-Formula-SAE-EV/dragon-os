@@ -1,5 +1,6 @@
 /* run_stats.c - see run_stats.h. */
 #include "platform/log/run_stats.h"
+#include "platform/lib/num.h"
 
 void can_errors_note(can_errors_t *e, uint32_t lec)
 {
@@ -13,6 +14,18 @@ void can_errors_note(can_errors_t *e, uint32_t lec)
     case 6u: e->crc++;   break;
     default: break;
     }
+}
+
+uint16_t run_stats_permille(uint64_t cycles, uint32_t ms, uint32_t cycles_per_ms)
+{
+    const uint64_t window = (uint64_t)ms * cycles_per_ms;
+    const uint64_t load = (window != 0u) ? ((cycles * 1000u) / window) : 0u;
+    return (uint16_t)((load > 1000u) ? 1000u : load);
+}
+
+uint16_t run_stats_10us(uint32_t cycles, uint32_t cycles_per_ms)
+{
+    return sat_u16(cycles / (cycles_per_ms / 100u));
 }
 
 void run_stats_task_encode(const run_task_t *t, uint8_t d[8])

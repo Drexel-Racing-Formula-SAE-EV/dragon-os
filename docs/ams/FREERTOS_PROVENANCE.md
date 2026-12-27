@@ -21,4 +21,4 @@ An update of the kernel changes the hash and both version numbers in that script
 
 Until December 2026 this was FreeRTOS 10.2 with one edit in `port.c` for the interrupt timing. The kernel now has hooks for it (`traceISR_ENTER` and others).
 
-**`portYIELD_FROM_ISR()` also reports the end of an interrupt.** A handler that calls it must call it on every path, and must not call `ams_perf_irq_exit()` as well.
+**`portYIELD_FROM_ISR()` also reports the end of an interrupt.** A handler that calls it must call it on every path, and must not call `task_cpu_irq_exit()` as well.

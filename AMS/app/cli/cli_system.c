@@ -12,7 +12,7 @@
 
 #include "app/cli/cli_internal.h"
 #include "app/diagnostics/ams_flight_recorder.h"
-#include "app/diagnostics/ams_perf.h"
+#include "platform/health/task_cpu.h"
 #include "app/diagnostics/ams_rtos_diag.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -448,7 +448,7 @@ static const char *cli_u64_decimal(uint64_t value, char buffer[static CLI_U64_DE
 
 int get_perf_diag(int argc, char *argv[])
 {
-    if(argc==2 && !strcmp(argv[1],"clear")) ams_perf_clear();
+    if(argc==2 && !strcmp(argv[1],"clear")) task_cpu_clear();
     else if(argc!=1) return cli_printline(cli,"Usage: perf [clear]");
     int ret=cli_printline(cli,"PERF cycles: task context excludes instrumented IRQ bodies; includes residual kernel/profiler overhead");
     uint32_t cache_ccr=0;
@@ -464,16 +464,16 @@ int get_perf_diag(int argc, char *argv[])
     /* newlib-nano printf omits long long formatting. Convert the totals
      * first so the counters after each total stay aligned and full width. */
     char total_us[CLI_U64_DECIMAL_SIZE];
-    for(unsigned i=0;i<AMS_PERF_TASKS;i++) {
-        ams_perf_row_t row;
-        if(!ams_perf_get(i,&row)) continue;
+    for(unsigned i=0;i<TASK_CPU_TASKS;i++) {
+        task_cpu_t row;
+        if(!task_cpu_row(i,&row)) continue;
         snprintf(outline,CLI_LINESZ,"%s us:%s slices:%lu max_slice_us:%lu max_unblock_us:%lu",
             row.name,cli_u64_decimal(row.cycles/mhz,total_us),(unsigned long)row.slices,
-            (unsigned long)(row.max_slice_cycles/mhz),(unsigned long)(row.max_unblock_cycles/mhz));
+            (unsigned long)(row.longest/mhz),(unsigned long)(row.longest_ready/mhz));
         ret |= cli_printline(cli,outline);
     }
     snprintf(outline,CLI_LINESZ,"IRQ_us:%s profiler_slots_overflow:%lu",
-        cli_u64_decimal(ams_perf_irq_cycles()/mhz,total_us),(unsigned long)ams_perf_overflow());
+        cli_u64_decimal(task_cpu_irq_cycles()/mhz,total_us),(unsigned long)task_cpu_overflow());
     return ret | cli_printline(cli,outline);
 }
 

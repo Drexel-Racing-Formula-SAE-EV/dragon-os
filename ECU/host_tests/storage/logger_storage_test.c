@@ -19,7 +19,7 @@ void next_pass(uint32_t ms);
 #undef osDelay
 #include "app/logging/ecu_rtos_log.h"
 #include "platform/health/fpu_flags.h"
-#include "drivers/task_time.h"
+#include "platform/health/task_cpu.h"
 
 app_data_t app;
 SPI_HandleTypeDef hspi6;
@@ -106,10 +106,10 @@ uint32_t SystemCoreClock = 216000000u;
 TaskHandle_t xTaskGetIdleTaskHandle(void) { return NULL; }
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task) { (void)task; return 77u; }
 uint8_t fpu_flags_take(const void *task) { return (task == app.apps_task) ? RUN_FPU_DIVIDE : 0u; }
-bool task_time_get(const void *task, task_time_t *out)
+bool task_cpu_get(const void *task, task_cpu_t *out)
 {
     /* The APPS task runs a tenth of the time. */
-    *out = (task_time_t){ .cycles = (uint32_t)(sd_sim_ms * 21600ull), .longest = 216000u };
+    *out = (task_cpu_t){ .cycles = (uint32_t)(sd_sim_ms * 21600ull), .longest = 216000u };
     return (task != NULL) && (task == app.apps_task);
 }
 static bool all_logging(void)

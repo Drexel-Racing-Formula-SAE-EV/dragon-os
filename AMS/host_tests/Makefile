@@ -54,7 +54,7 @@ RUNTIME_MANIFEST_SRC := \
 	$(AMS_ROOT)/app/diagnostics/ams_runtime_manifest.c
 RUNTIME_MANIFEST_UNIT_SRC := unit/runtime_manifest_test.c
 RUNTIME_MANIFEST_UNIT_BIN = $(BUILD_DIR)/runtime_manifest_tests
-PERF_SRC := $(AMS_ROOT)/app/diagnostics/ams_perf.c production/can_dfu_stub.c
+PERF_SRC := $(AMS_ROOT)/../platform/health/task_cpu.c production/can_dfu_stub.c
 ACCUMULATOR_SRC := $(addprefix $(AMS_ROOT)/logic/cells/,accumulator.c accumulator_stats.c accumulator_balance.c) $(AMS_ROOT)/drivers/cell_monitor_board.c
 ADBMS_TASK_SRC := $(addprefix $(AMS_ROOT)/app/tasks/,adbms_task.c adbms_diagnostics.c adbms_faults.c adbms_recovery.c)
 CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
@@ -90,7 +90,7 @@ DASHBOARD_TEST_DIR := $(REPO_ROOT)/Tools/dashboard_logger/tests
 COMMON_DEFS := \
 	-DSTM32F767xx \
 	-DUSE_HAL_DRIVER \
-	-DAMS_HOST_TEST=1
+	-DAMS_HOST_TEST=1 -DTASK_CPU_HOST_TEST=1
 
 # Every source folder except vendor code and the bootloader.
 FIRMWARE_SRC_DIRS = "$(AMS_ROOT)/app" "$(AMS_ROOT)/config" "$(AMS_ROOT)/drivers" "$(AMS_ROOT)/logic" \
@@ -716,11 +716,6 @@ therm-phase-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-variable -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG=1 -ffunction-sections -fdata-sections production/therm_phase_test.c $(AMS_ROOT)/drivers/cell_monitor/adbms_shared.c $(THERMISTOR_SRC) -Wl,--gc-sections -o $(BUILD_DIR)/therm_phase_test $(LDLIBS)
 	$(BUILD_DIR)/therm_phase_test
 
-.PHONY: perf-test
-perf-test: | make-build-dir
-	$(CC) $(CFLAGS_COMMON) -Werror production/perf_test.c $(PERF_SRC) -o $(BUILD_DIR)/perf_test
-	$(BUILD_DIR)/perf_test
-
 .PHONY: diag-scheduler-test
 diag-scheduler-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_HOST_DIAG_SCHEDULER_TEST=1 -DAMS_ENABLE_ADBMS_THERM_OPEN_WIRE_DIAG=1 -DAMS_ENABLE_ADBMS_AUX2_REDUNDANCY=1 $(SYSTEM_SRC) $(AIR_MONITOR_SRC) $(THERMISTOR_SRC) $(POWER_SRC) -o $(BUILD_DIR)/diag_scheduler_test $(LDLIBS)
@@ -861,7 +856,7 @@ ci: unit charge-only-ci system-test observer-safety-test estimator-topology-test
 	power-core power-metamorphic power-oracle dashboard-decoder thermistor-validate \
 	bounded-io-gate static-allocation-gate state-ownership-gate can-v4-contract-gate rtos-fail-low-order-gate \
 	can-clock-contract-gate adbms-v05-contract-gate testday-hardware-map-gate \
-	headroom-test spi6-dma-test therm-phase-test perf-test diag-scheduler-test diag-budget-test temp-pipeline-test \
+	headroom-test spi6-dma-test therm-phase-test diag-scheduler-test diag-budget-test temp-pipeline-test \
 	thermal-integration-test stage4-test acquisition-sil wheels-up-sil-build
 
 # The pack current around a fault, from the sample ring to the CAN frames

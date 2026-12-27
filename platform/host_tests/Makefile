@@ -6,9 +6,13 @@ BUILD := build
 CFLAGS += -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
 	-I$(REPO) -Iinclude
 
-TESTS := lib_test reg_check_test
+TESTS := lib_test reg_check_test task_cpu_test task_cpu_short_test
 SRC_lib_test := lib/crc.c
 SRC_reg_check_test := log/reg_check.c
+SRC_task_cpu_test := health/task_cpu.c
+CFLAGS_task_cpu_test := -DTASK_CPU_HOST_TEST -DTASK_CPU_DETAIL=1
+SRC_task_cpu_short_test := health/task_cpu.c
+CFLAGS_task_cpu_short_test := -DTASK_CPU_HOST_TEST -DTASK_CPU_DETAIL=0
 
 all ci: $(TESTS)
 

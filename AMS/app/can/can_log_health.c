@@ -7,7 +7,7 @@
  */
 
 #include "app/can/can_frames_internal.h"
-#include "app/diagnostics/ams_perf.h"
+#include "platform/health/task_cpu.h"
 #include "app/tasks/error_task.h"
 #include "drivers/can/ams_can_logger.h"
 #include "platform/health/chip_supply.h"
@@ -269,16 +269,16 @@ static TaskHandle_t task_handle(const app_data_t *data, uint8_t number)
     return (number < AMS_TASK_IDLE) ? handle[number] : NULL;
 }
 
-static bool task_cycles(const app_data_t *data, uint8_t number, ams_perf_row_t *out)
+static bool task_cycles(const app_data_t *data, uint8_t number, task_cpu_t *out)
 {
     if(number == AMS_TASK_INTERRUPTS)
     {
-        *out = (ams_perf_row_t){ .cycles = ams_perf_irq_cycles() };
+        *out = (task_cpu_t){ .cycles = task_cpu_irq_cycles() };
         return true;
     }
-    for(unsigned i = 0u; i < AMS_PERF_TASKS; i++)
+    for(unsigned i = 0u; i < TASK_CPU_TASKS; i++)
     {
-        if(ams_perf_get(i, out) && ((number == AMS_TASK_IDLE) ? (strcmp(out->name, "IDLE") == 0) :
+        if(task_cpu_row(i, out) && ((number == AMS_TASK_IDLE) ? (strcmp(out->name, "IDLE") == 0) :
                                     ((out->task != NULL) && (out->task == (const void *)task_handle(data, number)))))
         {
             return true;
@@ -317,7 +317,7 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
         return;
     }
 
-    ams_perf_row_t row;
+    task_cpu_t row;
     if(((uint32_t)(now - task_ms) < AMS_TASK_PERIOD_MS) || !shared_free(now)) return;
     if(!task_cycles(data, number, &row))
     {
@@ -325,14 +325,11 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
         return;
     }
     const uint32_t cycles_per_ms = SystemCoreClock / 1000u;
-    const uint64_t window = (uint64_t)(now - read_ms[number]) * cycles_per_ms;
-    const uint64_t load = (window != 0u) ? (((row.cycles - cycles[number]) * 1000u) / window) : 0u;
-    const uint32_t longest = row.max_slice_cycles / (cycles_per_ms / 100u);
     const run_task_t t = {
         .task = number,
         .fpu = fpu_flags_take(row.task),
-        .cpu_permille = (uint16_t)((load > 1000u) ? 1000u : load),
-        .longest_10us = (uint16_t)((longest > UINT16_MAX) ? UINT16_MAX : longest),
+        .cpu_permille = run_stats_permille(row.cycles - cycles[number], now - read_ms[number], cycles_per_ms),
+        .longest_10us = run_stats_10us(row.longest, cycles_per_ms),
         .stack_free = (row.task != NULL) ?
             (uint16_t)uxTaskGetStackHighWaterMark((TaskHandle_t)(uintptr_t)row.task) : 0u };
     run_stats_task_encode(&t, payload);

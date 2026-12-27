@@ -22,9 +22,9 @@ TASK(steady); TASK(slow); TASK(owner); TASK(waiter); TASK(sleeper); TASK(judge);
 
 /* The first and the last line of every interrupt handler of the board. */
 #if defined(KERNEL_TEST_AMS)
-#include "app/diagnostics/ams_perf.h"
-#define IRQ_ENTER() ams_perf_irq_enter()
-#define IRQ_EXIT() ams_perf_irq_exit()
+#include "platform/health/task_cpu.h"
+#define IRQ_ENTER() task_cpu_irq_enter()
+#define IRQ_EXIT() task_cpu_irq_exit()
 #else
 #define IRQ_ENTER() timeline_irq_enter()
 #define IRQ_EXIT() timeline_irq_exit()
@@ -220,7 +220,7 @@ static void judge_fn(void *arg)
 void run_tests(void)
 {
 #if defined(KERNEL_TEST_AMS)
-    ams_perf_init();
+    task_cpu_init();
 #endif
     timeline_init(2u, 0xABCDu, false);
     static const osMutexAttr_t plain = {"plain", osMutexPrioInherit, &mutex_memory, sizeof(mutex_memory)};

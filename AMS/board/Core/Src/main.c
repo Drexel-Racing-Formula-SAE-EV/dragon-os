@@ -24,7 +24,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app/app.h"
-#include "app/diagnostics/ams_perf.h"
+#include "platform/health/task_cpu.h"
 #include "drivers/cell_monitor/ams_spi6_transport.h"
 #include "logic/faults/ams_safety.h"
 /* USER CODE END Includes */
@@ -128,7 +128,7 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-  ams_perf_init();
+  task_cpu_init();
   /* No IRQ may run before the scheduler: mask explicitly instead of relying
    * on the SPI6 DMA semaphore's side effect. HAL timeouts keep working via
    * the DWT-backed HAL_GetTick() in pre_kernel_tick.c. */

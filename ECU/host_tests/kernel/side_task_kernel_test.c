@@ -13,7 +13,7 @@
 #include "app/logging/ecu_event_log.h"
 #include "app/logging/ecu_sd_command.h"
 #include "app/tasks/side_task_guard.h"
-#include "drivers/task_time.h"
+#include "platform/health/task_cpu.h"
 #include "logger_board.h"
 #include "queue.h"
 #include "semphr.h"
@@ -159,8 +159,8 @@ static void watch(uint32_t ms)
     {
         for(uint32_t i = 0u; i < SIDE_TASKS; i++)
         {
-            task_time_t t = {0};
-            (void)task_time_get(task[i], &t);
+            task_cpu_t t = {0};
+            (void)task_cpu_get(task[i], &t);
             const uint32_t used = (t.cycles - cycles[i][n % 10u]) / (SystemCoreClock / 1000u);
             cycles[i][n % 10u] = t.cycles;
             if((n >= 10u) && (used > most_ms[i])) most_ms[i] = used;

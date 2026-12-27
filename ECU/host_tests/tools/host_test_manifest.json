@@ -278,10 +278,14 @@
     "status": "host-executed",
     "target": "drivers/board-integration"
   },
-  "drivers/task_time.c": {
+  "platform/health/task_cpu.c": {
     "status": "target-build",
     "target": "STM32 build",
     "rationale": "Runs at a task change; checked on the image in the ARM emulator."
+  },
+  "platform/lib/crc.c": {
+    "status": "host-executed",
+    "target": "platform/host_tests lib_test"
   },
   "platform/log/crash_log.c": {
     "status": "host-executed",

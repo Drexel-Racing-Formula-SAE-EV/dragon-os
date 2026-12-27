@@ -26,6 +26,9 @@ typedef struct
 
 /* From CAN_ESR.LEC: 1 stuff, 2 form, 3 ack, 4 and 5 bit, 6 crc. Others: none. */
 void can_errors_note(can_errors_t *e, uint32_t lec);
+/* The two times of run_task_t from clock cycles: the share of the last `ms`, and a time. */
+uint16_t run_stats_permille(uint64_t cycles, uint32_t ms, uint32_t cycles_per_ms);
+uint16_t run_stats_10us(uint32_t cycles, uint32_t cycles_per_ms);
 void run_stats_task_encode(const run_task_t *t, uint8_t payload[8]);
 /* The errors since `last`, at most 255 each, and the chip's two error counters. */
 void can_errors_encode(const can_errors_t *now, const can_errors_t *last, uint8_t transmit,

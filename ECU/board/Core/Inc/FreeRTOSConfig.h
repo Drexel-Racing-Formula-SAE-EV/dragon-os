@@ -182,7 +182,8 @@ standard names. */
 #if defined(ECU_CRASH_DUMP) && ECU_CRASH_DUMP
 #define configINCLUDE_FREERTOS_TASK_C_ADDITIONS_H 1 /* the scheduler's lists for a crash dump */
 #endif
-extern void task_time_switch_out(const void *task, volatile uint32_t *top);
+#define TASK_CPU_DETAIL                          0  /* platform/health/task_cpu.h */
+extern void task_cpu_switch_out(const void *task, volatile uint32_t *top);
 #if defined(ECU_LOGGER_CONTAINED) && ECU_LOGGER_CONTAINED
 /* This kernel port leaves out the stack check (configCHECK_FOR_STACK_OVERFLOW) of all tasks.
  * The same check here, but for the logger: its stack ends at a protected region. */
@@ -191,10 +192,10 @@ extern void task_time_switch_out(const void *task, volatile uint32_t *top);
        ((pxCurrentTCB->pxStack[0] != 0xA5A5A5A5u) || (pxCurrentTCB->pxStack[1] != 0xA5A5A5A5u) || \
         (pxCurrentTCB->pxStack[2] != 0xA5A5A5A5u) || (pxCurrentTCB->pxStack[3] != 0xA5A5A5A5u))) \
         vApplicationStackOverflowHook((TaskHandle_t)pxCurrentTCB, pxCurrentTCB->pcTaskName); \
-    task_time_switch_out((const void *)pxCurrentTCB, pxCurrentTCB->pxTopOfStack); } while(0)
+    task_cpu_switch_out((const void *)pxCurrentTCB, pxCurrentTCB->pxTopOfStack); } while(0)
 #else
 #define traceTASK_SWITCHED_OUT() \
-    task_time_switch_out((const void *)pxCurrentTCB, pxCurrentTCB->pxTopOfStack)
+    task_cpu_switch_out((const void *)pxCurrentTCB, pxCurrentTCB->pxTopOfStack)
 #endif
 #if defined(ECU_LOGGER_CONTAINED) && ECU_LOGGER_CONTAINED
 /* The kernel port with memory protection, app/logging/logger_guard.h. Only the files that

@@ -24,7 +24,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app/app.h"
-#include "app/diagnostics/ams_perf.h"
+#include "platform/health/task_cpu.h"
 #include "drivers/cell_monitor/ams_spi6_transport.h"
 #include "logic/faults/ams_safety.h"
 /* USER CODE END Includes */
@@ -150,13 +150,13 @@ void DebugMon_Handler(void)
   */
 void CAN1_TX_IRQHandler(void)
 {
-  ams_perf_irq_enter();
+  task_cpu_irq_enter();
   /* TX-mailbox-empty notifications are enabled by canbus.c so the
    * asynchronous scheduler can retire mailbox tokens and pump the next
    * protected/detail frame without polling. */
   canbus_irq_handler(&hcan1);
 
-  ams_perf_irq_exit();
+  task_cpu_irq_exit();
 }
 
 /**
@@ -164,7 +164,7 @@ void CAN1_TX_IRQHandler(void)
   */
 void CAN1_RX0_IRQHandler(void)
 {
-  ams_perf_irq_enter();
+  task_cpu_irq_enter();
   /* USER CODE BEGIN CAN1_RX0_IRQn 0 */
 
   /* USER CODE END CAN1_RX0_IRQn 0 */
@@ -173,7 +173,7 @@ void CAN1_RX0_IRQHandler(void)
 
   /* USER CODE END CAN1_RX0_IRQn 1 */
 
-  ams_perf_irq_exit();
+  task_cpu_irq_exit();
 }
 
 /**
@@ -181,10 +181,10 @@ void CAN1_RX0_IRQHandler(void)
   */
 void CAN1_SCE_IRQHandler(void)
 {
-  ams_perf_irq_enter();
+  task_cpu_irq_enter();
   canbus_irq_handler(&hcan1);
 
-  ams_perf_irq_exit();
+  task_cpu_irq_exit();
 }
 
 /**
@@ -192,7 +192,7 @@ void CAN1_SCE_IRQHandler(void)
   */
 void TIM2_IRQHandler(void)
 {
-  ams_perf_irq_enter();
+  task_cpu_irq_enter();
   /* USER CODE BEGIN TIM2_IRQn 0 */
 
   /* USER CODE END TIM2_IRQn 0 */
@@ -201,7 +201,7 @@ void TIM2_IRQHandler(void)
 
   /* USER CODE END TIM2_IRQn 1 */
 
-  ams_perf_irq_exit();
+  task_cpu_irq_exit();
 }
 
 /**
@@ -209,7 +209,7 @@ void TIM2_IRQHandler(void)
   */
 void USART3_IRQHandler(void)
 {
-  ams_perf_irq_enter();
+  task_cpu_irq_enter();
   /* USER CODE BEGIN USART3_IRQn 0 */
 
   /* USER CODE END USART3_IRQn 0 */
@@ -222,7 +222,7 @@ void USART3_IRQHandler(void)
 
   /* USER CODE END USART3_IRQn 1 */
 
-  ams_perf_irq_exit();
+  task_cpu_irq_exit();
 }
 
 /**
@@ -230,7 +230,7 @@ void USART3_IRQHandler(void)
   */
 void TIM7_IRQHandler(void)
 {
-  ams_perf_irq_enter();
+  task_cpu_irq_enter();
   /* USER CODE BEGIN TIM7_IRQn 0 */
 
   /* USER CODE END TIM7_IRQn 0 */
@@ -239,7 +239,7 @@ void TIM7_IRQHandler(void)
 
   /* USER CODE END TIM7_IRQn 1 */
 
-  ams_perf_irq_exit();
+  task_cpu_irq_exit();
 }
 
 /* USER CODE BEGIN 1 */
@@ -282,11 +282,11 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart,uint16_t size)
 }
 void DMA1_Stream1_IRQHandler(void)
 {
-    ams_perf_irq_enter();cli_uart_dma_irq(&app.board.cli);ams_perf_irq_exit();
+    task_cpu_irq_enter();cli_uart_dma_irq(&app.board.cli);task_cpu_irq_exit();
 }
 void DMA1_Stream3_IRQHandler(void)
 {
-    ams_perf_irq_enter();cli_uart_dma_tx_irq(&app.board.cli);ams_perf_irq_exit();
+    task_cpu_irq_enter();cli_uart_dma_tx_irq(&app.board.cli);task_cpu_irq_exit();
 }
 #endif
 
@@ -349,12 +349,12 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 
 #if AMS_ADBMS_SPI_DMA
 void DMA2_Stream5_IRQHandler(void) {
-  ams_perf_irq_enter();
-  ams_spi6_dma_irq(); /* its portYIELD_FROM_ISR() calls ams_perf_irq_exit() */
+  task_cpu_irq_enter();
+  ams_spi6_dma_irq(); /* its portYIELD_FROM_ISR() calls task_cpu_irq_exit() */
 }
 void DMA2_Stream6_IRQHandler(void) {
-  ams_perf_irq_enter();
-  ams_spi6_dma_irq(); /* its portYIELD_FROM_ISR() calls ams_perf_irq_exit() */
+  task_cpu_irq_enter();
+  ams_spi6_dma_irq(); /* its portYIELD_FROM_ISR() calls task_cpu_irq_exit() */
 }
 #endif
 

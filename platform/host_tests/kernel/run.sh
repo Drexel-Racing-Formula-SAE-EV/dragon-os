@@ -7,9 +7,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; repo="$(cd "$here/../../..
 out="$(realpath -m "${2:-$tests/build/kernel}")"; mkdir -p "$out"
 K="$root/board/Middlewares/Third_Party/FreeRTOS/Source"
 if [[ -d "$root/app/diagnostics" ]]; then
-  board=(-DKERNEL_TEST_AMS -DAMS_BENCH_INTERRUPTS_OFF=1); own=("$root/app/diagnostics/ams_perf.c")
+  board=(-DKERNEL_TEST_AMS -DAMS_BENCH_INTERRUPTS_OFF=1)
 else
-  board=(-DECU_BENCH_INTERRUPTS_OFF=1); own=("$root/drivers/task_time.c")
+  board=(-DECU_BENCH_INTERRUPTS_OFF=1)
 fi
 flags=(-mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -std=gnu11 -Og -g3 -Wall -Wextra -Wno-unused-parameter
   -Wno-missing-field-initializers -ffunction-sections -fdata-sections -DUSE_HAL_DRIVER -DSTM32F767xx "${board[@]}"
@@ -30,8 +30,8 @@ run() { # name: one instruction takes 32 ns of the emulated time, so every run i
     -semihosting-config enable=on,target=native -kernel "$1.elf")
 }
 
-build rtos_log "$here/rtos_log_kernel_test.c" "${kernel[@]}" "$K/portable/GCC/ARM_CM7/r0p1/port.c" "${own[@]}" \
-  "$repo"/platform/health/{timeline,task_wait,lock_wait,late_timer,interrupts_off,fpu_flags}.c \
+build rtos_log "$here/rtos_log_kernel_test.c" "${kernel[@]}" "$K/portable/GCC/ARM_CM7/r0p1/port.c" \
+  "$repo"/platform/health/{timeline,task_wait,lock_wait,late_timer,interrupts_off,fpu_flags,task_cpu}.c \
   -Wl,--wrap=vPortEnterCritical -Wl,--wrap=vPortExitCritical
 run rtos_log
 # ECU: the SD logger without privileges and its crashes, on the kernel port with memory
@@ -45,7 +45,7 @@ if [[ -f "$tests/kernel/logger_guard_kernel_test.c" ]]; then
       "$root"/board/FATFS/Target/{user_diskio,user_diskio_spi}.c "$root"/drivers/storage/sdcard_service.c \
       "$root"/app/logging/{logger_guard,ecu_data_logger,ecu_log_row,ecu_event_log,ecu_rtos_log,log_feed}.c \
       "$repo"/platform/log/{crash_log,reg_check,run_stats}.c "$root"/drivers/ams_link/{ams,ams_power_consumer}.c \
-      "$root"/app/{cli,tasks/side_task_guard}.c "$repo"/platform/health/{timeline,task_wait,lock_wait,fpu_flags,interrupts_off,chip_supply,late_timer}.c "$root"/drivers/{task_time,can_rx_queue}.c; do
+      "$root"/app/{cli,tasks/side_task_guard}.c "$repo"/platform/health/{timeline,task_wait,lock_wait,fpu_flags,interrupts_off,chip_supply,late_timer,task_cpu}.c "$root"/drivers/can_rx_queue.c; do
       local more=(); [[ "$src" != *ecu_data_logger.c && "$src" != *sdcard_service.c ]] || more=(-DLOGGER_KERNEL_CALLS)
       objs+=("$dir/$(basename "$src").o")
       arm-none-eabi-gcc "${flags[@]}" -w -O2 -UECU_BENCH_INTERRUPTS_OFF -DCHIP_SUPPLY_HOST_TEST -DKERNEL_TEST_BOARD_MAIN \
@@ -66,7 +66,7 @@ if [[ -f "$tests/kernel/logger_guard_kernel_test.c" ]]; then
   switch_time() { # name, linker script, more flags and sources
     local name="$1" ld="$2"; shift 2
     arm-none-eabi-gcc "${flags[@]}" "$@" -UECU_BENCH_INTERRUPTS_OFF -O2 "$here/mps2_an500.c" "$tests/kernel/switch_time_kernel_test.c" "${kernel[@]}" \
-      "$repo"/platform/health/{timeline,fpu_flags}.c "$root"/drivers/task_time.c -T "$ld" -nostartfiles -specs=nano.specs \
+      "$repo"/platform/health/{timeline,fpu_flags,task_cpu}.c -T "$ld" -nostartfiles -specs=nano.specs \
       -Wl,--gc-sections -Wl,--no-warn-rwx-segments -o "$out/$name.elf"
     echo "$name"; run "$name"
   }

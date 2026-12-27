@@ -9,7 +9,7 @@
 #include "app/logging/ecu_rtos_log.h"
 #include "app/update/ecu_ams_link.h"
 #include "platform/health/fpu_flags.h"
-#include "drivers/task_time.h"
+#include "platform/health/task_cpu.h"
 #include "platform/health/timeline.h"
 #include "fatfs.h"
 #include "main.h"
@@ -215,21 +215,17 @@ static void run_stats(const app_data_t *app, uint32_t now)
     if((uint32_t)(now - task_ms) < ECU_TASK_PERIOD_MS) return;
     task_ms = now;
     const TaskHandle_t task = handle[number];
-    task_time_t time;
-    if(task_time_get(task, &time))
+    task_cpu_t time;
+    if(task_cpu_get(task, &time))
     {
         const uint32_t cycles_per_ms = SystemCoreClock / 1000u;
-        const uint64_t window = (uint64_t)(now - read_ms[number]) * cycles_per_ms;
-        const uint64_t load = (window != 0u) ?
-            (((uint64_t)(uint32_t)(time.cycles - cycles[number]) * 1000u) / window) : 0u;
-        const uint32_t longest = time.longest / (cycles_per_ms / 100u);
         const run_task_t t = {
             .task = number, .fpu = fpu_flags_take(task),
-            .cpu_permille = (uint16_t)((load > 1000u) ? 1000u : load),
-            .longest_10us = (uint16_t)((longest > UINT16_MAX) ? UINT16_MAX : longest),
+            .cpu_permille = run_stats_permille((uint32_t)time.cycles - cycles[number], now - read_ms[number], cycles_per_ms),
+            .longest_10us = run_stats_10us(time.longest, cycles_per_ms),
             .stack_free = (uint16_t)uxTaskGetStackHighWaterMark(task) };
         run_stats_task_encode(&t, payload);
-        cycles[number] = time.cycles;
+        cycles[number] = (uint32_t)time.cycles;
         read_ms[number] = now;
         to_ring(ECU_TASK_LOG_ID, payload);
     }
