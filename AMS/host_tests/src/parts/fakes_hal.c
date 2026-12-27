@@ -38,16 +38,18 @@ static uint32_t fake_can_advance_tick_per_tx_ms = 0u;
 static uint32_t fake_can_mutate_after_tx_count = 0u;
 static uint32_t fake_can_error = HAL_CAN_ERROR_NONE;
 static HAL_StatusTypeDef fake_can_recover_status = HAL_OK;
-static HAL_StatusTypeDef fake_can_notification_status = HAL_OK;
-static HAL_StatusTypeDef fake_can_filter_status = HAL_OK;
-static CAN_FilterTypeDef fake_can_filter_log[8];
-static uint32_t fake_can_filter_count = 0u;
+static uint8_t fake_can_sent, fake_can_cancelled;
+static bool fake_can_held;
+#if defined(AMS_HOST_WHEELS_UP_SIL)
+static can_frame_t fake_can_mailbox[CAN_MAILBOXES];
+static uint8_t fake_can_loaded;
+#endif
 static char cli_capture[8192];
 static size_t cli_capture_len = 0u;
 static UART_HandleTypeDef cli_dummy_uart;
-static CAN_RxHeaderTypeDef fake_rx_hdr;
+static can_frame_t fake_rx_hdr;
 static uint8_t fake_rx_data[8];
-static HAL_StatusTypeDef fake_rx_status = HAL_OK;
+static bool fake_rx_pending, fake_rx_fails;
 static jmp_buf task_exit_jmp;
 static int task_exit_after_delay_until = 0;
 static int fake_mux_write_enable = 1;
@@ -104,7 +106,7 @@ static void sil_publish_temp_state(app_data_t *d);
 static void sil_expect_balancing_clear(const app_data_t *d);
 static uint8_t sil_balance_pwm_duty(const app_data_t *d, uint8_t ic, uint8_t cell);
 static void sil_prepare_cli_capture(void);
-static void sil_run_can_charge_iteration(app_data_t *d, CAN_HandleTypeDef *hcan);
+static void sil_run_can_charge_iteration(app_data_t *d);
 
 static void (*delay_test_hook)(void);
 uint32_t osKernelGetTickCount(void){ return fake_tick; }
@@ -142,67 +144,103 @@ void vPortExitCritical(void)
     }
 }
 
-HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *hcan){ return hcan ? fake_can_recover_status : HAL_ERROR; }
-HAL_StatusTypeDef HAL_CAN_Stop(CAN_HandleTypeDef *hcan){ return hcan ? fake_can_recover_status : HAL_ERROR; }
-HAL_CAN_StateTypeDef HAL_CAN_GetState(const CAN_HandleTypeDef *hcan){ return hcan ? HAL_CAN_STATE_LISTENING : HAL_CAN_STATE_RESET; }
-/* This legacy harness completes TX synchronously; asynchronous dispatch is
- * covered by unit/can_tx_regression_test.c. */
-void HAL_CAN_IRQHandler(CAN_HandleTypeDef *hcan)
+bool can_start(const can_config_t *config)
 {
+    if(config == NULL) return false;
+    fake_can_sent = fake_can_cancelled = 0u;
+    fake_can_held = false;
 #if defined(AMS_HOST_WHEELS_UP_SIL)
-    CAN_TypeDef *regs = hcan->Instance;
-    if(!(regs->IER & CAN_IT_TX_MAILBOX_EMPTY)) return;
-    uint32_t snapshot = regs->TSR;
-    void (*callbacks[])(CAN_HandleTypeDef *) = {
-        HAL_CAN_TxMailbox0CompleteCallback, HAL_CAN_TxMailbox1CompleteCallback,
-        HAL_CAN_TxMailbox2CompleteCallback
+    fake_can_loaded = 0u;
+#endif
+    return fake_can_recover_status == HAL_OK;
+}
+can_state_t can_state(void)
+{
+    return (fake_can_recover_status == HAL_OK) ? CAN_ON_BUS : CAN_JOINING;
+}
+can_bus_errors_t can_bus_errors(void) { return (can_bus_errors_t){0}; }
+
+static uint8_t fake_take_error_type(void)
+{
+    const bool ack = (fake_can_error & HAL_CAN_ERROR_ACK) != 0u;
+    fake_can_error = 0u;
+    return ack ? 3u : 0u;
+}
+uint8_t can_error_type(void) { return fake_take_error_type(); }
+
+can_events_t can_events(void)
+{
+    const can_events_t events = {
+        .sent = fake_can_held ? 0u : fake_can_sent,
+        .cancelled = fake_can_held ? 0u : fake_can_cancelled,
+        .waiting = fake_rx_pending ? 1u : 0u,
+        .error = (fake_can_error & HAL_CAN_ERROR_BOF) != 0u,
     };
-    for(unsigned i = 0u; i < 3u; ++i)
-    {
-        if(snapshot & (CAN_TSR_RQCP0 << (8u * i)))
-        {
-            regs->TSR &= ~(0xfu << (8u * i));
-            callbacks[i](hcan);
-        }
-    }
-#else
-    (void)hcan;
-#endif
+    fake_can_sent &= (uint8_t)~events.sent;
+    fake_can_cancelled &= (uint8_t)~events.cancelled;
+    if(events.error) fake_can_error &= ~HAL_CAN_ERROR_BOF;
+    return events;
 }
-HAL_StatusTypeDef HAL_CAN_AbortTxRequest(CAN_HandleTypeDef *hcan, uint32_t mailboxes){ (void)mailboxes; return hcan ? HAL_OK : HAL_ERROR; }
-HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *hcan){ if(!hcan) return HAL_ERROR; if(fake_can_recover_status == HAL_OK) fake_can_error = HAL_CAN_ERROR_NONE; return fake_can_recover_status; }
-uint32_t HAL_CAN_GetError(const CAN_HandleTypeDef *hcan){ (void)hcan; return fake_can_error; }
-HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *hcan, uint32_t notif)
+bool can_waiting(unsigned fifo) { return (fifo == 0u) && fake_rx_pending; }
+bool can_take_overrun(unsigned fifo) { (void)fifo; return false; }
+
+bool can_receive(unsigned fifo, can_frame_t *frame)
+{
+    if(!can_waiting(fifo)) return false;
+    fake_rx_pending = false;
+    if(fake_rx_fails) return false;
+    *frame = fake_rx_hdr;
+    memcpy(frame->data, fake_rx_data, sizeof(frame->data));
+    return true;
+}
+uint8_t can_busy(void)
+{
+    uint8_t busy = (uint8_t)((7u << tx_free_level) & 7u);
+#if defined(AMS_HOST_WHEELS_UP_SIL)
+    busy |= fake_can_loaded;
+#endif
+    return busy | fake_can_sent | fake_can_cancelled;
+}
+void can_cancel(uint8_t mailboxes)
 {
 #if defined(AMS_HOST_WHEELS_UP_SIL)
-    hcan->Instance->IER |= notif;
-    for(unsigned i = 0u; i < 3u; ++i)
-        if(hcan->Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)
-            hcan->Instance->TSR &= ~(CAN_TSR_TME0 << i);
+    fake_can_cancelled |= mailboxes & fake_can_loaded;
+    fake_can_loaded &= (uint8_t)~mailboxes;
 #else
-    (void)notif;
+    (void)mailboxes;
 #endif
-    return hcan ? fake_can_notification_status : HAL_ERROR;
 }
-HAL_StatusTypeDef HAL_CAN_DeactivateNotification(CAN_HandleTypeDef *hcan, uint32_t notif){ (void)notif; return hcan ? HAL_OK : HAL_ERROR; }
-HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan,
-                                       const CAN_FilterTypeDef *filter)
+void can_hold_results(bool hold)
 {
-    if((hcan == NULL) || (filter == NULL)) return HAL_ERROR;
-    if(fake_can_filter_status != HAL_OK) return fake_can_filter_status;
-    if(fake_can_filter_count < (sizeof(fake_can_filter_log) / sizeof(fake_can_filter_log[0]))) fake_can_filter_log[fake_can_filter_count] = *filter;
-    fake_can_filter_count++;
-    return HAL_OK;
+    fake_can_held = hold;
+#if !defined(AMS_HOST_WHEELS_UP_SIL)
+    if(!hold && (fake_can_sent != 0u || fake_can_cancelled != 0u))
+    {
+        canbus_irq_handler();
+    }
+#endif
 }
-uint32_t HAL_CAN_GetTxMailboxesFreeLevel(const CAN_HandleTypeDef *hcan){ (void)hcan; return tx_free_level; }
-HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan, const CAN_TxHeaderTypeDef *hdr, const uint8_t *data, uint32_t *mailbox){
-    if(!hcan || !hdr || !data || tx_count >= AMS_HOST_TX_LOG_CAPACITY) return HAL_ERROR;
+bool can_send(unsigned mailbox, const can_frame_t *frame)
+{
+    if(!frame || mailbox >= CAN_MAILBOXES || tx_count >= AMS_HOST_TX_LOG_CAPACITY) return false;
     fake_can_add_tx_call_count++;
-    if(fake_can_add_tx_status != HAL_OK) return fake_can_add_tx_status;
-    if((fake_can_fail_on_call != 0u) &&
-       (fake_can_add_tx_call_count == fake_can_fail_on_call)) return HAL_ERROR;
-    tx_log[tx_count].ide = hdr->IDE; tx_log[tx_count].stdid = hdr->StdId; tx_log[tx_count].extid = hdr->ExtId; tx_log[tx_count].dlc = hdr->DLC;
-    memcpy(tx_log[tx_count].data, data, 8); if(mailbox) *mailbox=0; tx_count++;
+    if(fake_can_add_tx_status != HAL_OK ||
+       (fake_can_fail_on_call != 0u && fake_can_add_tx_call_count == fake_can_fail_on_call))
+    {
+        return false;
+    }
+    const uint8_t bit = (uint8_t)(1u << mailbox);
+#if defined(AMS_HOST_WHEELS_UP_SIL)
+    fake_can_mailbox[mailbox] = *frame;
+    fake_can_loaded |= bit;
+#else
+    tx_log[tx_count].ide = frame->ext ? CAN_ID_EXT : CAN_ID_STD;
+    tx_log[tx_count].stdid = frame->ext ? 0u : frame->id;
+    tx_log[tx_count].extid = frame->ext ? frame->id : 0u;
+    tx_log[tx_count].dlc = frame->dlc;
+    memcpy(tx_log[tx_count].data, frame->data, sizeof(frame->data));
+    tx_count++;
+    if(fake_can_held) fake_can_sent |= bit;
     if((fake_can_mutate_after_tx_count != 0u) &&
        (tx_count == fake_can_mutate_after_tx_count))
     {
@@ -217,10 +255,8 @@ HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan, const CAN_TxHead
         app.temp_read_fault = true;
     }
     fake_tick += fake_can_advance_tick_per_tx_ms;
-    return HAL_OK;
-}
-HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *hcan, uint32_t fifo, CAN_RxHeaderTypeDef *hdr, uint8_t data[]){
-    (void)fifo; if(!hcan || !hdr || !data) return HAL_ERROR; *hdr = fake_rx_hdr; memcpy(data, fake_rx_data, 8); return fake_rx_status;
+#endif
+    return true;
 }
 HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *htim, uint32_t channel){ (void)channel; return htim ? fake_tim_pwm_start_status : HAL_ERROR; }
 HAL_StatusTypeDef HAL_TIM_Base_Start(TIM_HandleTypeDef *htim){ return htim ? fake_tim_base_start_status : HAL_ERROR; }

@@ -10,9 +10,6 @@ void rig_us_set(TIM_HandleTypeDef *h, uint32_t v);
 #undef NVIC_SystemReset
 void rig_reset(void);
 #define NVIC_SystemReset rig_reset
-/* Write-one-to-clear flags. */
-#undef __HAL_CAN_CLEAR_FLAG
-#define __HAL_CAN_CLEAR_FLAG(h, f) ((h)->Instance->MSR &= ~CAN_MSR_ERRI)
 #undef __HAL_TIM_GET_COUNTER
 #undef __HAL_TIM_SET_COUNTER
 #define __HAL_TIM_GET_COUNTER(h) rig_us(h)

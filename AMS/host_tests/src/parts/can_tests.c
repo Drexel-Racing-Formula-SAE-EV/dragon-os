@@ -6,9 +6,8 @@
 
 static void test_can_telemetry_pacing_and_snapshot(void)
 {
-    static CAN_HandleTypeDef hcan;
     init_fake_app();
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     app.state = STATE_DISCARGE;
     fake_tick = 100u;
     fill_nominal_pack(&app, 3.900f);
@@ -124,12 +123,11 @@ static void test_can_telemetry_pacing_and_snapshot(void)
 
 static void test_can_tx_pump_handoff_and_mailbox_fsm(void)
 {
-    static CAN_HandleTypeDef hcan;
     canbus_device_t *dev;
 
     init_fake_app();
     dev = &app.board.canbus;
-    dev->hcan = &hcan;
+    dev->initialized = true;
 
     /* Lost-kick prevention: a deferred kick is consumed while ownership stays
      * held; only an atomic no-kick observation releases tx_pump_busy. */
@@ -168,7 +166,8 @@ static void test_can_tx_pump_handoff_and_mailbox_fsm(void)
     dev->tx_mailbox_meta[0].state = CANBUS_TX_MB_LOADED;
     dev->tx_mailbox_meta[0].token = tok;
     dev->tx_mailbox_meta[0].controller_epoch = dev->tx_scheduler.controller_epoch;
-    canbus_tx_complete_callback(dev, 0u, false);
+    fake_can_sent = (uint8_t)(1u << 0u);
+    canbus_irq_handler();
     CHECK(dev->tx_mailbox_meta[0].state == CANBUS_TX_MB_FREE);
     CHECK(dev->tx_complete_count == 1u);
 
@@ -182,7 +181,8 @@ static void test_can_tx_pump_handoff_and_mailbox_fsm(void)
     dev->tx_mailbox_meta[1].state = CANBUS_TX_MB_ABORT_REQUESTED;
     dev->tx_mailbox_meta[1].token = tok;
     dev->tx_mailbox_meta[1].controller_epoch = dev->tx_scheduler.controller_epoch;
-    canbus_tx_complete_callback(dev, 1u, false);
+    fake_can_sent = (uint8_t)(1u << 1u);
+    canbus_irq_handler();
     CHECK(dev->tx_mailbox_meta[1].state == CANBUS_TX_MB_FREE);
     CHECK(dev->tx_abort_race_complete_count == 1u);
 
@@ -196,7 +196,8 @@ static void test_can_tx_pump_handoff_and_mailbox_fsm(void)
     dev->tx_mailbox_meta[2].state = CANBUS_TX_MB_ABORT_REQUESTED;
     dev->tx_mailbox_meta[2].token = tok;
     dev->tx_mailbox_meta[2].controller_epoch = dev->tx_scheduler.controller_epoch;
-    canbus_tx_complete_callback(dev, 2u, true);
+    fake_can_cancelled = (uint8_t)(1u << 2u);
+    canbus_irq_handler();
     CHECK(dev->tx_mailbox_meta[2].state == CANBUS_TX_MB_FREE);
     CHECK(dev->tx_abort_complete_count == 1u);
 
@@ -211,13 +212,14 @@ static void test_can_tx_pump_handoff_and_mailbox_fsm(void)
     dev->tx_mailbox_meta[0].controller_epoch = tok.controller_epoch;
     ams_can_tx_controller_epoch_reset(&dev->tx_scheduler);
     uint32_t unexpected_before = dev->tx_unexpected_callback_count;
-    canbus_tx_complete_callback(dev, 0u, false);
+    fake_can_sent = (uint8_t)(1u << 0u);
+    canbus_irq_handler();
     CHECK(dev->tx_unexpected_callback_count == unexpected_before + 1u);
     CHECK(dev->tx_mailbox_meta[0].state == CANBUS_TX_MB_FREE);
 }
 
 static void test_logger_can_contract_packets(void){
-    init_fake_app(); static CAN_HandleTypeDef hcan; app.board.canbus.hcan = &hcan;
+    init_fake_app(); app.board.canbus.initialized = true;
     app.state = STATE_DISCARGE;
     app.bms_state = true;
     app.air_state = true;
@@ -488,9 +490,9 @@ static void test_logger_can_contract_packets(void){
 }
 
 static void test_charger_rx_and_tx(void){
-    init_fake_app(); static CAN_HandleTypeDef hcan; app.board.canbus.hcan=&hcan; charger_init(&app.board.charger, &app.board.canbus);
-    memset(&fake_rx_hdr,0,sizeof(fake_rx_hdr)); fake_rx_hdr.IDE=CAN_ID_EXT; fake_rx_hdr.ExtId=CHARGER_RX_ID; fake_rx_hdr.DLC=5; fake_rx_data[0]=0x0C; fake_rx_data[1]=0x34; fake_rx_data[2]=0x00; fake_rx_data[3]=0x2A; fake_rx_data[4]=0x0B; fake_tick=1234;
-    (void)host_receive_can_frame(&hcan);
+    init_fake_app(); app.board.canbus.initialized = true; charger_init(&app.board.charger, &app.board.canbus);
+    memset(&fake_rx_hdr,0,sizeof(fake_rx_hdr)); fake_rx_hdr.ext = true; fake_rx_hdr.id=CHARGER_RX_ID; fake_rx_hdr.dlc=5; fake_rx_data[0]=0x0C; fake_rx_data[1]=0x34; fake_rx_data[2]=0x00; fake_rx_data[3]=0x2A; fake_rx_data[4]=0x0B; fake_tick=1234;
+    (void)host_receive_can_frame();
     CHECK(fabsf(app.board.charger.read_voltage - 312.4f) < 0.01f);
     CHECK(fabsf(app.board.charger.read_current - 4.2f) < 0.01f);
     CHECK(app.board.charger.hardware_fail == true);

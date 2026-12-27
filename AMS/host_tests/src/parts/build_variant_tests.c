@@ -183,18 +183,17 @@ static void test_charger_only_project(void)
     CHECK(!ams_state_transition_allowed(STATE_ERROR, STATE_CHARGE,
                                        AMS_STATE_TRANSITION_SERVICE_COMMAND));
     /* No ECU/logger packets or mission receive dependency on this bus. */
-    static CAN_HandleTypeDef charger_hcan;
-    app.board.canbus.hcan = &charger_hcan;
+    app.board.canbus.initialized = true;
     can_measurement_view_t view = {0};
     uint32_t tx_before = fake_can_add_tx_call_count;
     CHECK(canbus_publish_protected_generation(&app.board.canbus, &app, &view, 0u, 0u) == HAL_OK);
     CHECK(canbus_publish_detail_snapshot(&app.board.canbus, &app, &view, 0u, 0u) == HAL_OK);
     CHECK(fake_can_add_tx_call_count == tx_before);
-    CAN_RxHeaderTypeDef rx = {0};
-    rx.IDE = CAN_ID_STD; rx.StdId = CAN_ID_ECU_FEEDBACK;
-    rx.RTR = CAN_RTR_DATA; rx.DLC = AMS_ECU_DIAG_FEEDBACK_DLC;
+    can_frame_t rx = {0};
+    rx.ext = false; rx.id = CAN_ID_ECU_FEEDBACK;
+    rx.remote = false; rx.dlc = AMS_ECU_DIAG_FEEDBACK_DLC;
     CHECK(!canbus_rx_header_allowed(&rx));
-    rx.IDE = CAN_ID_EXT; rx.ExtId = CHARGER_RX_ID; rx.DLC = 5u;
+    rx.ext = true; rx.id = CHARGER_RX_ID; rx.dlc = 5u;
     CHECK(canbus_rx_header_allowed(&rx));
     /* Even spoofed runtime permission cannot load an enabled charger frame. */
     app.state = STATE_CHARGE;
@@ -247,10 +246,7 @@ static void test_charge_review_project(void)
     accumulator_update_voltage_stats_at(&app.acc, fake_tick);
     voltage_fault_update(&app.voltage_fault_state, &app.acc);
     CHECK(app.voltage_fault_state.overvoltage_fault);
-    static CAN_TypeDef regs;
-    static CAN_HandleTypeDef hcan;
-    hcan.Instance = &regs;
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     app.board.canbus.started = true;
     app.board.canbus.notification_active = true;
     app.can_authority_refresh_pending = true;
@@ -680,15 +676,13 @@ static void test_vehicle_variant(void)
     error_task_update(&app,fake_tick);
     CHECK(app.state==STATE_START && app.bms_output_inhibit && !app.bms_state);
     CHECK(!c->stop_requested && c->stop_count==1u);
-    CAN_RxHeaderTypeDef rx={0};rx.IDE=CAN_ID_STD;rx.StdId=CAN_ID_ECU_FEEDBACK;
-    rx.RTR=CAN_RTR_DATA;rx.DLC=AMS_ECU_DIAG_FEEDBACK_DLC;
+    can_frame_t rx={0};rx.ext = false;rx.id=CAN_ID_ECU_FEEDBACK;
+    rx.remote = false;rx.dlc=AMS_ECU_DIAG_FEEDBACK_DLC;
     CHECK(canbus_rx_header_allowed(&rx));
     /* Run the real CAN task once: charger build used to compile this bundle out. */
-    static CAN_HandleTypeDef hcan;
     init_fake_app();sil_prepare_cli_capture();
     fill_nominal_pack(&app,3.700f);
-    app.board.canbus.hcan=&hcan;
-    app.board.stm32f767z.hcan1=&hcan;   /* the CAN task starts the controller from here */
+    app.board.canbus.initialized = true;
     app.state = AMS_ECU_CAN_BENCH ? STATE_START : STATE_DISCARGE;
     CHECK(cli_handle_cmd(2, (char *[]){"bmsok", "release"}) == CLI_RESULT_REFUSED);
     CHECK(app.bms_output_inhibit && !app.bms_state && bms_pin_state == GPIO_PIN_RESET);

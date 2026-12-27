@@ -29,6 +29,7 @@
 #include "app/update/can_dfu_app.h"
 #include "app/values_table.h"
 #include "app/diagnostics/ams_event_log.h"
+#include "platform/can/can.h"
 #include "platform/health/chip_supply.h"
 #define N 4
 #define ADG728_U2_ADDR 0x4Cu
@@ -39,7 +40,7 @@ extern uint16_t Pec15_Calc(uint8_t len, uint8_t *data);
 static double rnd01(void) { return rand() / (double)RAND_MAX; }
 static bool chance(double p) { return p > 0 && rnd01() < p; }
 
-ADC_HandleTypeDef hadc1, hadc2; CAN_HandleTypeDef hcan1; SPI_HandleTypeDef hspi6; TIM_HandleTypeDef htim1, htim2, htim3, htim4, htim5; UART_HandleTypeDef huart3;
+ADC_HandleTypeDef hadc1, hadc2; SPI_HandleTypeDef hspi6; TIM_HandleTypeDef htim1, htim2, htim3, htim4, htim5; UART_HandleTypeDef huart3;
 uint32_t SystemCoreClock = 216000000u, _estack, _ams_ram_start;
 static uint64_t now; static bool trace, running; static uint32_t base_tick;
 #define MS ((uint32_t)(now / 1000u))
@@ -54,7 +55,7 @@ static double pack_ocv = 3900, amps, cell_mv_now[60], temp_now[96]; static bool 
 typedef struct { ucontext_t c; void (*fn)(void *); void *arg; uint64_t wake; unsigned prio; uint32_t notes; bool waits_note, live; void *mutex; const char *name; char *stack; } task_t;
 static task_t tk[12]; static int ntk, cur = -1; static ucontext_t sched; static int crit;
 typedef struct { int owner, depth; } mtx_t; static mtx_t mtx[4]; static int nmtx;
-static void hw_run(void); static uint64_t hw_next(void); static void can_sync(void);
+static void hw_run(void); static uint64_t hw_next(void);
 static void tramp(int i) { tk[i].fn(tk[i].arg); tk[i].live = false; }
 TaskHandle_t xTaskCreateStatic(TaskFunction_t fn, const char *const n, const uint32_t d, void *const a, UBaseType_t p, StackType_t *const s, StaticTask_t *const t)
 { (void)d; (void)s; (void)t; task_t *k = &tk[ntk]; k->fn = fn; k->arg = a; k->prio = p; k->name = n; k->live = true; k->stack = malloc(512 * 1024); getcontext(&k->c);
@@ -96,7 +97,7 @@ TickType_t xTaskPeriodicDelay(TickType_t *const last, const TickType_t period)
     return periods;
 }
 uint32_t ulTaskGenericNotifyTake(UBaseType_t i, BaseType_t clr, TickType_t t) { (void)i; (void)clr; task_t *k = &tk[cur]; if(!k->notes) { k->waits_note = true; block(((uint64_t)MS + t) * 1000u); k->waits_note = false; } const uint32_t n = k->notes; k->notes = 0; return n; }
-void vPortEnterCritical(void) { crit++; can_sync(); } void vPortExitCritical(void) { can_sync(); if(crit) crit--; }
+void vPortEnterCritical(void) { crit++; } void vPortExitCritical(void) { if(crit) crit--; }
 size_t xPortGetFreeHeapSize(void) { return 30000; } size_t xPortGetMinimumEverFreeHeapSize(void) { return 30000; }
 void *pvPortMalloc(size_t n) { return malloc(n); } void vPortFree(void *p) { free(p); }
 uint32_t crash_image_crc(void) { return 0; }
@@ -171,39 +172,166 @@ void can_dfu_app_poll(app_data_t *d) { (void)d; } void can_dfu_app_on_frame_isr(
 void can_link_publish(app_data_t *d) { (void)d; } void can_link_on_frame_isr(const uint8_t d[8]) { (void)d; } int can_link_print(cli_device_t *c, const char *l, uint32_t n) { (void)c; (void)l; (void)n; return 0; }
 
 /* ------------------------------------------------------------------- CAN */
-extern void canbus_irq_handler(CAN_HandleTypeDef *);
-static uint32_t tsr = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2; static bool abrq[3]; static int on_wire = -1; static uint64_t wire_end, boff_since, dead_since; static bool boff, irq_pending; static uint64_t next_ms = 1000;
+static can_frame_t tx_mailbox[CAN_MAILBOXES];
+static uint8_t tx_pending, tx_cancel;
+static can_events_t tx_result;
+static int on_wire = -1;
+static uint64_t wire_end, boff_since, dead_since;
+static bool boff, can_started, results_held, send_irq, error_irq;
+static uint64_t next_ms = 1000u;
 static void on_frame(uint32_t id, const uint8_t d[8]);
-static void can_sync(void) { CAN_TypeDef *c = hcan1.Instance; if(!c) return; for(int i = 0; i < 3; i++) if(c->TSR & (CAN_TSR_ABRQ0 << (8 * i))) abrq[i] = true; for(int i = 0; i < 3; i++) if(c->sTxMailBox[i].TIR & CAN_TI0R_TXRQ) tsr &= ~(CAN_TSR_TME0 << i); c->TSR = tsr; if(boff) c->ESR |= CAN_ESR_BOFF; else c->ESR &= ~CAN_ESR_BOFF; }
-static void can_done(int i, bool ok) { hcan1.Instance->sTxMailBox[i].TIR &= ~CAN_TI0R_TXRQ; abrq[i] = false; tsr |= (CAN_TSR_RQCP0 | (ok ? CAN_TSR_TXOK0 : 0)) << (8 * i) | CAN_TSR_TME0 << i; can_sync(); }
-void HAL_CAN_IRQHandler(CAN_HandleTypeDef *h) { if(!(h->Instance->IER & CAN_IT_TX_MAILBOX_EMPTY)) return; const uint32_t s = tsr; void (*ok[])(CAN_HandleTypeDef *) = {HAL_CAN_TxMailbox0CompleteCallback, HAL_CAN_TxMailbox1CompleteCallback, HAL_CAN_TxMailbox2CompleteCallback}, (*ab[])(CAN_HandleTypeDef *) = {HAL_CAN_TxMailbox0AbortCallback, HAL_CAN_TxMailbox1AbortCallback, HAL_CAN_TxMailbox2AbortCallback};
-  for(int i = 0; i < 3; i++) if(s & (CAN_TSR_RQCP0 << (8 * i))) { tsr &= ~((CAN_TSR_RQCP0 | CAN_TSR_TXOK0) << (8 * i)); can_sync(); (s & (CAN_TSR_TXOK0 << (8 * i)) ? ok : ab)[i](h); } }
-static void can_step(void)
-{ CAN_TypeDef *c = hcan1.Instance; if(hcan1.State != HAL_CAN_STATE_LISTENING) return; can_sync();
-  const bool dead = Flt.can_dead || Flt.can_short || Nz.can_short; bool want = false; for(int i = 0; i < 3; i++) want |= (c->sTxMailBox[i].TIR & CAN_TI0R_TXRQ) != 0; if(!dead || boff || ((Flt.can_short || Nz.can_short) && !want)) dead_since = now;
-  if(on_wire >= 0 && now >= wire_end) { const int i = on_wire; on_wire = -1; if(!dead && !Flt.can_noack && (c->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)) { uint8_t d[8]; memcpy(d, (void *)&c->sTxMailBox[i].TDLR, 4); memcpy(d + 4, (void *)&c->sTxMailBox[i].TDHR, 4); on_frame(c->sTxMailBox[i].TIR >> CAN_TI0R_STID_Pos, d); can_done(i, true); } }
-  if(dead && now - dead_since > (Flt.can_short || Nz.can_short ? 2000u : 5000u) && !boff) { boff = true; boff_since = now; c->MSR |= CAN_MSR_ERRI; can_sync(); if(c->IER & CAN_IT_ERROR) canbus_irq_handler(&hcan1); }
-  if(boff && Flt.can_dead) boff_since = now; if(boff && now - boff_since > 1500u) { boff = false; dead_since = now; can_sync(); }
-  for(int i = 0; i < 3; i++) if(abrq[i] && on_wire != i) { if(c->sTxMailBox[i].TIR & CAN_TI0R_TXRQ) can_done(i, false); abrq[i] = false; }
-  if(on_wire < 0 && !boff) { int b = -1; for(int i = 0; i < 3; i++) if((c->sTxMailBox[i].TIR & CAN_TI0R_TXRQ) && (b < 0 || c->sTxMailBox[i].TIR < c->sTxMailBox[b].TIR)) b = i;
-    if(b >= 0) { on_wire = b; wire_end = now + 130u + (uint64_t)((c->sTxMailBox[b].TIR >> CAN_TI0R_STID_Pos) != 0x7D3 && chance(Flt.busload + .1) ? 130u * (1u + (unsigned)(rand() % (Flt.busload > .5 ? 12 : 3))) : 0u); } }
-  if((c->IER & CAN_IT_TX_MAILBOX_EMPTY) && (tsr & (CAN_TSR_RQCP0 | CAN_TSR_RQCP1 | CAN_TSR_RQCP2)) && !crit) canbus_irq_handler(&hcan1); }
-HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *h) { h->State = HAL_CAN_STATE_LISTENING; return HAL_OK; }
-HAL_StatusTypeDef HAL_CAN_Stop(CAN_HandleTypeDef *h) { h->State = HAL_CAN_STATE_READY; for(int i = 0; i < 3; i++) h->Instance->sTxMailBox[i].TIR = 0; tsr = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2; on_wire = -1; can_sync(); return HAL_OK; }
-HAL_CAN_StateTypeDef HAL_CAN_GetState(const CAN_HandleTypeDef *h) { return h->State; } HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *h) { h->ErrorCode = 0; return HAL_OK; } uint32_t HAL_CAN_GetError(const CAN_HandleTypeDef *h) { return h->ErrorCode; }
-HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *h, uint32_t n) { h->Instance->IER |= n; can_sync(); return HAL_OK; } HAL_StatusTypeDef HAL_CAN_DeactivateNotification(CAN_HandleTypeDef *h, uint32_t n) { h->Instance->IER &= ~n; return HAL_OK; }
-HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *h, const CAN_FilterTypeDef *f) { (void)h; (void)f; return HAL_OK; } uint32_t HAL_CAN_GetTxMailboxesFreeLevel(const CAN_HandleTypeDef *h) { (void)h; can_sync(); return (uint32_t)__builtin_popcount(tsr & (CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2)); }
-HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *h, const CAN_TxHeaderTypeDef *x, const uint8_t d[], uint32_t *m) { (void)h; (void)x; (void)d; (void)m; abort(); }
+
 /* RIG_ASK=1: a laptop sends a request in every millisecond, half of them nonsense. Three wait in
  * FIFO1. Its own random numbers, so that the rest of the run is the same with and without it. */
-static bool asking; static uint8_t ask_fifo[3][8]; static unsigned ask_n, answers, answers_in_s;
+static bool asking, ask_overrun;
+static uint8_t ask_fifo[3][8];
+static unsigned ask_n, answers, answers_in_s;
+
+bool can_start(const can_config_t *config)
+{
+  tx_pending = tx_cancel = 0u;
+  tx_result = (can_events_t){0};
+  on_wire = -1;
+  ask_n = 0u;
+  ask_overrun = results_held = false;
+  send_irq = config->send_events;
+  error_irq = config->bus_off_events || config->error_events;
+  can_started = true;
+  return true;
+}
+
+can_state_t can_state(void)
+{
+  if(boff) return CAN_BUS_OFF;
+  return can_started ? CAN_ON_BUS : CAN_JOINING;
+}
+
+can_bus_errors_t can_bus_errors(void)
+{
+  return (can_bus_errors_t){ .bus_off = boff };
+}
+
+uint8_t can_error_type(void) { return 0u; }
+void can_hold_results(bool hold) { results_held = hold; }
+
+uint8_t can_busy(void)
+{
+  return tx_pending | tx_result.sent | tx_result.cancelled;
+}
+
+bool can_send(unsigned i, const can_frame_t *frame)
+{
+  if(i >= CAN_MAILBOXES || frame->dlc > 8u || (can_busy() & (1u << i))) return false;
+  tx_mailbox[i] = *frame;
+  tx_pending |= (uint8_t)(1u << i);
+  return true;
+}
+
+void can_cancel(uint8_t mailboxes) { tx_cancel |= mailboxes & tx_pending; }
+
+bool can_take_overrun(unsigned fifo)
+{
+  if(fifo != 1u) return false;
+  const bool overrun = ask_overrun;
+  ask_overrun = false;
+  return overrun;
+}
+
+bool can_waiting(unsigned fifo) { return fifo == 1u && ask_n != 0u; }
+
+bool can_receive(unsigned fifo, can_frame_t *frame)
+{
+  if(!can_waiting(fifo)) return false;
+  *frame = (can_frame_t){ .id = DER_ID_TO_AMS, .dlc = 8u };
+  memcpy(frame->data, ask_fifo[0], sizeof frame->data);
+  ask_n--;
+  memmove(ask_fifo[0], ask_fifo[1], ask_n * sizeof ask_fifo[0]);
+  return true;
+}
+
+can_events_t can_events(void)
+{
+  can_events_t events = {
+    .waiting = can_waiting(1u) ? 2u : 0u,
+    .overrun = can_take_overrun(1u) ? 2u : 0u,
+    .error = tx_result.error,
+  };
+  tx_result.error = false;
+  if(!results_held)
+  {
+    events.sent = tx_result.sent;
+    events.cancelled = tx_result.cancelled;
+    tx_result.sent = tx_result.cancelled = 0u;
+  }
+  return events;
+}
+
+static void can_done(int i, bool ok)
+{
+  const uint8_t bit = (uint8_t)(1u << i);
+  tx_pending &= (uint8_t)~bit;
+  tx_cancel &= (uint8_t)~bit;
+  if(ok) tx_result.sent |= bit;
+  else tx_result.cancelled |= bit;
+}
+
+static void can_step(void)
+{
+  if(!can_started) return;
+  const bool shorted = Flt.can_short || Nz.can_short;
+  const bool dead = Flt.can_dead || shorted;
+  if(!dead || boff || (shorted && tx_pending == 0u)) dead_since = now;
+
+  if(on_wire >= 0 && now >= wire_end)
+  {
+    const int i = on_wire;
+    on_wire = -1;
+    if(!dead && !Flt.can_noack && (tx_pending & (1u << i)))
+    {
+      on_frame(tx_mailbox[i].id, tx_mailbox[i].data);
+      can_done(i, true);
+    }
+  }
+
+  if(dead && now - dead_since > (shorted ? 2000u : 5000u) && !boff)
+  {
+    boff = true;
+    boff_since = now;
+    CAN1->ESR |= CAN_ESR_BOFF;
+    tx_result.error = true;
+  }
+  if(tx_result.error && error_irq && !crit) canbus_irq_handler();
+  if(boff && Flt.can_dead) boff_since = now;
+  if(boff && now - boff_since > 1500u)
+  {
+    boff = false;
+    dead_since = now;
+    CAN1->ESR &= ~CAN_ESR_BOFF;
+  }
+
+  for(int i = 0; i < (int)CAN_MAILBOXES; i++)
+    if((tx_cancel & (1u << i)) && on_wire != i) can_done(i, false);
+
+  if(on_wire < 0 && !boff)
+  {
+    int best = -1;
+    for(int i = 0; i < (int)CAN_MAILBOXES; i++)
+      if((tx_pending & (1u << i)) && (best < 0 || tx_mailbox[i].id < tx_mailbox[best].id)) best = i;
+    if(best >= 0)
+    {
+      on_wire = best;
+      wire_end = now + 130u;
+      if(tx_mailbox[best].id != 0x7D3u && chance(Flt.busload + .1))
+        wire_end += 130u * (1u + (unsigned)(rand() % (Flt.busload > .5 ? 12 : 3)));
+    }
+  }
+  if(send_irq && !results_held && (tx_result.sent || tx_result.cancelled) && !crit)
+    canbus_irq_handler();
+}
 static uint32_t ask_random(void) { static uint32_t r = 7u; r = r * 1664525u + 1013904223u; return r >> 8; }
 static void ask_ms(void)
-{ if(!asking || hcan1.State != HAL_CAN_STATE_LISTENING || Flt.can_dead || Flt.can_short || Nz.can_short) return; if(ask_n == 3u) { CAN1->RF1R |= CAN_RF1R_FOVR1; return; }
+{ if(!asking || !can_started || Flt.can_dead || Flt.can_short || Nz.can_short) return; if(ask_n == 3u) { ask_overrun = true; return; }
   uint8_t *d = ask_fifo[ask_n++]; for(int i = 0; i < 8; i++) d[i] = (uint8_t)ask_random(); if(ask_random() & 1u) { static const uint8_t op[] = {1, 2, 3, 3, 3, 5, 6, 6, 7}; d[0] = op[ask_random() % 9u]; d[1] %= 80u; d[2] = (d[0] == 6u) ? (uint8_t)(d[2] & 0xE7u) : (d[0] == 7u) ? d[2] % 4u : 0u; if(d[0] == 6u) { d[4] = d[1]; d[5] = d[6] = d[7] = 0u; } d[3] %= 8u; } }
-uint32_t HAL_CAN_GetRxFifoFillLevel(const CAN_HandleTypeDef *h, uint32_t f) { (void)h; return f == CAN_RX_FIFO1 ? ask_n : 0u; }
-HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *h, uint32_t f, CAN_RxHeaderTypeDef *r, uint8_t d[])
-{ (void)h; if(f != CAN_RX_FIFO1 || !ask_n) return HAL_ERROR; memset(r, 0, sizeof *r); r->StdId = 0x7D2; r->DLC = 8; memcpy(d, ask_fifo[0], 8); memmove(ask_fifo[0], ask_fifo[1], 16); ask_n--; CAN1->RF1R &= ~CAN_RF1R_FOVR1; return HAL_OK; }
 
 /* ----------------------------------------------------- what the ECU sees */
 static struct { uint32_t n, at, max_gap; uint8_t d[8]; } rxd[16]; static int bad_rules; static double hist[60][64], ihist[128]; static unsigned hi, ihi;
@@ -294,7 +422,13 @@ static void plant_ms(void)
   if(!Flt.mux_stuck && app.stuck_thermistor.warning) rule("stuck selector warning on a healthy pack");
   static uint32_t bus_ok; if(Flt.can_dead || Flt.can_short || Flt.can_noack || !bus_ok) bus_ok = t;
   if(t - bus_ok > 2000u && t - rxd[0].at > 1000u && !app.board.canbus.tx_latched_inhibit) rule("no status 2 s after the CAN bus came back"); }
-static uint64_t hw_next(void) { uint64_t n = next_ms; if(on_wire >= 0 && wire_end < n) n = wire_end; if(hcan1.State == HAL_CAN_STATE_LISTENING && now + 20u < n) for(int i = 0; i < 3; i++) if(on_wire < 0 && !boff && (hcan1.Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ)) n = now + 20u; return n; }
+static uint64_t hw_next(void)
+{
+  uint64_t n = next_ms;
+  if(on_wire >= 0 && wire_end < n) n = wire_end;
+  if(can_started && on_wire < 0 && !boff && tx_pending && now + 20u < n) n = now + 20u;
+  return n;
+}
 static void hw_run(void) { static bool in; if(in) return; in = true; can_step(); while(next_ms <= now) { next_ms += 1000u; plant_ms(); ring_ms(); ask_ms(); can_step(); } in = false; }
 
 /* ------------------------------------------------------------- scenarios */
@@ -399,7 +533,7 @@ int main(int argc, char **argv)
   if(getenv("RIG_NOISE_A")) noise_a = atof(getenv("RIG_NOISE_A")); if(getenv("RIG_AIR")) AIR_AT = (uint32_t)atoi(getenv("RIG_AIR")); if(getenv("RIG_IDLE")) IDLE_A = atof(getenv("RIG_IDLE")); if(getenv("RIG_OCV")) pack_ocv = atof(getenv("RIG_OCV")); if(getenv("RIG_SOC")) soc = atof(getenv("RIG_SOC")); if(getenv("RIG_AMB")) amb = tcore = tsurf = atof(getenv("RIG_AMB")); if(getenv("RIG_R")) rscale = atof(getenv("RIG_R")); if(getenv("RIG_PULL")) sscanf(getenv("RIG_PULL"), "%lf,%lf,%lf,%lf", pull, pull + 1, pull + 2, pull + 3); if(getenv("RIG_TRUTH")) truth = fopen(getenv("RIG_TRUTH"), "w");
   if(!xmode && soc < 0 && (n == 50 || n == 51)) soc = n == 50 ? .13 : .095; if(!xmode && n == 44) { if(!getenv("RIG_IDLE")) IDLE_A = 3; AIR_AT = 25000; T_INJ = 28000; } T_END = T_INJ + 18000; if(xmode) { nev = 1 + (int)(rnd01() * rnd01() * 5); for(int i = 0; i < nev; i++) { ev[i].e = rand() % X_N; ev[i].at = (uint32_t)rand() % 5000u; ev[i].len = 1u + (uint32_t)exp(rnd01() * log(5000.0)); ev[i].v = rnd01(); ev[i].w = rand(); } inject = explore; if(n % 4 == 0) base_tick = 0xFFFFFFFFu - 15000u - SETTLE; } else inject = sc[n].f;
   if(rmode) { inject = rc[rn].f; T_END = T_INJ + rc[rn].len; if(rn == 13) { START_RST = RT("RIG_AT", 900); START_CHIP = (int)RT("RIG_CHIP", 0); } }
-  hadc1.Instance = ADC1; hadc2.Instance = ADC2; hcan1.Instance = CAN1; hcan1.State = HAL_CAN_STATE_READY; CAN1->TSR = tsr; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
+  hadc1.Instance = ADC1; hadc2.Instance = ADC2; hspi6.Instance = SPI6; hspi6.State = HAL_SPI_STATE_READY; hspi6.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256; hspi6.Init.DataSize = SPI_DATASIZE_8BIT;
   htim1.Instance = TIM1; htim2.Instance = TIM2; htim3.Instance = TIM3; htim4.Instance = TIM4; htim5.Instance = TIM5; for(int i = 0; i < N; i++) chip_reset(i); now = 200000; next_ms = now + 1000; plant_ms();
   if(getenv("RIG_END")) T_END = (uint32_t)atoi(getenv("RIG_END")); if(getenv("RIG_CMDLOSS")) Flt.cmdloss = atof(getenv("RIG_CMDLOSS"));
   if(argc > 3) Flt.pec = atof(argv[3]); if(argc > 4) srand((unsigned)atoi(argv[4]));

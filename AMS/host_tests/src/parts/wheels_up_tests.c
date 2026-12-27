@@ -11,19 +11,15 @@ _Static_assert(!AMS_PROFILE_BMS_RUNTIME_AUTHORITY_ALLOWED, "SIL requires an inhi
 _Static_assert(!AMS_PROFILE_BALANCE_RUNTIME_AUTHORITY_ALLOWED, "SIL requires inhibited balancing");
 #endif
 /* The simulated supervisor output feeds the real CAN
- * encoder through the emulated HAL mailbox; it never controls GPIO hardware. */
+ * encoder through the emulated CAN mailbox; it never controls GPIO hardware. */
 static void run_wheels_up_sil(void)
 {
-    static CAN_HandleTypeDef hcan;
-    static CAN_TypeDef registers;
     test_60s_hall_polarity();
     init_fake_app();
-    hcan.Instance = &registers;
-    registers.TSR = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2;
-    registers.IER = CAN_IT_TX_MAILBOX_EMPTY;
+    fake_can_loaded = 0u;
     app.board.canbus.started = true;
     app.board.canbus.notification_active = true;
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     sil_attach_current_adcs(&app);
     app.state = STATE_DISCARGE;
     app.bms_output_inhibit = false;
@@ -76,29 +72,26 @@ static void run_wheels_up_sil(void)
         /* Simulate one arbitration winner at a time. Refill only through IRQ. */
         while(tx_count < 11u)
         {
-            unsigned winner = 3u;
+            unsigned winner = CAN_MAILBOXES;
             uint32_t lowest = UINT32_MAX;
-            for(unsigned i = 0u; i < 3u; ++i)
+            for(unsigned i = 0u; i < CAN_MAILBOXES; ++i)
             {
-                uint32_t tir = registers.sTxMailBox[i].TIR;
-                if((tir & CAN_TI0R_TXRQ) && tir < lowest)
+                if((fake_can_loaded & (1u << i)) && fake_can_mailbox[i].id < lowest)
                 {
-                    lowest = tir;
+                    lowest = fake_can_mailbox[i].id;
                     winner = i;
                 }
             }
-            CHECK(winner < 3u);
-            CAN_TxMailBox_TypeDef *mb = &registers.sTxMailBox[winner];
-            tx_log[tx_count].stdid = mb->TIR >> CAN_TI0R_STID_Pos;
-            tx_log[tx_count].ide = mb->TIR & CAN_ID_EXT;
-            tx_log[tx_count].dlc = mb->TDTR & 15u;
-            for(unsigned j = 0u; j < 8u; ++j)
-                tx_log[tx_count].data[j] = (uint8_t)((j < 4u ? mb->TDLR : mb->TDHR) >> (8u * (j % 4u)));
+            CHECK(winner < CAN_MAILBOXES);
+            const can_frame_t *frame = &fake_can_mailbox[winner];
+            tx_log[tx_count].stdid = frame->id;
+            tx_log[tx_count].ide = frame->ext ? CAN_ID_EXT : CAN_ID_STD;
+            tx_log[tx_count].dlc = frame->dlc;
+            memcpy(tx_log[tx_count].data, frame->data, sizeof(frame->data));
             tx_count++;
-            mb->TIR &= ~CAN_TI0R_TXRQ;
-            registers.TSR |= (CAN_TSR_TME0 << winner) |
-                             ((CAN_TSR_RQCP0 | CAN_TSR_TXOK0) << (8u * winner));
-            canbus_irq_handler(&hcan);
+            fake_can_loaded &= (uint8_t)~(1u << winner);
+            fake_can_sent |= (uint8_t)(1u << winner);
+            canbus_irq_handler();
             CHECK(dev->tx_scheduler.protected_required_complete_count ==
                   (uint32_t)(seq - 1u) + (tx_count >= 8u));
         }

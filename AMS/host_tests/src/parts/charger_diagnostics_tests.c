@@ -105,11 +105,10 @@ static void ssa_publish_nominal_smbs(void)
 
 static void test_ssa_unplugged_charger_setup(void)
 {
-    static CAN_HandleTypeDef hcan;
     init_fake_app();
     sil_prepare_cli_capture();
     charger_init(&app.board.charger, &app.board.canbus);
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     app.current = 0.0f;
     app.bms_output_inhibit = true;
     fake_tick = 100u;
@@ -231,9 +230,8 @@ static void test_ssa_diagnostics(void)
     CHECK(!error_task_bms_ready(&app, fake_tick + AMS_CURRENT_WINDOW_MAX_SAMPLE_AGE_MS + 1u));
     CHECK(app.bms_supervisor_blockers == AMS_BMS_BLOCK_CURRENT_FRESH);
 
-    static CAN_HandleTypeDef hcan;
     charger_init(&app.board.charger, &app.board.canbus);
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     tx_count = 0u;
     tx_free_level = 3u;
     CHECK(canbus_publish_charger_command(&app.board.canbus, 0u, CANBUS_TX_TAG_CHARGER_NORMAL,

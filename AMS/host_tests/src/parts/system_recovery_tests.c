@@ -175,10 +175,10 @@ static void sil_assert_safety_invariants(const app_data_t *d, const char *ctx)
     sil_assert_diagnostics_not_generic(d, ctx);
 }
 
-static void sil_run_can_charge_iteration(app_data_t *d, CAN_HandleTypeDef *hcan)
+static void sil_run_can_charge_iteration(app_data_t *d)
 {
     CHECK(d != NULL);
-    d->board.canbus.hcan = hcan;
+    d->board.canbus.initialized = true;
     if(d->state == STATE_CHARGE)
     {
         if(d->board.charger.last_rx_tick == 0u)

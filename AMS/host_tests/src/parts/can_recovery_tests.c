@@ -6,13 +6,10 @@
 
 static void test_can_busoff_sets_fault_and_recovers(void)
 {
-    static CAN_HandleTypeDef hcan;
-
-    /* ABOM recovery model: error ISR/task records bus-off, bxCAN may return
-     * to LISTENING on its own, and the CAN task clears the historical HAL BOF
-     * code before resuming application TX. No ISR performs re-init. */
+    /* The IRQ records bus-off. ABOM can rejoin before the CAN task
+     * resumes application TX. No ISR performs re-init. */
     init_fake_app();
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     app.board.canbus.started = true;
     app.board.canbus.notification_active = true;
     charger_init(&app.board.charger, &app.board.canbus);
@@ -23,7 +20,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     fake_can_error = HAL_CAN_ERROR_BOF;
 
     uint32_t epoch_before = app.board.canbus.tx_scheduler.controller_epoch;
-    HAL_CAN_ErrorCallback(&hcan);
+    canbus_irq_handler();
     CHECK(app.can_authority_ready == false);
     CHECK(app.can_busoff_recovery_active == true);
     CHECK(app.can_busoff_recovery_start_tick == 100u);
@@ -59,7 +56,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     CHECK(app.bms_state == false);
     CHECK(bms_pin_state == GPIO_PIN_RESET);
 
-    /* Host controller reports LISTENING, modeling ABOM having electrically
+    /* Host controller reports CAN_ON_BUS, modeling ABOM having electrically
      * rejoined. Firmware then owns the supervised resume decision. */
     fake_tick += 5u;
     canbus_poll_errors(&app.board.canbus, &app);
@@ -76,15 +73,16 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     CHECK(app.can_authority_ready == false);
     CHECK(app.can_busoff_hard_fault_latched == true);
 
-    /* If clearing the historical HAL error fails, transport stays faulted but
-     * the driver does not stop/restart the controller from ISR context. */
+    /* If the controller has not rejoined, transport stays faulted but
+     * the IRQ does not restart the controller. */
     init_fake_app();
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     app.board.canbus.started = true;
     app.board.canbus.notification_active = true;
     app.state = STATE_CHARGE;
     fake_tick = 1000u;
     fake_can_error = HAL_CAN_ERROR_BOF;
+    canbus_irq_handler();
     canbus_poll_errors(&app.board.canbus, &app);
     uint32_t first_recovery_tick = app.can_last_error_tick;
     fake_can_recover_status = HAL_ERROR;
@@ -108,7 +106,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
 
     /* Three distinct short outages must all recover. */
     init_fake_app();
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     app.board.canbus.started = true;
     app.board.canbus.notification_active = true;
     fake_can_recover_status = HAL_OK;
@@ -116,6 +114,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     for(uint8_t event = 0u; event < 3u; event++)
     {
         fake_can_error = HAL_CAN_ERROR_BOF;
+        canbus_irq_handler();
         canbus_poll_errors(&app.board.canbus, &app);
         CHECK(app.can_busoff_count == (uint32_t)event + 1u);
         fake_tick += AMS_CAN_BUSOFF_SAME_OUTAGE_MS;
@@ -127,7 +126,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     CHECK(!app.can_busoff_hard_fault_latched);
 
     init_fake_app();
-    app.board.canbus.hcan = &hcan;
+    app.board.canbus.initialized = true;
     fake_tick = 5000u;
     fake_can_error = HAL_CAN_ERROR_ACK;
     canbus_poll_errors(&app.board.canbus, &app);
@@ -142,7 +141,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
      * change from ACK to a different code. */
     fake_tick = 5000u + (AMS_CAN_ERROR_SOFT_HOLD_MS / 2u);
     fake_can_error = HAL_CAN_ERROR_ACK;
-    HAL_CAN_ErrorCallback(&hcan);
+    canbus_irq_handler();
     canbus_poll_errors(&app.board.canbus, &app);
     CHECK(app.can_error_code == HAL_CAN_ERROR_ACK);
     CHECK(app.can_error_count == 2u);
