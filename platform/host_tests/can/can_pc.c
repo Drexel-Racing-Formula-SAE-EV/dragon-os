@@ -9,6 +9,7 @@ static struct
     uint8_t count[2], overrun;
     bool held, blocked, off, error, late_set, running;
     can_bus_errors_t errors;
+    uint8_t type;
     can_config_t config;
 } s;
 
@@ -36,7 +37,9 @@ can_events_t can_events(void)
     }
     return e;
 }
-can_bus_errors_t can_bus_errors(void) { const can_bus_errors_t e = s.errors; s.errors.type = 7u; return e; }
+can_bus_errors_t can_bus_errors(void) { return s.errors; }
+uint8_t can_error_type(void) { const uint8_t t = s.type; s.type = 0u; return t; }
+bool can_waiting(unsigned fifo) { return fifo < 2u && s.count[fifo] != 0u; }
 bool can_receive(unsigned fifo, can_frame_t *f)
 {
     if(fifo > 1u || s.count[fifo] == 0u) return false;
@@ -67,7 +70,8 @@ void bus_blocked(bool b) { s.blocked = b; }
 void bus_off(bool off) { s.off = s.errors.bus_off = off; if(off && s.config.bus_off_events) s.error = true; }
 void bus_errors(uint32_t type, uint32_t sending, uint32_t receiving)
 {
-    s.errors = (can_bus_errors_t){ .type = (uint8_t)type, .sending = (uint8_t)sending, .receiving = (uint8_t)receiving,
+    s.type = (uint8_t)type;
+    s.errors = (can_bus_errors_t){ .sending = (uint8_t)sending, .receiving = (uint8_t)receiving,
         .warning = sending > 95u || receiving > 95u, .passive = sending > 127u || receiving > 127u, .bus_off = s.off };
     if(s.config.error_events) s.error = true;
 }

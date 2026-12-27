@@ -75,15 +75,20 @@ can_state_t can_state(void)
 can_bus_errors_t can_bus_errors(void)
 {
     const uint32_t r = CAN1->ESR;
-    CAN1->ESR = CAN_ESR_LEC;            /* 7: the chip never writes it, so the next error shows */
     return (can_bus_errors_t){
-        .type = (uint8_t)((r & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos),
         .sending = (uint8_t)((r & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos),
         .receiving = (uint8_t)((r & CAN_ESR_REC) >> CAN_ESR_REC_Pos),
         .warning = (r & CAN_ESR_EWGF) != 0u,
         .passive = (r & CAN_ESR_EPVF) != 0u,
         .bus_off = (r & CAN_ESR_BOFF) != 0u,
     };
+}
+
+uint8_t can_error_type(void)
+{
+    const uint8_t type = (uint8_t)((CAN1->ESR & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos);
+    CAN1->ESR = CAN_ESR_LEC;            /* 7: the chip never writes it, so the next error shows */
+    return (type == 7u) ? 0u : type;
 }
 
 /* The flags are cleared by writing 1, so write exactly those that were read: anything newer
@@ -126,17 +131,24 @@ can_events_t can_events(void)
     return e;
 }
 
-bool can_receive(unsigned fifo, can_frame_t *f)
+static volatile uint32_t *fifo_register(unsigned fifo) { return (fifo == 0u) ? &CAN1->RF0R : &CAN1->RF1R; }
+
+bool can_waiting(unsigned fifo)
 {
     if(fifo > 1u) return false;
-    volatile uint32_t *const rf = (fifo == 0u) ? &CAN1->RF0R : &CAN1->RF1R;
+    volatile uint32_t *const rf = fifo_register(fifo);
     /* The release of the message before takes a few clocks. */
     for(uint32_t i = 0u; (i < 100u) && ((*rf & CAN_RF0R_RFOM0) != 0u); i++) {}
-    if((*rf & CAN_RF0R_FMP0) == 0u) return false;
+    return (*rf & CAN_RF0R_FMP0) != 0u;
+}
+
+bool can_receive(unsigned fifo, can_frame_t *f)
+{
+    if(!can_waiting(fifo)) return false;
 
     const CAN_FIFOMailBox_TypeDef *const m = &CAN1->sFIFOMailBox[fifo];
     const uint32_t ir = m->RIR, length = m->RDTR & CAN_RDT0R_DLC, low = m->RDLR, high = m->RDHR;
-    *rf = CAN_RF0R_RFOM0;               /* only this bit: reading and writing back erases an overrun */
+    *fifo_register(fifo) = CAN_RF0R_RFOM0;               /* only this bit: reading and writing back erases an overrun */
     f->ext = (ir & CAN_RI0R_IDE) != 0u;
     f->remote = (ir & CAN_RI0R_RTR) != 0u;
     f->id = f->ext ? (ir >> CAN_RI0R_EXID_Pos) : (ir >> CAN_RI0R_STID_Pos);
