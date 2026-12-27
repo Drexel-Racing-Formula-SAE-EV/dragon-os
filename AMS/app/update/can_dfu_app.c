@@ -10,15 +10,13 @@
 #include "main.h"
 #include "app/cli.h"
 #include "logic/faults/ams_safety.h"
-#include "platform/boot/dfu_shared.h"
+#include "platform/boot/dfu_app.h"
 
 _Static_assert(CAN_DFU_CMD_ID == DFU_CAN_ID_CMD, "DFU command id");
 _Static_assert(CAN_DFU_CLI_ID == DFU_CAN_ID_CLI_IN, "CLI id");
 
-/* A new image is healthy once the supervisor has run this long with every
- * task heartbeat good and frames acknowledged on CAN. BMS_OK is deliberately
- * not part of it: a low cell must not roll back firmware. */
-#define CAN_DFU_HEALTHY_MS          5000u
+/* Healthy also needs frames acknowledged on CAN. BMS_OK is deliberately not
+ * part of it: a low cell must not roll back firmware. */
 #define CAN_DFU_HEALTHY_TX_FRAMES   20u
 
 static volatile bool s_request;
@@ -35,17 +33,10 @@ static bool pack_loaded(void)
     return s_loaded && ((uint32_t)(ams_safety_tick_now() - s_loaded_tick) < CAN_DFU_LOADED_STALE_MS);
 }
 
-
 static void enter_bootloader(void)
 {
-    volatile uint32_t *const request = (volatile uint32_t *)DFU_REQUEST_ADDR;
     ams_safety_force_bms_low();
-    __disable_irq();
-    request[0] = DFU_REQUEST_MAGIC;
-    request[1] = ~DFU_REQUEST_MAGIC;
-    SCB_CleanDCache_by_Addr((uint32_t *)DFU_REQUEST_ADDR, 32);
-    __DSB();
-    NVIC_SystemReset();
+    dfu_app_enter_bootloader();
 }
 
 void can_dfu_app_on_frame_isr(const uint8_t d[8])
@@ -68,32 +59,8 @@ void can_dfu_app_on_frame_isr(const uint8_t d[8])
     }
 }
 
-static void confirm_image(void)
-{
-    volatile uint32_t *const confirm = (volatile uint32_t *)(DFU_APP_SLOT + DFU_CONFIRM_OFFSET);
-    if(*confirm == 0u)
-    {
-        return;
-    }
-    /* One word, once per update (about 16 us of flash stall). */
-    __disable_irq();
-    FLASH->KEYR = 0x45670123u;
-    FLASH->KEYR = 0xCDEF89ABu;
-    FLASH->SR = FLASH_SR_EOP | FLASH_SR_OPERR | FLASH_SR_WRPERR | FLASH_SR_PGAERR |
-                FLASH_SR_PGPERR | FLASH_SR_ERSERR;
-    FLASH->CR = FLASH_CR_PSIZE_1 | FLASH_CR_PG;
-    *confirm = 0u;
-    __DSB();
-    while((FLASH->SR & FLASH_SR_BSY) != 0u) { }
-    FLASH->CR = FLASH_CR_LOCK;
-    SCB_InvalidateDCache_by_Addr((uint32_t *)(DFU_APP_SLOT + DFU_CONFIRM_OFFSET), 32);
-    __enable_irq();
-}
-
 void can_dfu_app_poll(app_data_t *data)
 {
-    static bool s_confirm_done;
-    static bool s_healthy_marked;
     if(!AMS_ENABLE_IWDG) IWDG->KR = 0xAAAAu; /* started by the bootloader for a new image */
     s_loaded_tick = ams_safety_tick_now();
     s_loaded = data->current_valid && (fabsf(data->current) > CAN_DFU_MAX_CURRENT_A);
@@ -101,37 +68,15 @@ void can_dfu_app_poll(app_data_t *data)
     {
         enter_bootloader();
     }
-    if(!s_healthy_marked &&
-       ((uint32_t)(ams_safety_tick_now() - data->heartbeat.boot_tick) >= DFU_EARLY_CRASH_MS))
-    {
-        dfu_mark_healthy();
-        SCB_CleanDCache_by_Addr((uint32_t *)DFU_REQUEST_ADDR, 32);
-        s_healthy_marked = true;
-    }
-    if(!s_confirm_done &&
-       ((uint32_t)(ams_safety_tick_now() - data->heartbeat.boot_tick) >= CAN_DFU_HEALTHY_MS) &&
-       !data->task_heartbeat_fault && (data->heartbeat.safety_stale_mask == 0u) &&
-       (data->board.canbus.tx_complete_count >= CAN_DFU_HEALTHY_TX_FRAMES))
-    {
-        confirm_image();
-        s_confirm_done = true;
-    }
+    dfu_app_poll((uint32_t)(ams_safety_tick_now() - data->heartbeat.boot_tick),
+                 !data->task_heartbeat_fault && (data->heartbeat.safety_stale_mask == 0u) &&
+                 (data->board.canbus.tx_complete_count >= CAN_DFU_HEALTHY_TX_FRAMES), false);
 }
 
 /* ---- firmware status and CLI over CAN --------------------------------- */
 #define FW_STATUS_PERIOD_MS 1000u
 #define LINE_REPEAT_MS      5000u /* the ECU repeats a line it got no answer to */
 #define PRINT_TIMEOUT_MS    250u
-
-static uint32_t app_crc(void)
-{
-    return ((const dfu_header_t *)DFU_APP_SLOT)->payload_crc;
-}
-
-static bool app_confirmed(void)
-{
-    return *(const volatile uint32_t *)(DFU_APP_SLOT + DFU_CONFIRM_OFFSET) == 0u;
-}
 
 void can_link_publish(app_data_t *data)
 {
@@ -153,7 +98,7 @@ void can_link_publish(app_data_t *data)
         s_log_read = true;
     }
     uint8_t d[8] = {(uint8_t)(dfu_running_boot_version() | (DFU_CAN_CONTRACT << 4))};
-    if(app_confirmed()) d[1] |= DFU_FW_CONFIRMED;
+    if(dfu_app_confirmed()) d[1] |= DFU_FW_CONFIRMED;
     if(*(const uint32_t *)DFU_BACKUP_SLOT == DFU_IMAGE_MAGIC) d[1] |= DFU_FW_BACKUP;
     if(AMS_ENABLE_CLI) d[1] |= DFU_FW_CLI;
     if(AMS_ENABLE_SERVICE_CLI) d[1] |= DFU_FW_CLI_FULL;
@@ -163,7 +108,7 @@ void can_link_publish(app_data_t *data)
         d[2] = (uint8_t)s_log->sequence;
         d[3] = (uint8_t)(s_log->sequence >> 8);
     }
-    dfu_put32(&d[4], app_crc());
+    dfu_put32(&d[4], dfu_app_crc());
     (void)canbus_tx_aux(&data->board.canbus, DFU_CAN_ID_FW, d);
 }
 
@@ -281,14 +226,9 @@ int can_dfu_cli(app_data_t *data, int argc, char *argv[])
         cli_device_t *const cli = &data->board.cli;
         if((argc == 2) && !strcmp(argv[1], "id"))
         {
-            const dfu_header_t *const h = (const dfu_header_t *)DFU_APP_SLOT;
-            const dfu_log_entry_t *const last = dfu_log_last((const uint8_t *)DFU_LOG_BASE, NULL);
-            snprintf(line, sizeof(line), "DFU-ID board:1 boot:%u crc:%08lX confirmed:%u version:%.35s",
-                     (unsigned)dfu_running_boot_version(), (unsigned long)app_crc(),
-                     (unsigned)app_confirmed(), h->version);
+            (void)dfu_app_id_line(line, sizeof(line), DFU_BOARD_AMS);
             (void)cli_printline(cli, line);
-            snprintf(line, sizeof(line), "last update: %s",
-                     dfu_event_str((last != NULL) ? last->event : 0u));
+            snprintf(line, sizeof(line), "last update: %s", dfu_app_last_update());
             return cli_printline(cli, line);
         }
         if(argc == 1)
@@ -408,12 +348,9 @@ void can_dfu_serial_poll(app_data_t *data)
     }
     if(!strcmp(s_serial.rx, "dfu id"))
     {
-        const dfu_log_entry_t *const last = dfu_log_last((const uint8_t *)DFU_LOG_BASE, NULL);
-        n = snprintf(s_serial.tx, sizeof(s_serial.tx),
-                     "DFU-ID board:1 boot:%u crc:%08lX confirmed:%u version:%.35s\r\nlast update: %s\r\n",
-                     (unsigned)dfu_running_boot_version(), (unsigned long)app_crc(), (unsigned)app_confirmed(),
-                     ((const dfu_header_t *)DFU_APP_SLOT)->version,
-                     dfu_event_str((last != NULL) ? last->event : 0u));
+        n = dfu_app_id_line(s_serial.tx, sizeof(s_serial.tx), DFU_BOARD_AMS);
+        n += snprintf(&s_serial.tx[n], sizeof(s_serial.tx) - (size_t)n, "\r\nlast update: %s\r\n",
+                      dfu_app_last_update());
     }
     else if(!strcmp(s_serial.rx, "dfu"))
     {

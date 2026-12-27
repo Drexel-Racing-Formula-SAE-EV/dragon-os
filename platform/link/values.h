@@ -86,6 +86,8 @@ typedef struct {
     const char *(*text)(uint32_t number);
     uint16_t count;
 } der_list_t;
+/* Of the held values, empty without DER_BENCH_HOLDS. */
+#define DER_HOLD_LIST { .words = DER_HOLD_WORDS }
 #define DER_TEXT_LIST(w, n, f) { .words = (w), .count = (n), .text = (f) }
 
 /* An event has a start and, when it is over, an end: two records. */

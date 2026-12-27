@@ -224,7 +224,7 @@ CAN_FUZZ_SRC := unit/can_fuzz_test.c $(ECU_ROOT)/board/Core/Src/stm32f7xx_it.c \
 	$(ECU_ROOT)/drivers/ams_link/ams.c $(ECU_ROOT)/drivers/ams_link/ams_power_consumer.c $(ECU_ROOT)/drivers/cm200.c \
 	$(ECU_ROOT)/app/logging/ecu_event_log.c $(ECU_ROOT)/app/update/ecu_ams_link.c $(ECU_ROOT)/../platform/boot/dfu_shared.c \
 	$(ECU_ROOT)/../platform/log/crash_log.c $(ECU_ROOT)/../platform/log/reg_check.c $(ECU_ROOT)/../platform/log/run_stats.c \
-	$(ECU_ROOT)/app/values_table.c $(ECU_ROOT)/../platform/link/values.c support/rtos_log_stub.c \
+	$(ECU_ROOT)/app/values_table.c $(ECU_ROOT)/../platform/link/values.c $(ECU_ROOT)/../platform/link/board_values.c support/rtos_log_stub.c \
 	$(ECU_ROOT)/app/tasks/can_rx_task.c $(ECU_ROOT)/drivers/can_rx_queue.c
 can-fuzz-test: make-build-dir
 	$(CC) -std=gnu11 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers \

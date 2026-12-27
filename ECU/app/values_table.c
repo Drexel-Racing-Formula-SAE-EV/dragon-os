@@ -1,13 +1,10 @@
 /* values_table.c - see values_table.h. Author: Mahad Faisal* (2026) */
 #include "app/values_table.h"
 
-#include <string.h>
-
 #include "app/fault_flags.h"
 #include "app/logging/ecu_crash.h"
 #include "app/logging/ecu_event_log.h"
-#include "can/generated/ams_ecu_messages.h"
-#include "platform/health/chip_supply.h"
+#include "platform/link/board_values.h"
 
 /* ---- Bench only, DER_BENCH_HOLDS. What they may not hide is in cool_task.c. ---- */
 static const der_hold_t holds[ECU_HOLDS] = {
@@ -24,16 +21,8 @@ static bool may_hold(void)
            (app.board.cm200.motor_speed_rpm < 10) && (app.board.cm200.motor_speed_rpm > -10);
 }
 
-static uint32_t held_bits(void)
-{
-    uint32_t bits = 0u;
-    for(uint32_t i = 0u; i < ECU_HOLDS; i++) bits |= held[i].on ? (1u << i) : 0u;
-    return bits;
-}
-
 /* ---- Values that are not one variable. ---- */
-enum { COMMIT, UPTIME, THROTTLE, BRAKE, READY, FAULTS, LIMIT_AGE, SUPPLY, CHIP_TEMP, CAN_TX_ERRORS, CAN_RX_ERRORS,
-       ANSWERED, DROPPED, STARTS, HELD, MESSAGE_LIST };
+enum { THROTTLE, BRAKE, READY, FAULTS, LIMIT_AGE };
 
 static uint32_t limit_age(void)
 {
@@ -46,23 +35,15 @@ static uint32_t special(uint8_t which)
 {
     switch(which)
     {
-        case COMMIT: return ECU_FIRMWARE_COMMIT;
-        case UPTIME: return HAL_GetTick();
+        case DER_COMMIT: return ECU_FIRMWARE_COMMIT;
+        case DER_UPTIME: return HAL_GetTick();
         case THROTTLE: return (uint32_t)app.throttle;
         case BRAKE: return (uint32_t)app.brake;
         case READY: return (uint32_t)app.rtd_mode;
         case FAULTS: return ecu_fault_flags(&app, UINT32_MAX);
         case LIMIT_AGE: return limit_age();
-        case SUPPLY: return chip_supply_get().supply_mv;
-        case CHIP_TEMP: return (uint32_t)(int32_t)chip_supply_get().temp_deci_c;
-        case CAN_TX_ERRORS: return (app.board.canbus.hcan->Instance->ESR & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos;
-        case CAN_RX_ERRORS: return (app.board.canbus.hcan->Instance->ESR & CAN_ESR_REC) >> CAN_ESR_REC_Pos;
-        case ANSWERED: return ecu_values.answered;
-        case DROPPED: return ecu_values.dropped;
-        case STARTS: return ecu_crash_run();
-        case HELD: return held_bits();
-        case MESSAGE_LIST: return CAN_MESSAGES_HASH;
-        default: return 0u;
+        case DER_STARTS: return ecu_crash_run();
+        default: return der_board_value(&ecu_values, which, app.board.canbus.hcan->Instance->ESR);
     }
 }
 
@@ -82,11 +63,7 @@ static uint32_t stack(uint8_t which)
 #define COUNT(n, v)  DER_VALUE(n, "", 1.0f, v)
 
 static const der_value_t table[] = {
-    DER_CALL("commit", "hex", 1.0f, DER_U32, special, COMMIT),
-    DER_CALL("uptime", "s", 0.001f, DER_U32, special, UPTIME),
-    DER_CALL("starts", "", 1.0f, DER_U32, special, STARTS),          /* since the last power-off */
-    DER_CALL("held", "", 1.0f, DER_U8, special, HELD),               /* bit n: held value n, bench only */
-    DER_CALL("message_list", "hex", 1.0f, DER_U32, special, MESSAGE_LIST),
+    DER_ROWS_ABOUT(special),
 
     COUNT("apps1", app.board.apps1.count), COUNT("apps2", app.board.apps2.count),
     COUNT("brake1", app.board.bse1.count), COUNT("brake2", app.board.bse2.count),
@@ -136,11 +113,9 @@ static const der_value_t table[] = {
     COUNT("can_restarts", app.can_restart_count), COUNT("can_recoveries", app.can_recovery_count),
     COUNT("can_overruns", app.can_rx_overrun_count), COUNT("can_overruns_2", app.can_rx1_overrun_count),
     COUNT("can_malformed", app.board.canbus.rx_malformed_count),
-    DER_CALL("can_send_errors", "", 1.0f, DER_U8, special, CAN_TX_ERRORS),
-    DER_CALL("can_recv_errors", "", 1.0f, DER_U8, special, CAN_RX_ERRORS),
+    DER_ROWS_CAN_ERRORS(special),
     COUNT("other_lost", app.board.canbus.after.quiet_lost),
-    DER_CALL("live_answered", "", 1.0f, DER_U32, special, ANSWERED),
-    DER_CALL("live_dropped", "", 1.0f, DER_U32, special, DROPPED),
+    DER_ROWS_LIVE(special),
 
     TIME("time_torque", app.torque_clamp_last_cycles), TIME("time_torque_max", app.torque_clamp_max_cycles),
     TIME("time_check_max", app.torque_commit_max_cycles), TIME("time_can_irq_max", app.can_rx_isr_max_cycles),
@@ -151,8 +126,7 @@ static const der_value_t table[] = {
 
     DER_VALUE("coolant_flow", "", 1.0f, app.coolant_flow), DER_VALUE("coolant_in", "C", 1.0f, app.coolant_temp_in),
     DER_VALUE("coolant_out", "C", 1.0f, app.coolant_temp_out),
-    DER_CALL("board_supply", "V", 0.001f, DER_U16, special, SUPPLY),
-    DER_CALL("board_temp", "C", 0.1f, DER_I16, special, CHIP_TEMP),
+    DER_ROWS_SUPPLY(special),
 };
 
 /* ---- Lists ---- */
@@ -197,32 +171,17 @@ static void crash_range(uint32_t *first, uint32_t *next)
 {
     crash_record_t r;
     bool is_new;
-    const bool known = ecu_crash_last(&r, &is_new);
-    *first = known ? r.sequence : 0u;
-    *next = known ? (r.sequence + 1u) : 0u;
+    der_crash_range(ecu_crash_last(&r, &is_new) ? &r : NULL, first, next);
 }
 
-#define CRASH_WORDS (sizeof(crash_record_t) / 4u)
 static bool crash_word(uint32_t number, uint8_t word, uint32_t *out)
 {
     crash_record_t r;
     crash_calls_t calls;
     bool is_new;
     if(!ecu_crash_last(&r, &is_new) || (number != r.sequence)) return false;
-    *out = 0u;      /* no calls known */
-    if(word < CRASH_WORDS) memcpy(out, (const uint8_t *)&r + (4u * word), 4u);
-    else if(ecu_crash_last_calls(&calls)) memcpy(out, (const uint8_t *)&calls + (4u * (word - CRASH_WORDS)), 4u);
+    *out = der_crash_word(&r, ecu_crash_last_calls(&calls) ? &calls : NULL, word);
     return true;
-}
-
-static bool hold_word(uint32_t number, uint8_t word, uint32_t *out)
-{
-    return DER_BENCH_HOLDS && der_hold_word(holds, ECU_HOLDS, number, word, out);
-}
-static void hold_range(uint32_t *first, uint32_t *next)
-{
-    *first = 0u;
-    *next = DER_BENCH_HOLDS ? ECU_HOLDS : 0u;
 }
 
 /* The number of event names is not a constant here, so that list has its own range. */
@@ -240,9 +199,9 @@ static const der_list_t lists[DER_LISTS] = {
     [DER_LIST_BUILD] = DER_TEXT_LIST(8u, 1u, build_text),
     [DER_LIST_EVENTS] = { .words = DER_EVENT_WORDS, .range = ecu_event_log_range, .read = event_word },
     [DER_LIST_EVENT_NAMES] = { .words = 6u, .range = name_range, .read = name_word },
-    [DER_LIST_CRASH] = { .words = 2u * CRASH_WORDS, .range = crash_range, .read = crash_word },
+    [DER_LIST_CRASH] = { .words = DER_CRASH_WORDS, .range = crash_range, .read = crash_word },
     [DER_LIST_EVENTS_BEFORE] = { .words = DER_EVENT_WORDS, .range = before_range, .read = before_word },
-    [DER_LIST_HOLDS] = { .words = DER_HOLD_WORDS, .range = hold_range, .read = hold_word },
+    [DER_LIST_HOLDS] = DER_HOLD_LIST,
 };
 
 der_values_t ecu_values = {

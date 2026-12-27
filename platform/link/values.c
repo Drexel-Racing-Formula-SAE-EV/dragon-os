@@ -98,10 +98,15 @@ static const der_list_t *find_list(const der_values_t *v, uint8_t which)
     return &v->lists[which];
 }
 
-static uint8_t list_info(const der_list_t *l, uint8_t what, uint32_t *data)
+/* DER_HOLD_LIST */
+static bool of_holds(const der_list_t *l) { return (l->range == NULL) && (l->read == NULL) && (l->text == NULL); }
+
+static uint8_t list_info(const der_values_t *v, const der_list_t *l, uint8_t what, uint32_t *data)
 {
+    (void)v;    /* unused without DER_BENCH_HOLDS */
     uint32_t first = 0u, next = l->count;
     if(l->range != NULL) l->range(&first, &next);
+    else if(DER_BENCH_HOLDS && of_holds(l)) next = v->hold_count;
     if(what == 0u) *data = first;
     else if(what == 1u) *data = next;
     else if(what == 2u) *data = l->words;
@@ -109,12 +114,16 @@ static uint8_t list_info(const der_list_t *l, uint8_t what, uint32_t *data)
     return DER_OK;
 }
 
-static uint8_t record(const der_list_t *l, uint32_t number, uint8_t word, uint32_t *data)
+static uint8_t record(const der_values_t *v, const der_list_t *l, uint32_t number, uint8_t word, uint32_t *data)
 {
     if(word >= l->words) return DER_BAD_PART;
     if(l->text != NULL)
     {
         return ((number < l->count) && der_text_word(l->text(number), word, data)) ? DER_OK : DER_NOT_FOUND;
+    }
+    if(of_holds(l))
+    {
+        return (DER_BENCH_HOLDS && der_hold_word(v->holds, v->hold_count, number, word, data)) ? DER_OK : DER_NOT_FOUND;
     }
     return l->read(number, word, data) ? DER_OK : DER_NOT_FOUND;
 }
@@ -212,9 +221,9 @@ bool der_values_answer(der_values_t *v, uint32_t now_ms, const uint8_t request[8
     {
         const der_list_t *const l = find_list(v, (op == DER_OP_LIST) ? request[1] : (uint8_t)(request[2] >> 5));
         if(l == NULL) status = DER_NOT_FOUND;
-        else if(op == DER_OP_LIST) status = list_info(l, request[2], &data);
+        else if(op == DER_OP_LIST) status = list_info(v, l, request[2], &data);
         else if((uint8_t)sent != request[1]) status = DER_BAD_PART;
-        else status = record(l, sent, request[2] & 0x1Fu, &data);
+        else status = record(v, l, sent, request[2] & 0x1Fu, &data);
     }
     else if(op == DER_OP_HOLD)
     {

@@ -9,8 +9,8 @@ Code that the AMS and the ECU both use, one copy. A board includes it with its p
 | `health/` | what a board measures about itself: waits, late timers, processor time per task, call stack, supply, last events | yes |
 | `cli/` | command line: lines in, bytes out, words, numbers | no |
 | `hw/` | tick before FreeRTOS starts, code in fast memory | yes |
-| `link/` | named values that a laptop can read | no |
-| `boot/` | bootloader, image format, update link | yes |
+| `link/` | named values that a laptop can read, and the ones every board has | no |
+| `boot/` | bootloader, image format, update link, and what the application does for it: confirm an image, restart into the bootloader | yes |
 | `host_tests/` | tests that run on a PC | no |
 
 Rules, checked by `ci/scripts/check_layers.py`:

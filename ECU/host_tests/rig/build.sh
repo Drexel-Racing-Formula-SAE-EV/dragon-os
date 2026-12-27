@@ -13,7 +13,7 @@ D="-DCHIP_SUPPLY_HOST_TEST -DECU_HOST_TEST=1 -DECU_BUILD_PROFILE=1 -DECU_AMS_SEG
 [[ "${RIG_RELAXED:-0}" != 1 ]] || D="$D -DECU_TEST_RELAXED=1"
 # RIG_BROADCAST=1 builds with ECU_PI_BROADCAST, the values for a logger on the bus.
 [[ "${RIG_BROADCAST:-0}" != 1 ]] || { D="$D -DECU_PI_BROADCAST=1"; extra+=("$root/app/can/ecu_broadcast.c"); }
-[[ ! -f "$root/app/values_table.c" ]] || extra+=("$root/app/values_table.c" "$(ls "$root"/{../platform/link,shared/values}/values.c 2>/dev/null || true)")  # not in versions before it
+[[ ! -f "$root/app/values_table.c" ]] || extra+=("$root/app/values_table.c" $(ls "$root"/{../platform/link,shared/values}/{board_,}values.c 2>/dev/null || true))  # not in versions before it
 for f in BSPD_INTERFACE_3V3 CM200_CAN_CONTRACT AMS_POWER_CLAMP PINMAP APPS_CALIBRATION BSE_CALIBRATION DISCRETE_INPUTS COOLING RTOS_MEMORY WCET WATCHDOG SAFE_OUTPUTS AMS_PROTOCOL CAN_LOAD; do D="$D -DECU_${f}_VALIDATED=1"; done
 diag="$(ls "$root"/{../platform/health,shared/diag,drivers}/{chip_supply,task_wait}.c "$root"/{../platform,shared}/log/*.c "$root"/../platform/lib/*.c 2>/dev/null || true)"  # older versions have them in shared/, drivers/ and logic/
 gcc -std=gnu11 -g -O2 -w $D -I"$here/include" -iquote "$here/include" -I"$root" -I"$root/.." -I"$root/board/Core/Inc" -I"$here/../include" -I"$root/board/FATFS/Target" -I"$root/board/FATFS/App" -I"$root/board/Middlewares/Third_Party/FatFs/src" \

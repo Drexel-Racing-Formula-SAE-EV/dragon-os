@@ -376,7 +376,7 @@ while IFS= read -r src; do
   SOURCES+=("$src")
 done < <(find "$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
 
-[[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$ROOT_DIR/platform/boot/dfu_shared.c")
+[[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$ROOT_DIR/platform/boot/dfu_shared.c" "$ROOT_DIR/platform/boot/dfu_app.c")
 
 FREERTOS_SOURCES=(
   "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_bitreversal2.c"

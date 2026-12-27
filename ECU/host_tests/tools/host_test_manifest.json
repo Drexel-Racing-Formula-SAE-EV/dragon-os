@@ -287,6 +287,14 @@
     "status": "host-executed",
     "target": "platform/host_tests cli_core_test"
   },
+  "platform/boot/dfu_app.c": {
+    "status": "host-executed",
+    "target": "platform/host_tests dfu_app_test"
+  },
+  "platform/link/board_values.c": {
+    "status": "host-executed",
+    "target": "values-rig-test"
+  },
   "platform/lib/crc.c": {
     "status": "host-executed",
     "target": "platform/host_tests lib_test"

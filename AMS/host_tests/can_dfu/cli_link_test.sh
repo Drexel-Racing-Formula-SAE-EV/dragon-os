@@ -68,9 +68,10 @@ C
 echo "#define task_wake_isr(task) ((void)(task))" > "$T/a/platform/health/task_wait.h"
 for f in main.h logic/faults/ams_safety.h app/cli.h; do : > "$T/a/$f"; done
 cp "$A/drivers/can/can_tx_scheduler.h" "$T/a/drivers/can/"; cp "$A/app/update/can_dfu_app.h" "$T/a/app/update/"
-# flash addresses become a RAM array; the two register-level functions are dropped
+# flash addresses become a RAM array; the register-level part is dropped
 sed -E 's/^#define DFU_LOG_BASE .*/extern uint8_t fake_flash[];\n#define DFU_LOG_BASE (fake_flash + 0x8000u)/; s/^#define DFU_APP_SLOT .*/#define DFU_APP_SLOT (fake_flash + 0x20000u)/; s/^#define DFU_BACKUP_SLOT .*/#define DFU_BACKUP_SLOT (fake_flash + 0x80000u)/' "$A/../platform/boot/dfu_shared.h" > "$T/a/platform/boot/dfu_shared.h"
-sed -e '/^static void enter_bootloader/,/^}/c\static void enter_bootloader(void) { }' -e '/^static void confirm_image/,/^}/c\static void confirm_image(void) { }' "$A/app/update/can_dfu_app.c" > "$T/a/can_dfu_app.c"
+sed -e '/^static void enter_bootloader/,/^}/c\static void enter_bootloader(void) { }' "$A/app/update/can_dfu_app.c" > "$T/a/can_dfu_app.c"
+cp "$A/../platform/boot/dfu_app.h" "$T/a/platform/boot/"
 cat > "$T/a/side.c" <<'C'
 #include "can_dfu_app.c"
 #include <ucontext.h>
@@ -79,6 +80,11 @@ static ucontext_t main_ctx, task_ctx; static char stack[262144]; static uint32_t
 void task_delay(uint32_t n) { wake = now_ms + n; do swapcontext(&task_ctx, &main_ctx); while((int32_t)(wake - now_ms) > 0); }
 bool canbus_tx_aux(canbus_device_t *c, uint32_t id, const uint8_t *d) { return ams_can_tx_push_aux(&c->tx_scheduler, id, d); }
 int cli_printline(cli_device_t *c, char *s) { return can_link_print(c, s, (uint32_t)strlen(s)); }
+uint32_t dfu_app_crc(void) { return ((const dfu_header_t *)DFU_APP_SLOT)->payload_crc; }
+bool dfu_app_confirmed(void) { return *(const uint32_t *)(DFU_APP_SLOT + DFU_CONFIRM_OFFSET) == 0u; }
+int dfu_app_id_line(char *o, size_t n, uint32_t b) { (void)b; o[0] = 0; return (int)(n - n); }
+const char *dfu_app_last_update(void) { return ""; }
+void dfu_app_poll(uint32_t ms, bool ok, bool mpu) { (void)ms; (void)ok; (void)mpu; }
 void ams_rx(uint32_t id, const uint8_t d[8]) { if(id == CAN_DFU_CLI_ID) can_link_on_frame_isr(d); }
 static void cli_task(void)
 {
