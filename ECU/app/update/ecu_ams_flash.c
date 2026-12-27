@@ -66,82 +66,61 @@ bool ecu_ams_flash_agreed(cli_t *cli, bool yes)
     return false;
 }
 
-/* ---- private CAN1 access while the scheduler is stopped ------------- */
+/* ---- CAN by polling, while the scheduler is stopped ----------------- */
 static bool can_take_over(void)
 {
+    /* DFU replies, AMS heartbeat, AMS firmware status. */
+    static const can_filter_t from_ams =
+        CAN_FILTER_LIST(0u, DFU_CAN_ID_REPLY, AMS_LOGGER_CAN_ID_HEARTBEAT, DFU_CAN_ID_FW, DFU_CAN_ID_FW);
+    /* The chip sends again until the AMS has it. Normal ECU messages get one try. */
+    static const can_config_t flashing = {
+        .kbps = DER26_CAN_BITRATE_KBPS, .retry = true, .filter = &from_ams, .filters = 1u,
+    };
     const uint32_t start = HAL_GetTick();
     HAL_NVIC_DisableIRQ(CAN1_TX_IRQn);
     HAL_NVIC_DisableIRQ(CAN1_RX0_IRQn);
     HAL_NVIC_DisableIRQ(CAN1_RX1_IRQn);
     HAL_NVIC_DisableIRQ(CAN1_SCE_IRQn);
-    CAN1->IER = 0u;
-    CAN1->TSR = CAN_TSR_ABRQ0 | CAN_TSR_ABRQ1 | CAN_TSR_ABRQ2;
-    CAN1->MCR = CAN_MCR_INRQ;
-    while((CAN1->MSR & CAN_MSR_INAK) == 0u)
-    {
-        if((HAL_GetTick() - start) > 20u) return false;
-    }
-    /* Bit timing is kept. Bank 0: DFU replies, AMS heartbeat, AMS firmware status. */
-    CAN1->FMR |= CAN_FMR_FINIT;
-    CAN1->FA1R = 0u;
-    CAN1->FM1R |= 1u;
-    CAN1->FS1R &= ~1u;
-    CAN1->FFA1R &= ~1u;
-    CAN1->sFilterRegister[0].FR1 = (DFU_CAN_ID_REPLY << 5) | (AMS_LOGGER_CAN_ID_HEARTBEAT << 21);
-    CAN1->sFilterRegister[0].FR2 = (DFU_CAN_ID_FW << 5) | (DFU_CAN_ID_FW << 21);
-    CAN1->FA1R = 1u;
-    CAN1->FMR &= ~CAN_FMR_FINIT;
-    /* Retransmission on (normal ECU traffic runs with it off). */
-    CAN1->MCR = CAN_MCR_ABOM | CAN_MCR_TXFP;
-    while((CAN1->MSR & CAN_MSR_INAK) != 0u)
+    if(!can_start(&flashing)) return false;
+    while(can_state() != CAN_ON_BUS)
     {
         if((HAL_GetTick() - start) > 200u) return false;
-    }
-    while((CAN1->RF0R & CAN_RF0R_FMP0) != 0u)
-    {
-        CAN1->RF0R = CAN_RF0R_RFOM0;
-        while((CAN1->RF0R & CAN_RF0R_RFOM0) != 0u) { }
     }
     return true;
 }
 
-static bool can_send(uint32_t id, const uint8_t d[8])
+static bool send_wait(uint32_t id, const uint8_t d[8])
 {
     const uint32_t start = HAL_GetTick();
+    can_frame_t frame = { .id = id, .dlc = 8u };
+    memcpy(frame.data, d, sizeof(frame.data));
     ecu_watchdog_refresh();
-    CAN1->TSR = CAN_TSR_RQCP0;
-    CAN1->sTxMailBox[0].TDTR = 8u;
-    CAN1->sTxMailBox[0].TDLR = dfu_get32(d);
-    CAN1->sTxMailBox[0].TDHR = dfu_get32(&d[4]);
-    CAN1->sTxMailBox[0].TIR = (id << CAN_TI0R_STID_Pos) | CAN_TI0R_TXRQ;
-    while((CAN1->TSR & CAN_TSR_RQCP0) == 0u)
+    if(!can_send(0u, &frame)) return false;
+    for(bool cancelled = false;;)
     {
-        if((HAL_GetTick() - start) > TX_TIMEOUT_MS)
+        const can_events_t e = can_events();
+        if((e.sent | e.lost | e.failed | e.cancelled) != 0u) return e.sent != 0u;
+        const uint32_t waited = HAL_GetTick() - start;
+        if(waited > (2u * TX_TIMEOUT_MS)) return false;
+        if((waited > TX_TIMEOUT_MS) && !cancelled)
         {
-            CAN1->TSR = CAN_TSR_ABRQ0;
-            while((CAN1->TSR & CAN_TSR_TME0) == 0u)
-            {
-                if((HAL_GetTick() - start) > (2u * TX_TIMEOUT_MS)) return false;
-            }
-            return false;
+            can_cancel(1u);
+            cancelled = true;
         }
     }
-    return (CAN1->TSR & CAN_TSR_TXOK0) != 0u;
 }
 
-static bool can_receive(uint32_t *id, uint8_t d[8], uint32_t timeout_ms)
+static bool receive_wait(uint32_t *id, uint8_t d[8], uint32_t timeout_ms)
 {
     const uint32_t start = HAL_GetTick();
     for(;;)
     {
+        can_frame_t frame;
         ecu_watchdog_refresh();
-        if((CAN1->RF0R & CAN_RF0R_FMP0) != 0u)
+        if(can_receive(0u, &frame))
         {
-            *id = CAN1->sFIFOMailBox[0].RIR >> CAN_RI0R_STID_Pos;
-            dfu_put32(d, CAN1->sFIFOMailBox[0].RDLR);
-            dfu_put32(&d[4], CAN1->sFIFOMailBox[0].RDHR);
-            CAN1->RF0R = CAN_RF0R_RFOM0;
-            while((CAN1->RF0R & CAN_RF0R_RFOM0) != 0u) { }
+            *id = frame.id;
+            memcpy(d, frame.data, sizeof(frame.data));
             return true;
         }
         if((HAL_GetTick() - start) >= timeout_ms)
@@ -201,7 +180,7 @@ static ams_outcome_t wait_confirmed(uint32_t payload_crc)
     uint8_t d[8];
     while((HAL_GetTick() - start) < AMS_START_WAIT_MS)
     {
-        if(!can_receive(&id, d, 100u))
+        if(!receive_wait(&id, d, 100u))
         {
             continue;
         }
@@ -434,7 +413,7 @@ static dfu_result_t run_stored(const dfu_sender_io_t *io, ecu_ams_flash_mode_t m
 
 int ecu_ams_flash(app_data_t *data, ecu_ams_flash_mode_t mode)
 {
-    static const dfu_sender_io_t io = {can_send, can_receive, tick, progress};
+    static const dfu_sender_io_t io = {send_wait, receive_wait, tick, progress};
     s_cli = &data->board.cli;
 
     if(((mode == ECU_AMS_FLASH_STORED) || (mode == ECU_AMS_FLASH_RESCUE)) && !image_ok(s_cli))

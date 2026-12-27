@@ -8,6 +8,7 @@
  */
 #ifndef BOARD_VALUES_H
 #define BOARD_VALUES_H
+#include "platform/can/can.h"
 #include "platform/link/values.h"
 #include "platform/log/crash_log.h"
 
@@ -28,8 +29,8 @@ enum { DER_COMMIT = 128, DER_UPTIME, DER_STARTS, DER_HELD, DER_MESSAGE_LIST, DER
 #define DER_ROWS_SUPPLY(f) \
     DER_CALL("board_supply", "V", 0.001f, DER_U16, f, DER_SUPPLY), DER_CALL("board_temp", "C", 0.1f, DER_I16, f, DER_CHIP_TEMP)
 
-/* can_esr: the error status register of the CAN peripheral. */
-uint32_t der_board_value(const der_values_t *v, uint8_t which, uint32_t can_esr);
+/* can: from can_bus_errors(). */
+uint32_t der_board_value(const der_values_t *v, uint8_t which, can_bus_errors_t can);
 
 /* DER_LIST_CRASH: the record, then its calls. r NULL: no crash known, calls NULL: no calls known. */
 #define DER_CRASH_WORDS ((uint8_t)((sizeof(crash_record_t) + sizeof(crash_calls_t)) / 4u))

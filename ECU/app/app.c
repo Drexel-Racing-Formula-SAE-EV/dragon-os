@@ -95,22 +95,6 @@ void ecu_watchdog_refresh(void)
 #endif
 }
 
-/* Call after every CAN start. */
-bool ecu_can_enable_interrupts(void)
-{
-	return HAL_CAN_ActivateNotification(app.board.canbus.hcan,
-	           CAN_IT_TX_MAILBOX_EMPTY |
-	           CAN_IT_RX_FIFO0_MSG_PENDING |
-	           CAN_IT_RX_FIFO0_OVERRUN |
-	           CAN_IT_RX_FIFO1_MSG_PENDING |
-	           CAN_IT_RX_FIFO1_OVERRUN |
-	           CAN_IT_ERROR_WARNING |
-	           CAN_IT_ERROR_PASSIVE |
-	           CAN_IT_BUSOFF |
-	           CAN_IT_LAST_ERROR_CODE |
-	           CAN_IT_ERROR) == HAL_OK;
-}
-
 void app_create()
 {
 	ecu_force_safe_outputs();
@@ -229,8 +213,7 @@ void app_create()
 	app.cli_fault = (HAL_UART_Receive_IT(app.board.cli.huart,
 	                                    (uint8_t *)&app.board.cli.c,
 	                                    1) != HAL_OK);
-	app.can_start_pending = !app.board.canbus.started ||
-	                        !ecu_can_enable_interrupts();
+	app.can_start_pending = !canbus_start(&app.board.canbus);
 	app.canbus_hw_fault = app.can_start_pending;
 
 //	HAL_Delay(2);

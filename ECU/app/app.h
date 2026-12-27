@@ -282,7 +282,6 @@ void app_create();
 void cli_putline(char *line);
 HAL_StatusTypeDef read_time();
 HAL_StatusTypeDef write_time();
-bool ecu_can_enable_interrupts(void);
 void set_ecu_ok(bool state);
 void set_buzzer(bool state);
 void set_cascadia_enable(bool state);

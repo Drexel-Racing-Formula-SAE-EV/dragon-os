@@ -45,7 +45,6 @@ typedef struct {
 	osMutexId_t	uart3_mutex;
 	osMutexId_t	uart7_mutex;
 
-	CAN_TxHeaderTypeDef can1_txheader;
 	bool initialized;
 } stm32f767_t;
 

@@ -22,6 +22,7 @@
 #include "queue.h"
 #include "stm32f7xx_hal.h"
 #include "logic/torque/ecu_torque_clamp.h"
+#include "platform/can/can_tx.h"
 #include "platform/link/values.h"
 
 #define DATALEN 8
@@ -76,7 +77,6 @@ typedef struct {
     uint8_t limit;               /* 1 to CANBUS_AFTER_TORQUE_MAX */
     volatile bool open;
     uint32_t open_ms;
-    volatile uint32_t quiet_pending; /* mailbox of a message whose loss is no CAN error */
     volatile uint32_t quiet_sent, quiet_lost, dropped;
 } canbus_after_torque_t;
 
@@ -89,10 +89,27 @@ typedef struct {
     volatile uint16_t dropped;
 } canbus_request_t;
 
+/* Who hears how a message ended. */
+typedef enum
+{
+    CANBUS_COMMAND,     /* canbus_wait_tx_complete() */
+    CANBUS_FEEDBACK,    /* to the AMS, only counted */
+    CANBUS_LINK,        /* to the command line of the AMS: link_sent */
+    CANBUS_QUIET,       /* only counted, and its loss is no CAN error */
+} canbus_kind_t;
+
+/* app.can_error_code. The bits are those of ST's driver, so old and new logs read the same. */
+#define CANBUS_ERROR_WARNING  0x001u
+#define CANBUS_ERROR_PASSIVE  0x002u
+#define CANBUS_ERROR_BUS_OFF  0x004u
+#define CANBUS_ERROR_TYPE(t)  (4u << (t))       /* can_error_type(), 1 to 6 */
+#define CANBUS_ERROR_RX0_FULL 0x200u
+#define CANBUS_ERROR_RX1_FULL 0x400u
+#define CANBUS_ERROR_LOST     0x0A800u          /* 0x0800 for mailbox 0, four times that for the next */
+#define CANBUS_ERROR_FAILED   0x15000u          /* the same from 0x1000 */
+
 typedef struct {
-    CAN_HandleTypeDef *hcan;
-    CAN_TxHeaderTypeDef *tx_header;
-    uint32_t tx_mailbox;
+    uint16_t kbps;
     QueueHandle_t tx_queue;
     StaticQueue_t tx_queue_control;
     uint8_t tx_queue_storage[CANBUS_TX_QUEUE_LENGTH * sizeof(canbus_tx_request_t)];
@@ -106,10 +123,8 @@ typedef struct {
     volatile uint32_t feedback_tx_deferred_count;
     volatile uint32_t feedback_tx_error_count;
     uint32_t feedback_last_tx_tick;
-    volatile uint32_t feedback_pending;
     volatile uint32_t feedback_completed;
     volatile uint32_t feedback_failed;
-    volatile uint32_t link_pending; /* mailbox carrying an AMS CLI frame */
     volatile bool link_sent;
     canbus_after_torque_t after;
     canbus_request_t request;
@@ -124,18 +139,17 @@ typedef struct {
     volatile uint32_t tx_wait_timeout_count;
     volatile uint32_t tx_wait_last_cycles;
     volatile uint32_t tx_wait_max_cycles;
-    volatile uint32_t tx_pending_mailbox_mask;
-    volatile uint32_t tx_complete_mailbox_mask;
-    volatile uint32_t tx_abort_mailbox_mask;
+    /* The newest message. There is never more than one in the chip. */
+    uint32_t tx_tag;
+    volatile canbus_kind_t tx_kind;
+    volatile can_done_t tx_done;    /* how the last CANBUS_COMMAND ended, until somebody asks */
     volatile uint32_t tx_complete_count;
     volatile uint32_t tx_abort_count;
     volatile uint32_t tx_complete_timeout_count;
-    volatile uint32_t tx_unexpected_callback_count;
     /* Latched when a bounded abort-reconcile window expires without a
      * hardware terminal callback.  Once set, no further frame may be
      * enqueued because the physical outcome / CM200 rolling counter is
-     * unknowable to the caller.  Cleared only by device reinitialization or
-     * canbus_restart(). */
+     * unknowable to the caller.  Cleared only by canbus_start(). */
     volatile bool tx_outcome_uncertain_latched;
     volatile uint32_t tx_resend_count;
     volatile uint32_t torque_lost;      /* commands that did not get through */
@@ -160,15 +174,20 @@ static inline void canbus_request_isr(canbus_t *dev, uint8_t length, const uint8
     r->full = true;
 }
 
-void canbus_device_init(canbus_t *dev, CAN_HandleTypeDef *hcan, CAN_TxHeaderTypeDef *tx_header);
-/* Resets and starts the CAN controller again. The caller must enable the CAN
- * interrupts after it returns true. */
-bool canbus_restart(canbus_t *dev);
+void canbus_device_init(canbus_t *dev, uint16_t kbps);
+/* Resets the CAN controller and starts it, interrupts included: nothing that still waited is ever
+ * sent. False when the bus did not get free, try again later. */
+bool canbus_start(canbus_t *dev);
+/* A message of this kind is in the chip. */
+static inline bool canbus_waits_for(const canbus_t *dev, canbus_kind_t kind)
+{
+    return (can_tx_waiting() != 0u) && (dev->tx_kind == kind);
+}
 HAL_StatusTypeDef canbus_wait_tx_ready(canbus_t *dev, uint32_t timeout_ms);
 HAL_StatusTypeDef canbus_transmit_ready(canbus_t *dev, const canbus_packet_t *packet);
 HAL_StatusTypeDef canbus_transmit_ready_tracked(canbus_t *dev,
                                                 const canbus_packet_t *packet,
-                                                uint32_t *mailbox);
+                                                uint32_t *tag);
 /* The gap opens when a torque command is on the bus and closes before the next one. Closing
  * drops what still waits, so a torque command waits for one message at most, as before. */
 void canbus_after_torque_open(canbus_t *dev);
@@ -176,11 +195,13 @@ void canbus_after_torque_close(canbus_t *dev);
 /* Call in order of priority. HAL_BUSY: no room in this gap. quiet: a lost one is not counted
  * as a CAN error, and it is not sent while the chip counts many errors. */
 HAL_StatusTypeDef canbus_send_after_torque(canbus_t *dev, const canbus_packet_t *packet, bool quiet);
-HAL_StatusTypeDef canbus_wait_tx_complete(canbus_t *dev, uint32_t mailbox,
+HAL_StatusTypeDef canbus_wait_tx_complete(canbus_t *dev, uint32_t tag,
                                           uint32_t timeout_ms);
-void canbus_tx_complete_isr(canbus_t *dev, uint32_t mailbox);
-void canbus_tx_abort_isr(canbus_t *dev, uint32_t mailbox);
-uint32_t canbus_tx_error_isr(canbus_t *dev, uint32_t error_code);
+/* CAN interrupt: what the events and the bus errors are as CANBUS_ERROR_*. type: can_error_type(). */
+uint32_t canbus_error_code(const can_events_t *events, uint8_t type);
+/* CAN interrupt, once for each can_events(). Returns the errors that count as one: all but the
+ * lost turn of a diagnostic message. */
+uint32_t canbus_events_isr(canbus_t *dev, const can_events_t *events, uint32_t error_code);
 HAL_StatusTypeDef canbus_queue_tx(canbus_t *dev, const canbus_tx_request_t *request);
 
 #endif

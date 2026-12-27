@@ -19,153 +19,44 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-#define CANBUS_CAN1_FILTER_BANK_FIRST 0u
-#define CANBUS_CAN1_FILTER_BANK_SPLIT 14u
-#define CANBUS_FILTER_BANK_COUNT      7u
-#define CANBUS_AMS_RANGE_FILTER_BANK  CANBUS_FILTER_BANK_COUNT
-#define CANBUS_LOG_ONLY_FILTER_BANK   (CANBUS_FILTER_BANK_COUNT + 1u)
-#define CANBUS_IDS_PER_16BIT_LIST_BANK 4u
-
-_Static_assert(CANBUS_CAN1_FILTER_BANK_FIRST < CANBUS_CAN1_FILTER_BANK_SPLIT,
-               "CAN1 filter ownership must remain below the CAN2 split");
-_Static_assert(CANBUS_LOG_ONLY_FILTER_BANK < CANBUS_CAN1_FILTER_BANK_SPLIT,
-               "ECU CAN1 filters must fit in banks 0..13");
-#define CANBUS_STD_ID_FILTER_VALUE(id) ((uint32_t)((id) << 5u))
-/* 16-bit mask: STID bits under 0x780u plus RTR (0x10) and IDE (0x08). */
-#define CANBUS_AMS_RANGE_MASK16 \
-    (CANBUS_STD_ID_FILTER_VALUE(0x780u) | 0x0010u | 0x0008u)
-
-static HAL_StatusTypeDef canbus_configure_rx_filters(CAN_HandleTypeDef *hcan)
+/* Exact ids first: FIFO0 holds only what torque depends on, the protected AMS messages
+ * (0x680..0x68C) and the CM200. FIFO1 holds the rest, so a detail can never push out one of those:
+ * everything else of the AMS (0x680..0x6FF), CM200 currents and flux (0x0A8) and modulation (0x0AD),
+ * which only the raw log uses, and the requests of a laptop, app/values_table.h. The protected ids
+ * are in the range too, but a list beats a range. Every place of a list is filled: an empty one
+ * would let id 0 in. DER26-CAN-V4 has no 0x069 bulk telemetry. */
+static const can_filter_t filters[] =
 {
-    static const uint16_t allowed_ids[CANBUS_FILTER_BANK_COUNT * CANBUS_IDS_PER_16BIT_LIST_BANK] = {
-        /* DER26-CAN-V4 retires legacy 0x069 bulk telemetry. These exact-ID
-         * banks feed FIFO0 and must hold only protected AMS (0x680..0x68C)
-         * and CM200 IDs; passive detail (e.g. estimator 0x6B2) belongs to
-         * the FIFO1 range filter below. */
-        AMS_ECU_STATUS_CANBUS_ID,
-        AMS_ECU_ELECTRICAL_CANBUS_ID,
-        AMS_ECU_STATUS_CANBUS_ID,
-        AMS_ECU_ELECTRICAL_CANBUS_ID,
-        AMS_ECU_THERMAL_CANBUS_ID,
-        AMS_ECU_HEALTH_CANBUS_ID,
-        AMS_ECU_CURRENT_DIAG_CANBUS_ID,
-        DER26_POWER_DCL_ID,
-        DER26_POWER_CCL_ID,
-        DER26_POWER_SOH_ID,
-        DER26_POWER_ENVELOPE_ID,
-        DER26_POWER_STRATEGY_ID,
-        DER26_POWER_BINDINGS_ID,
-        CM200_TEMPERATURES_1_CAN_ID,
-        CM200_TEMPERATURES_2_CAN_ID,
-        CM200_TEMPERATURES_3_CAN_ID,
-        CM200_MOTOR_POSITION_CAN_ID,
-        CM200_CURRENT_CAN_ID,
-        CM200_VOLTAGE_CAN_ID,
-        CM200_INTERNAL_STATES_CAN_ID,
-        CM200_FAULTS_CAN_ID,
-        CM200_TORQUE_TIMER_CAN_ID,
-        CM200_FIRMWARE_CAN_ID,
-        CM200_TORQUE_CAP_CAN_ID,
-        /* Explicit safe duplicates fill all otherwise-unused list slots.
-         * Do not rely on implicit zero initialization: that would program
-         * acceptance filters for standard ID 0x000. */
-        DER26_POWER_DCL_ID,
-        AMS_ECU_FAST_CURRENT_CANBUS_ID,
-        CM200_INTERNAL_STATES_CAN_ID,
-        DER26_POWER_CCL_ID,
-    };
-    _Static_assert((sizeof(allowed_ids) / sizeof(allowed_ids[0])) ==
-                   (CANBUS_FILTER_BANK_COUNT * CANBUS_IDS_PER_16BIT_LIST_BANK),
-                   "CAN filter list must explicitly fill every hardware slot");
+    CAN_FILTER_LIST(0u, AMS_ECU_STATUS_CANBUS_ID, AMS_ECU_ELECTRICAL_CANBUS_ID,
+                    AMS_ECU_STATUS_CANBUS_ID, AMS_ECU_ELECTRICAL_CANBUS_ID),
+    CAN_FILTER_LIST(0u, AMS_ECU_THERMAL_CANBUS_ID, AMS_ECU_HEALTH_CANBUS_ID,
+                    AMS_ECU_CURRENT_DIAG_CANBUS_ID, DER26_POWER_DCL_ID),
+    CAN_FILTER_LIST(0u, DER26_POWER_CCL_ID, DER26_POWER_SOH_ID,
+                    DER26_POWER_ENVELOPE_ID, DER26_POWER_STRATEGY_ID),
+    CAN_FILTER_LIST(0u, DER26_POWER_BINDINGS_ID, CM200_TEMPERATURES_1_CAN_ID,
+                    CM200_TEMPERATURES_2_CAN_ID, CM200_TEMPERATURES_3_CAN_ID),
+    CAN_FILTER_LIST(0u, CM200_MOTOR_POSITION_CAN_ID, CM200_CURRENT_CAN_ID,
+                    CM200_VOLTAGE_CAN_ID, CM200_INTERNAL_STATES_CAN_ID),
+    CAN_FILTER_LIST(0u, CM200_FAULTS_CAN_ID, CM200_TORQUE_TIMER_CAN_ID,
+                    CM200_FIRMWARE_CAN_ID, CM200_TORQUE_CAP_CAN_ID),
+    CAN_FILTER_LIST(0u, DER26_POWER_DCL_ID, AMS_ECU_FAST_CURRENT_CANBUS_ID,
+                    CM200_INTERNAL_STATES_CAN_ID, DER26_POWER_CCL_ID),
+    CAN_FILTER_RANGE(1u, 0x680u, 0x780u),
+    CAN_FILTER_LIST(1u, 0x0A8u, 0x0ADu, CANBUS_REQUEST_ID, CANBUS_REQUEST_ID),
+};
 
-    if(hcan == NULL)
-    {
-        return HAL_ERROR;
-    }
+/* Reads of can_state() while the controller joins: about 1 ms. It needs 11 free bits, so on a
+ * working bus one message at most. */
+#define JOIN_READS 5000u
 
-    for(uint32_t bank = 0u; bank < CANBUS_FILTER_BANK_COUNT; bank++)
-    {
-        const uint32_t base = bank * CANBUS_IDS_PER_16BIT_LIST_BANK;
-        CAN_FilterTypeDef filter = {0};
-        filter.FilterBank = CANBUS_CAN1_FILTER_BANK_FIRST + bank;
-        filter.FilterMode = CAN_FILTERMODE_IDLIST;
-        filter.FilterScale = CAN_FILTERSCALE_16BIT;
-        filter.FilterIdHigh = CANBUS_STD_ID_FILTER_VALUE(allowed_ids[base + 0u]);
-        filter.FilterIdLow = CANBUS_STD_ID_FILTER_VALUE(allowed_ids[base + 1u]);
-        filter.FilterMaskIdHigh = CANBUS_STD_ID_FILTER_VALUE(allowed_ids[base + 2u]);
-        filter.FilterMaskIdLow = CANBUS_STD_ID_FILTER_VALUE(allowed_ids[base + 3u]);
-        filter.FilterFIFOAssignment = CAN_RX_FIFO0;
-        filter.FilterActivation = ENABLE;
-        filter.SlaveStartFilterBank = CANBUS_CAN1_FILTER_BANK_SPLIT;
-        if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-        {
-            return HAL_ERROR;
-        }
-    }
-
-    /* One range filter captures every passive AMS logger frame without
-     * consuming dozens of exact-ID slots, and routes it to FIFO1 so detail
-     * traffic can never overrun the protected FIFO0.
-     *
-     * It MUST be 16-bit scale. bxCAN filter priority (RM0410): 32-bit beats
-     * 16-bit; at equal scale ID-list beats ID-mask; then lower bank number.
-     * The protected IDs 0x680..0x68C also match this range, so only a 16-bit
-     * mask filter guarantees the 16-bit exact-list banks above win and those
-     * frames stay in FIFO0.
-     *
-     * 16-bit layout: STID[10:0]=bits 15:5, RTR=bit 4, IDE=bit 3. Both halves
-     * carry the same pair: standard data frames 0x680-0x6FF match; extended
-     * and remote frames are rejected by the RTR/IDE mask bits. */
-    {
-        CAN_FilterTypeDef filter = {0};
-        filter.FilterBank = CANBUS_AMS_RANGE_FILTER_BANK;
-        filter.FilterMode = CAN_FILTERMODE_IDMASK;
-        filter.FilterScale = CAN_FILTERSCALE_16BIT;
-        filter.FilterIdHigh = CANBUS_STD_ID_FILTER_VALUE(0x680u);
-        filter.FilterIdLow = CANBUS_STD_ID_FILTER_VALUE(0x680u);
-        filter.FilterMaskIdHigh = CANBUS_AMS_RANGE_MASK16;
-        filter.FilterMaskIdLow = CANBUS_AMS_RANGE_MASK16;
-        filter.FilterFIFOAssignment = CAN_RX_FIFO1;
-        filter.FilterActivation = ENABLE;
-        filter.SlaveStartFilterBank = CANBUS_CAN1_FILTER_BANK_SPLIT;
-        if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-        {
-            return HAL_ERROR;
-        }
-    }
-
-    /* CM200 currents and flux (0x0A8) and modulation (0x0AD), only for the raw log: in
-     * FIFO1 like the AMS details, and cm200.c does not know them, so nothing uses them.
-     * And the requests of a laptop, app/values_table.h. */
-    {
-        CAN_FilterTypeDef filter = {0};
-        filter.FilterBank = CANBUS_LOG_ONLY_FILTER_BANK;
-        filter.FilterMode = CAN_FILTERMODE_IDLIST;
-        filter.FilterScale = CAN_FILTERSCALE_16BIT;
-        filter.FilterIdHigh = CANBUS_STD_ID_FILTER_VALUE(0x0A8u);
-        filter.FilterIdLow = CANBUS_STD_ID_FILTER_VALUE(0x0ADu);
-        filter.FilterMaskIdHigh = CANBUS_STD_ID_FILTER_VALUE(CANBUS_REQUEST_ID);
-        filter.FilterMaskIdLow = CANBUS_STD_ID_FILTER_VALUE(CANBUS_REQUEST_ID);
-        filter.FilterFIFOAssignment = CAN_RX_FIFO1;
-        filter.FilterActivation = ENABLE;
-        filter.SlaveStartFilterBank = CANBUS_CAN1_FILTER_BANK_SPLIT;
-        if(HAL_CAN_ConfigFilter(hcan, &filter) != HAL_OK)
-        {
-            return HAL_ERROR;
-        }
-    }
-    return HAL_OK;
-}
-
-void canbus_device_init(canbus_t *dev, CAN_HandleTypeDef *hcan, CAN_TxHeaderTypeDef *tx_header)
+void canbus_device_init(canbus_t *dev, uint16_t kbps)
 {
-    if((dev == NULL) || (hcan == NULL) || (tx_header == NULL))
+    if(dev == NULL)
     {
         return;
     }
 
-    dev->hcan = hcan;
-    dev->tx_header = tx_header;
+    dev->kbps = kbps;
     dev->tx_dropped_count = 0u;
     dev->tx_replaced_count = 0u;
     dev->rx_accepted_count = 0u;
@@ -176,8 +67,7 @@ void canbus_device_init(canbus_t *dev, CAN_HandleTypeDef *hcan, CAN_TxHeaderType
     dev->feedback_tx_deferred_count = 0u;
     dev->feedback_tx_error_count = 0u;
     dev->feedback_last_tx_tick = 0u;
-    dev->feedback_pending = dev->feedback_completed = dev->feedback_failed = 0u;
-    dev->link_pending = 0u;
+    dev->feedback_completed = dev->feedback_failed = 0u;
     dev->link_sent = false;
     memset(&dev->after, 0, sizeof(dev->after));
     dev->after.limit = CANBUS_AFTER_TORQUE_LIMIT;
@@ -186,14 +76,13 @@ void canbus_device_init(canbus_t *dev, CAN_HandleTypeDef *hcan, CAN_TxHeaderType
     dev->tx_wait_timeout_count = 0u;
     dev->tx_wait_last_cycles = 0u;
     dev->tx_wait_max_cycles = 0u;
-    dev->tx_pending_mailbox_mask = 0u;
-    dev->tx_complete_mailbox_mask = 0u;
-    dev->tx_abort_mailbox_mask = 0u;
+    dev->tx_tag = 0u;
+    dev->tx_kind = CANBUS_COMMAND;
+    dev->tx_done.tag = 0u;
     dev->tx_complete_count = 0u;
     dev->torque_lost = 0u;
     dev->tx_abort_count = 0u;
     dev->tx_complete_timeout_count = 0u;
-    dev->tx_unexpected_callback_count = 0u;
     dev->tx_outcome_uncertain_latched = false;
     dev->rx0_accepted_count = 0u;
     dev->rx1_frame_count = 0u;
@@ -202,52 +91,38 @@ void canbus_device_init(canbus_t *dev, CAN_HandleTypeDef *hcan, CAN_TxHeaderType
     dev->tx_queue = xQueueCreateStatic(CANBUS_TX_QUEUE_LENGTH,
         sizeof(canbus_tx_request_t), dev->tx_queue_storage,
         &dev->tx_queue_control);
-
-    dev->tx_header->IDE = CAN_ID_STD;
-    dev->tx_header->StdId = 0x00;
-    dev->tx_header->ExtId = 0x00;
-    dev->tx_header->RTR = CAN_RTR_DATA;
-    dev->tx_header->DLC = 8;
-    dev->tx_header->TransmitGlobalTime = DISABLE;
-
-    dev->filters_configured = (canbus_configure_rx_filters(hcan) == HAL_OK);
-    dev->started = ((dev->tx_queue != NULL) &&
-                    dev->filters_configured &&
-                    (HAL_CAN_Start(hcan) == HAL_OK));
 }
 
-bool canbus_restart(canbus_t *dev)
+bool canbus_start(canbus_t *dev)
 {
-    if((dev == NULL) || (dev->hcan == NULL) || (dev->tx_queue == NULL))
+    if((dev == NULL) || (dev->tx_queue == NULL))
     {
         return false;
     }
+    /* One try for each message: a torque command that waits gets old. */
+    const can_config_t config = {
+        .kbps = dev->kbps, .retry = false,
+        .filter = filters, .filters = sizeof(filters) / sizeof(filters[0]),
+        .send_events = true, .receive_events = 3u, .bus_off_events = true, .error_events = true,
+    };
+    can_done_t unknown[CAN_MAILBOXES];
+    unsigned count = 0u;
 
     taskENTER_CRITICAL();
     dev->started = false;
-#ifndef ECU_HOST_TEST
-    /* Reset the whole controller, so that a torque frame still waiting in a
-     * mailbox can never be sent later. */
-    __HAL_RCC_CAN1_FORCE_RESET();
-    __HAL_RCC_CAN1_RELEASE_RESET();
-#endif
-    dev->tx_pending_mailbox_mask = 0u;
-    dev->tx_complete_mailbox_mask = 0u;
-    dev->tx_abort_mailbox_mask = 0u;
-    dev->feedback_pending = 0u;
-    dev->link_pending = 0u;
     dev->after.open = false;
-    dev->after.quiet_pending = 0u;
+    dev->tx_done.tag = 0u;
+    dev->filters_configured = can_tx_restart(&config, unknown, &count);
     taskEXIT_CRITICAL();
+    if(!dev->filters_configured) return false;
 
-    dev->filters_configured = (HAL_CAN_Init(dev->hcan) == HAL_OK) &&
-                              (canbus_configure_rx_filters(dev->hcan) == HAL_OK);
-    if(dev->filters_configured && (HAL_CAN_Start(dev->hcan) == HAL_OK))
+    for(uint32_t i = 0u; can_state() != CAN_ON_BUS; i++)
     {
-        dev->tx_outcome_uncertain_latched = false;
-        dev->started = true;
+        if(i >= JOIN_READS) return false;
     }
-    return dev->started;
+    dev->tx_outcome_uncertain_latched = false;
+    dev->started = true;
+    return true;
 }
 
 HAL_StatusTypeDef canbus_queue_tx(canbus_t *dev, const canbus_tx_request_t *request)
@@ -277,7 +152,7 @@ HAL_StatusTypeDef canbus_wait_tx_ready(canbus_t *dev, uint32_t timeout_ms)
 {
     uint32_t start;
 
-    if((dev == NULL) || (dev->hcan == NULL))
+    if(dev == NULL)
     {
         return HAL_ERROR;
     }
@@ -292,19 +167,11 @@ HAL_StatusTypeDef canbus_wait_tx_ready(canbus_t *dev, uint32_t timeout_ms)
     start = HAL_GetTick();
     for(;;)
     {
-        uint32_t pending;
-        bool uncertain;
-        taskENTER_CRITICAL();
-        pending = dev->tx_pending_mailbox_mask;
-        uncertain = dev->tx_outcome_uncertain_latched;
-        taskEXIT_CRITICAL();
-
-        if(uncertain)
+        if(dev->tx_outcome_uncertain_latched)
         {
             return HAL_ERROR;
         }
-        if((pending == 0u) &&
-           (HAL_CAN_GetTxMailboxesFreeLevel(dev->hcan) != 0u))
+        if(can_busy() == 0u)
         {
             return HAL_OK;
         }
@@ -322,105 +189,47 @@ HAL_StatusTypeDef canbus_transmit_ready(canbus_t *dev,
     return canbus_transmit_ready_tracked(dev, packet, NULL);
 }
 
-/* Caller: critical section, or the CAN interrupt. */
-static HAL_StatusTypeDef load_locked(canbus_t *dev, const canbus_packet_t *packet,
-                                     uint32_t *mailbox)
+/* Caller: critical section, or the CAN interrupt. Never a second message while the result of the
+ * one before is open: then it is always clear which command the inverter got. */
+static HAL_StatusTypeDef load_locked(canbus_t *dev, const canbus_packet_t *packet, bool quiet)
 {
-    uint8_t payload[DATALEN];
-    uint32_t selected_mailbox = 0u;
+    if(dev->tx_outcome_uncertain_latched) return HAL_ERROR;
+    if(can_tx_waiting() != 0u) return HAL_BUSY;
 
-    /* Never enqueue behind an unresolved software-owned mailbox.  bxCAN can
-     * complete a mailbox in hardware while its completion IRQ is masked by
-     * this critical section.  If we called HAL_CAN_AddTxMessage() with an old
-     * software token still live, HAL could immediately reuse that newly-free
-     * mailbox and assert TXRQ before software noticed the ownership collision.
-     * An abort after that enqueue is too late to prove the new frame never hit
-     * the bus.  Serialize hardware enqueue until the prior callback/error path
-     * has reconciled ownership.  This deliberately trades mailbox parallelism
-     * for deterministic command identity. */
-    if(dev->tx_outcome_uncertain_latched)
-    {
-        return HAL_ERROR;
-    }
-    if(dev->tx_pending_mailbox_mask != 0u)
-    {
-        return HAL_BUSY;
-    }
-
-    dev->tx_header->StdId = packet->id;
-    dev->tx_header->DLC = DATALEN;
-    memcpy(payload, packet->data, sizeof(payload));
-    HAL_StatusTypeDef status = HAL_CAN_AddTxMessage(dev->hcan, dev->tx_header, payload,
-                                                    &selected_mailbox);
-    if(status == HAL_OK)
-    {
-        /* selected_mailbox must be a real bxCAN mailbox token.  Software
-         * ownership was proven empty before HAL asserted TXRQ above. */
-        if(selected_mailbox == 0u)
-        {
-            status = HAL_ERROR;
-        }
-        else
-        {
-            dev->feedback_pending = packet->id == AMS_ECU_DIAG_FEEDBACK_CAN_ID ?
-                                    selected_mailbox : 0u;
-            dev->link_pending = packet->id == DFU_CAN_ID_CLI_IN ? selected_mailbox : 0u;
-            dev->after.quiet_pending = 0u;
-            dev->tx_pending_mailbox_mask |= selected_mailbox;
-            dev->tx_complete_mailbox_mask &= ~selected_mailbox;
-            dev->tx_abort_mailbox_mask &= ~selected_mailbox;
-            dev->tx_mailbox = selected_mailbox;
-            if(mailbox != NULL) *mailbox = selected_mailbox;
-        }
-    }
-    return status;
+    can_frame_t frame = { .id = packet->id, .dlc = DATALEN };
+    memcpy(frame.data, packet->data, sizeof(frame.data));
+    const uint32_t tag = (dev->tx_tag == UINT32_MAX) ? 1u : (dev->tx_tag + 1u);
+    if(!can_tx_send(tag, &frame)) return HAL_BUSY;
+    dev->tx_tag = tag;
+    dev->tx_kind = (packet->id == AMS_ECU_DIAG_FEEDBACK_CAN_ID) ? CANBUS_FEEDBACK :
+                   quiet ? CANBUS_QUIET :
+                   (packet->id == DFU_CAN_ID_CLI_IN) ? CANBUS_LINK : CANBUS_COMMAND;
+    return HAL_OK;
 }
 
+/* Does not wait, so that the caller can check the command once more after the wait for the message
+ * before, and load it in the same critical section. */
 HAL_StatusTypeDef canbus_transmit_ready_tracked(canbus_t *dev,
                                                 const canbus_packet_t *packet,
-                                                uint32_t *mailbox)
+                                                uint32_t *tag)
 {
-    if((dev == NULL) || (packet == NULL) || (dev->hcan == NULL) ||
-       (dev->tx_header == NULL))
+    if((dev == NULL) || (packet == NULL))
     {
         return HAL_ERROR;
     }
-
-    /* The caller must have established that a mailbox is free.  Keeping the
-     * non-blocking hardware enqueue separate from the wait lets the CM200 task
-     * perform its final AMS authority re-read after any mailbox delay and then
-     * commit the command while CAN RX is masked. */
-    if(HAL_CAN_GetTxMailboxesFreeLevel(dev->hcan) == 0u)
-    {
-        return HAL_BUSY;
-    }
-
     taskENTER_CRITICAL();
-    const HAL_StatusTypeDef status = load_locked(dev, packet, mailbox);
+    const HAL_StatusTypeDef status = load_locked(dev, packet, false);
+    if((status == HAL_OK) && (tag != NULL)) *tag = dev->tx_tag;
     taskEXIT_CRITICAL();
     return status;
 }
 
-#ifdef ECU_HOST_TEST
-static void request_abort(CAN_HandleTypeDef *hcan, uint32_t mask)
-{
-    (void)HAL_CAN_AbortTxRequest(hcan, mask);
-}
-static bool many_errors(const canbus_t *dev) { (void)dev; return false; }
-#else
-/* RQCP is write-one-to-clear. Never echo a TSR snapshot during cancellation. */
-static void request_abort(CAN_HandleTypeDef *hcan, uint32_t mask)
-{
-    hcan->Instance->TSR = ((mask & CAN_TX_MAILBOX0) ? CAN_TSR_ABRQ0 : 0u) |
-                          ((mask & CAN_TX_MAILBOX1) ? CAN_TSR_ABRQ1 : 0u) |
-                          ((mask & CAN_TX_MAILBOX2) ? CAN_TSR_ABRQ2 : 0u);
-}
 /* The chip counts failed messages, and from 128 on it is a CAN fault. */
-static bool many_errors(const canbus_t *dev)
+static bool many_errors(void)
 {
-    return (dev->hcan->Instance->ESR & (CAN_ESR_EWGF | CAN_ESR_EPVF | CAN_ESR_BOFF)) != 0u;
+    const can_bus_errors_t now = can_bus_errors();
+    return now.warning || now.passive || now.bus_off;
 }
-#endif
 
 void canbus_after_torque_open(canbus_t *dev)
 {
@@ -450,17 +259,15 @@ static bool still_open(const canbus_after_torque_t *after)
 HAL_StatusTypeDef canbus_send_after_torque(canbus_t *dev, const canbus_packet_t *packet, bool quiet)
 {
     canbus_after_torque_t *after = &dev->after;
-    if(quiet && many_errors(dev)) return HAL_BUSY;
+    if(quiet && many_errors()) return HAL_BUSY;
 
     HAL_StatusTypeDef status = HAL_BUSY;
     taskENTER_CRITICAL();
     if(still_open(after) && (after->taken < after->limit))
     {
-        if(dev->tx_pending_mailbox_mask == 0u)
+        if(can_tx_waiting() == 0u)
         {
-            uint32_t mailbox = 0u;
-            status = load_locked(dev, packet, &mailbox);
-            if((status == HAL_OK) && quiet) after->quiet_pending = mailbox;
+            status = load_locked(dev, packet, quiet);
         }
         else
         {
@@ -479,214 +286,133 @@ HAL_StatusTypeDef canbus_send_after_torque(canbus_t *dev, const canbus_packet_t 
 static void __attribute__((noinline)) load_next_isr(canbus_t *dev)
 {
     canbus_after_torque_t *after = &dev->after;
-    if(!still_open(after) || (after->next >= after->count) || (dev->tx_pending_mailbox_mask != 0u))
+    if(!still_open(after) || (after->next >= after->count) || (can_tx_waiting() != 0u))
     {
         return;
     }
     const uint8_t i = after->next++;
-    uint32_t mailbox = 0u;
-    if((after->waiting_quiet[i] && many_errors(dev)) ||
-       (load_locked(dev, &after->waiting[i], &mailbox) != HAL_OK))
+    if((after->waiting_quiet[i] && many_errors()) ||
+       (load_locked(dev, &after->waiting[i], after->waiting_quiet[i]) != HAL_OK))
     {
         after->dropped += 1u + (uint32_t)(after->count - after->next);
         after->next = after->count;
-        return;
     }
-    if(after->waiting_quiet[i]) after->quiet_pending = mailbox;
 }
 
-HAL_StatusTypeDef canbus_wait_tx_complete(canbus_t *dev, uint32_t mailbox,
-                                          uint32_t timeout_ms)
+/* HAL_BUSY: no result yet. */
+static HAL_StatusTypeDef take_result(canbus_t *dev, uint32_t tag)
 {
-    if((dev == NULL) || (dev->hcan == NULL) || (mailbox == 0u))
+    HAL_StatusTypeDef status = HAL_BUSY;
+    taskENTER_CRITICAL();
+    if(dev->tx_done.tag == tag)
     {
-        return HAL_ERROR;
+        status = (dev->tx_done.result == CAN_SENT) ? HAL_OK : HAL_ERROR;
+        dev->tx_done.tag = 0u;
     }
+    taskEXIT_CRITICAL();
+    return status;
+}
 
+static HAL_StatusTypeDef wait_result(canbus_t *dev, uint32_t tag, uint32_t timeout_ms)
+{
     const uint32_t start = HAL_GetTick();
     for(;;)
     {
-        HAL_StatusTypeDef result = HAL_BUSY;
-        taskENTER_CRITICAL();
-        if((dev->tx_complete_mailbox_mask & mailbox) != 0u)
-        {
-            dev->tx_complete_mailbox_mask &= ~mailbox;
-            result = HAL_OK;
-        }
-        else if((dev->tx_abort_mailbox_mask & mailbox) != 0u)
-        {
-            dev->tx_abort_mailbox_mask &= ~mailbox;
-            result = HAL_ERROR;
-        }
-        taskEXIT_CRITICAL();
-        if(result != HAL_BUSY) return result;
-
-        if((uint32_t)(HAL_GetTick() - start) >= timeout_ms)
-        {
-            taskENTER_CRITICAL();
-            if(dev->tx_complete_timeout_count != UINT32_MAX)
-            {
-                dev->tx_complete_timeout_count++;
-            }
-            taskEXIT_CRITICAL();
-
-            /* The deadline expired, but the physical outcome can still race
-             * the abort request.  Do not immediately discard that outcome:
-             * a TXOK just after the deadline means the inverter consumed this
-             * rolling counter and software must commit it.  Request abort,
-             * then allow a short bounded window for the actual bxCAN terminal
-             * callback to reconcile ownership. */
-            request_abort(dev->hcan, mailbox);
-            const uint32_t reconcile_start = HAL_GetTick();
-            for(;;)
-            {
-                HAL_StatusTypeDef reconcile = HAL_BUSY;
-                taskENTER_CRITICAL();
-                if((dev->tx_complete_mailbox_mask & mailbox) != 0u)
-                {
-                    dev->tx_complete_mailbox_mask &= ~mailbox;
-                    reconcile = HAL_OK;
-                }
-                else if((dev->tx_abort_mailbox_mask & mailbox) != 0u)
-                {
-                    dev->tx_abort_mailbox_mask &= ~mailbox;
-                    reconcile = HAL_ERROR;
-                }
-                taskEXIT_CRITICAL();
-
-                if(reconcile != HAL_BUSY)
-                {
-                    return reconcile;
-                }
-                if((uint32_t)(HAL_GetTick() - reconcile_start) >=
-                   CANBUS_TX_ABORT_RECONCILE_MS)
-                {
-                    /* We can no longer prove whether this command reached the
-                     * inverter.  A callback may still arrive after this
-                     * function returns; clearing only the mailbox token then
-                     * would be unsafe because the caller has already chosen
-                     * not to advance the CM200 rolling counter.  Latch the
-                     * uncertainty and prohibit every future enqueue until a
-                     * deliberate CAN/device reinitialization resets state.
-                     * The CAN task does that with canbus_restart(), at zero
-                     * torque and with a fresh ready-to-drive. */
-                    taskENTER_CRITICAL();
-                    dev->tx_outcome_uncertain_latched = true;
-                    taskEXIT_CRITICAL();
-                    return HAL_TIMEOUT;
-                }
-                osDelay(1u);
-            }
-        }
+        const HAL_StatusTypeDef status = take_result(dev, tag);
+        if(status != HAL_BUSY) return status;
+        if((uint32_t)(HAL_GetTick() - start) >= timeout_ms) return HAL_BUSY;
         osDelay(1u);
     }
 }
 
-static void canbus_tx_callback_isr(canbus_t *dev, uint32_t mailbox,
-                                   bool completed)
+HAL_StatusTypeDef canbus_wait_tx_complete(canbus_t *dev, uint32_t tag, uint32_t timeout_ms)
 {
-    if((dev == NULL) || (mailbox == 0u)) return;
-    if((dev->tx_pending_mailbox_mask & mailbox) == 0u)
+    if((dev == NULL) || (tag == 0u))
     {
-        if(dev->tx_unexpected_callback_count != UINT32_MAX)
-        {
-            dev->tx_unexpected_callback_count++;
-        }
-        return;
+        return HAL_ERROR;
     }
-    dev->tx_pending_mailbox_mask &= ~mailbox;
-    if((dev->feedback_pending & mailbox) != 0u)
+    HAL_StatusTypeDef status = wait_result(dev, tag, timeout_ms);
+    if(status != HAL_BUSY) return status;
+
+    if(dev->tx_complete_timeout_count != UINT32_MAX) dev->tx_complete_timeout_count++;
+    /* Too late, but it can still get onto the bus while it is cancelled. Then the inverter has seen
+     * its rolling counter, so wait a little longer for the real result. */
+    can_tx_cancel(tag);
+    status = wait_result(dev, tag, CANBUS_TX_ABORT_RECONCILE_MS);
+    if(status != HAL_BUSY) return status;
+
+    /* Now nobody can say if the inverter got it. A result that comes later does not help: the caller
+     * has already kept the rolling counter. So send nothing more until the CAN task has started CAN
+     * again with canbus_start(), at zero torque and with a fresh ready-to-drive. */
+    dev->tx_outcome_uncertain_latched = true;
+    return HAL_TIMEOUT;
+}
+
+static void count_up(volatile uint32_t *count)
+{
+    if(*count != UINT32_MAX) ++*count;
+}
+
+static void message_done_isr(canbus_t *dev, const can_done_t *done)
+{
+    const bool sent = done->result == CAN_SENT;
+    switch(dev->tx_kind)
     {
-        dev->feedback_pending &= ~mailbox;
-        volatile uint32_t *count = completed ? &dev->feedback_completed : &dev->feedback_failed;
-        if(*count != UINT32_MAX) ++*count;
-        return;
-    }
-    if((dev->after.quiet_pending & mailbox) != 0u)
-    {
-        dev->after.quiet_pending = 0u;
-        if(completed) dev->after.quiet_sent++;
+    case CANBUS_FEEDBACK:
+        count_up(sent ? &dev->feedback_completed : &dev->feedback_failed);
+        break;
+    case CANBUS_QUIET:
+        if(sent) dev->after.quiet_sent++;
         else dev->after.quiet_lost++;
-        return;
-    }
-    if((dev->link_pending & mailbox) != 0u)
-    {
-        dev->link_pending = 0u;
-        dev->link_sent = completed;
-        return;
-    }
-    if(completed)
-    {
-        dev->tx_complete_mailbox_mask |= mailbox;
-        if(dev->tx_complete_count != UINT32_MAX) dev->tx_complete_count++;
-    }
-    else
-    {
-        dev->tx_abort_mailbox_mask |= mailbox;
-        if(dev->tx_abort_count != UINT32_MAX) dev->tx_abort_count++;
+        break;
+    case CANBUS_LINK:
+        dev->link_sent = sent;
+        break;
+    case CANBUS_COMMAND:
+    default:
+        dev->tx_done.result = done->result;
+        dev->tx_done.tag = done->tag;
+        count_up(sent ? &dev->tx_complete_count : &dev->tx_abort_count);
+        break;
     }
 }
 
-void canbus_tx_complete_isr(canbus_t *dev, uint32_t mailbox)
+uint32_t canbus_error_code(const can_events_t *events, uint8_t type)
 {
-    canbus_tx_callback_isr(dev, mailbox, true);
-    if((dev != NULL) && dev->after.open) load_next_isr(dev);
+    uint32_t code = ((events->overrun & 1u) ? CANBUS_ERROR_RX0_FULL : 0u) |
+                    ((events->overrun & 2u) ? CANBUS_ERROR_RX1_FULL : 0u);
+    for(uint32_t i = 0u; ((events->lost | events->failed) >> i) != 0u; i++)
+    {
+        code |= ((((uint32_t)events->lost >> i) & 1u) << (11u + (2u * i))) |
+                ((((uint32_t)events->failed >> i) & 1u) << (12u + (2u * i)));
+    }
+    if(events->error)
+    {
+        const can_bus_errors_t now = can_bus_errors();
+        code |= (now.warning ? CANBUS_ERROR_WARNING : 0u) | (now.passive ? CANBUS_ERROR_PASSIVE : 0u) |
+                (now.bus_off ? CANBUS_ERROR_BUS_OFF : 0u) | ((type != 0u) ? CANBUS_ERROR_TYPE(type) : 0u);
+    }
+    return code;
 }
 
-void canbus_tx_abort_isr(canbus_t *dev, uint32_t mailbox)
+uint32_t canbus_events_isr(canbus_t *dev, const can_events_t *events, uint32_t error_code)
 {
-    canbus_tx_callback_isr(dev, mailbox, false);
-}
-
-uint32_t canbus_tx_error_isr(canbus_t *dev, uint32_t error_code)
-{
-    if(dev == NULL) return error_code;
-    /* Only arbitration loss on a positively identified best-effort packet
-     * is diagnostic. Preserve all simultaneous controller and bus faults. */
-    const uint32_t diagnostic = (dev->feedback_pending | dev->after.quiet_pending) &
-                                dev->tx_pending_mailbox_mask;
+    can_done_t done[CAN_MAILBOXES];
     uint32_t report = error_code;
-    if(diagnostic == CAN_TX_MAILBOX0) report &= ~HAL_CAN_ERROR_TX_ALST0;
-    if(diagnostic == CAN_TX_MAILBOX1) report &= ~HAL_CAN_ERROR_TX_ALST1;
-    if(diagnostic == CAN_TX_MAILBOX2) report &= ~HAL_CAN_ERROR_TX_ALST2;
-
-    /* HAL reports mailbox-specific terminal TX errors after it has consumed
-     * the hardware request-complete flag. Retire only those exact tokens. RX
-     * FIFO overflow, warning/passive state and ordinary LEC errors do not alter
-     * TX ownership and may coexist with a valid pending transmission. */
-    uint32_t failed = 0u;
-    if((error_code & (HAL_CAN_ERROR_TX_ALST0 | HAL_CAN_ERROR_TX_TERR0)) != 0u)
-        failed |= CAN_TX_MAILBOX0;
-    if((error_code & (HAL_CAN_ERROR_TX_ALST1 | HAL_CAN_ERROR_TX_TERR1)) != 0u)
-        failed |= CAN_TX_MAILBOX1;
-    if((error_code & (HAL_CAN_ERROR_TX_ALST2 | HAL_CAN_ERROR_TX_TERR2)) != 0u)
-        failed |= CAN_TX_MAILBOX2;
-
-    if((failed & CAN_TX_MAILBOX0) != 0u)
-        canbus_tx_abort_isr(dev, CAN_TX_MAILBOX0);
-    if((failed & CAN_TX_MAILBOX1) != 0u)
-        canbus_tx_abort_isr(dev, CAN_TX_MAILBOX1);
-    if((failed & CAN_TX_MAILBOX2) != 0u)
-        canbus_tx_abort_isr(dev, CAN_TX_MAILBOX2);
-
-    /* Controller-level failures request abort of what is still pending. Keep
-     * software ownership until the mailbox abort/complete callback reports the
-     * real hardware outcome. */
-    const uint32_t fatal = HAL_CAN_ERROR_BOF | HAL_CAN_ERROR_TIMEOUT |
-                           HAL_CAN_ERROR_NOT_INITIALIZED |
-                           HAL_CAN_ERROR_NOT_READY |
-                           HAL_CAN_ERROR_NOT_STARTED |
-                           HAL_CAN_ERROR_INTERNAL;
-    if(((error_code & fatal) != 0u) && (dev->hcan != NULL))
+    bool next = false;
+    const unsigned count = can_tx_results(events, done);
+    for(unsigned i = 0u; i < count; i++)
     {
-        const uint32_t pending = dev->tx_pending_mailbox_mask;
-        if(pending != 0u)
-        {
-            request_abort(dev->hcan, pending);
-        }
+        const bool diagnostic = (dev->tx_kind == CANBUS_FEEDBACK) || (dev->tx_kind == CANBUS_QUIET);
+        if(diagnostic) report &= ~CANBUS_ERROR_LOST;
+        message_done_isr(dev, &done[i]);
+        /* Sent, or lost its turn to a message with a higher priority: go on with the next one.
+         * After any other error the bus gets no more than it must. */
+        next = (done[i].result == CAN_SENT) ||
+               ((done[i].result == CAN_LOST) && ((error_code & ~CANBUS_ERROR_LOST) == 0u));
     }
-    /* Lost to a message with a higher priority: go on with the next. Any other error: stop. */
-    const uint32_t lost_turn = HAL_CAN_ERROR_TX_ALST0 | HAL_CAN_ERROR_TX_ALST1 | HAL_CAN_ERROR_TX_ALST2;
-    if(dev->after.open && (error_code != 0u) && ((error_code & ~lost_turn) == 0u)) load_next_isr(dev);
+    if(next && dev->after.open) load_next_isr(dev);
+    /* The result still comes, so the message stays ours until then. */
+    if((error_code & CANBUS_ERROR_BUS_OFF) != 0u) can_tx_cancel(dev->tx_tag);
     return report;
 }

@@ -50,7 +50,8 @@ static uint32_t special(uint8_t which)
         case LIMIT_BY: return app.power_can_snapshot.discharge_binding[1];
         case CAN_WAITING: return waiting(&app.board.canbus);
         case DER_STARTS: return ams_fault_log_get()->boot_sequence;
-        default: return der_board_value(&ams_values, which, app.board.canbus.hcan->Instance->ESR);
+        default: return der_board_value(&ams_values, which, (can_bus_errors_t){
+            .sending = (uint8_t)(app.board.canbus.hcan->Instance->ESR >> 16), .receiving = (uint8_t)(app.board.canbus.hcan->Instance->ESR >> 24) });
     }
 }
 

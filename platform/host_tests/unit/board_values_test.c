@@ -13,7 +13,7 @@ static der_values_t values;
 static crash_record_t crash = {.sequence = 7u, .pc = 0x08020400u};
 static crash_calls_t calls = {.sequence = 7u, .address = {0x08020500u}};
 static bool with_calls = true;
-static uint32_t special(uint8_t which) { return (which == DER_UPTIME) ? 1234u : der_board_value(&values, which, 0x12340000u); }
+static uint32_t special(uint8_t which) { return (which == DER_UPTIME) ? 1234u : der_board_value(&values, which, (can_bus_errors_t){.sending = 0x34u, .receiving = 0x12u}); }
 static void range(uint32_t *first, uint32_t *next) { der_crash_range(&crash, first, next); }
 static bool word(uint32_t number, uint8_t w, uint32_t *out)
 {

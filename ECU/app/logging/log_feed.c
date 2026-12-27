@@ -205,10 +205,10 @@ static void run_stats(const app_data_t *app, uint32_t now)
     if((uint32_t)(now - errors_ms) >= ECU_CAN_ERRORS_PERIOD_MS)
     {
         errors_ms = now;
-        const uint32_t esr = CAN1->ESR;
+        const can_bus_errors_t now_counted = can_bus_errors();
         const can_errors_t errors = app->can_errors;
-        can_errors_encode(&errors, &sent, (uint8_t)((esr & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos),
-                          (uint8_t)((esr & CAN_ESR_REC) >> CAN_ESR_REC_Pos), sequence++, payload);
+        can_errors_encode(&errors, &sent, now_counted.sending, now_counted.receiving,
+                          sequence++, payload);
         sent = errors;
         to_ring(ECU_CAN_ERRORS_LOG_ID, payload);
     }
