@@ -59,7 +59,8 @@ ACCUMULATOR_SRC := $(addprefix $(AMS_ROOT)/logic/cells/,accumulator.c accumulato
 ADBMS_TASK_SRC := $(addprefix $(AMS_ROOT)/app/tasks/,adbms_task.c adbms_diagnostics.c adbms_faults.c adbms_recovery.c)
 CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
 CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
-VALUES_SRC := $(AMS_ROOT)/../platform/link/values.c $(AMS_ROOT)/app/diagnostics/ams_event_log.c
+VALUES_SRC := $(AMS_ROOT)/../platform/link/values.c $(AMS_ROOT)/app/diagnostics/ams_event_log.c \
+	$(AMS_ROOT)/app/diagnostics/event_save.c $(AMS_ROOT)/../platform/health/event_flash.c $(AMS_ROOT)/../platform/log/event_store.c
 SYSTEM_SRC := src/rtos_log_stub.c $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC) $(VALUES_SRC)
 MEASUREMENT_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_measurement.c

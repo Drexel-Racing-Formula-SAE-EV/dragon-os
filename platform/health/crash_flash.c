@@ -10,37 +10,10 @@
 
 #if (defined(AMS_CAN_BOOT) && AMS_CAN_BOOT) || (defined(ECU_USB_BOOT) && ECU_USB_BOOT)
 #include "platform/boot/dfu_shared.h"
-#include "stm32f7xx.h"
+#include "platform/hw/flash.h"
 
-#define FLASH_ERRORS (FLASH_SR_OPERR | FLASH_SR_WRPERR | FLASH_SR_PGAERR | \
-                      FLASH_SR_PGPERR | FLASH_SR_ERSERR)
-
-/* Feeding a watchdog that is not running does nothing. */
-static bool wait_done(void)
+static void drop_cache(void)
 {
-    while((FLASH->SR & FLASH_SR_BSY) != 0u)
-    {
-        IWDG->KR = 0xAAAAu;
-    }
-    IWDG->KR = 0xAAAAu;
-    const bool ok = (FLASH->SR & FLASH_ERRORS) == 0u;
-    FLASH->SR = FLASH_ERRORS | FLASH_SR_EOP;
-    return ok;
-}
-
-static void unlock(void)
-{
-    if((FLASH->CR & FLASH_CR_LOCK) != 0u)
-    {
-        FLASH->KEYR = 0x45670123u;
-        FLASH->KEYR = 0xCDEF89ABu;
-    }
-    (void)wait_done(); /* drop flags left by an earlier operation */
-}
-
-static void lock(void)
-{
-    FLASH->CR = FLASH_CR_LOCK;
     if((SCB->CCR & SCB_CCR_DC_Msk) != 0u)
     {
         SCB_InvalidateDCache_by_Addr((uint32_t *)CRASH_LOG_BASE, (int32_t)CRASH_LOG_SIZE);
@@ -53,46 +26,29 @@ static bool in_log(uint32_t address, uint32_t length)
            ((address - CRASH_LOG_BASE) <= (CRASH_LOG_SIZE - length));
 }
 
-static bool flash_erase(uint32_t address, uint32_t length)
+static bool erase(uint32_t address, uint32_t length)
 {
     /* One bank: the 32K sectors 2 and 3. Two banks: the 64K sector 4. */
-    const bool dual = (FLASH->OPTCR & FLASH_OPTCR_nDBANK) == 0u;
-    const uint32_t first = dual ? 4u : 2u;
-    const uint32_t last = dual ? 4u : 3u;
-    bool ok = (address == CRASH_LOG_BASE) && (length == CRASH_LOG_SIZE);
-    unlock();
-    for(uint32_t sector = first; ok && (sector <= last); sector++)
-    {
-        FLASH->CR = FLASH_CR_PSIZE_1 | FLASH_CR_SER | (sector << FLASH_CR_SNB_Pos);
-        FLASH->CR |= FLASH_CR_STRT;
-        __DSB();
-        ok = wait_done();
-    }
-    lock();
+    const bool dual = flash_two_banks();
+    const bool ok = (address == CRASH_LOG_BASE) && (length == CRASH_LOG_SIZE) &&
+                    flash_erase_sectors(dual ? 4u : 2u, dual ? 4u : 3u);
+    drop_cache();
     return ok;
 }
 
-static bool flash_program(uint32_t address, const uint32_t *words, uint32_t count)
+static bool program(uint32_t address, const uint32_t *words, uint32_t count)
 {
-    volatile uint32_t *target = (volatile uint32_t *)(uintptr_t)address;
     bool ok = in_log(address, count * 4u);
-    unlock();
-    while(ok && (count-- != 0u))
-    {
-        FLASH->CR = FLASH_CR_PSIZE_1 | FLASH_CR_PG;
-        *target++ = *words++;
-        __DSB();
-        ok = wait_done();
-    }
-    lock();
+    for(; ok && (count != 0u); count--, address += 4u) ok = flash_write_word(address, *words++, true);
+    drop_cache();
     return ok;
 }
 
-static const uint8_t *flash_map(uint32_t address) { return (const uint8_t *)(uintptr_t)address; }
+static const uint8_t *map(uint32_t address) { return (const uint8_t *)(uintptr_t)address; }
 
 const crash_flash_t *crash_flash(void)
 {
-    static const crash_flash_t flash = { flash_map, flash_erase, flash_program };
+    static const crash_flash_t flash = { map, erase, program };
     return &flash;
 }
 uint32_t crash_image_crc(void)

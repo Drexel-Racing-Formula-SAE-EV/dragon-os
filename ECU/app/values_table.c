@@ -4,6 +4,7 @@
 #include "app/fault_flags.h"
 #include "app/logging/ecu_crash.h"
 #include "app/logging/ecu_event_log.h"
+#include "platform/health/task_stack.h"
 #include "platform/link/board_values.h"
 
 /* ---- Bench only, DER_BENCH_HOLDS. What they may not hide is in cool_task.c. ---- */
@@ -54,7 +55,7 @@ static uint32_t stack(uint8_t which)
                                    app.cool_task, app.cli_task, app.acc_task, app.dashboard_task, app.logger_task,
                                    app.can_rx_task };
     const TaskHandle_t task = tasks[which];
-    return (task == NULL) ? 0u : (uint32_t)uxTaskGetStackHighWaterMark(task) * sizeof(StackType_t);
+    return task_stack_free(task) * (uint32_t)sizeof(StackType_t);
 }
 
 #define NM(n, v)     DER_VALUE(n, "Nm", 0.1f, v)

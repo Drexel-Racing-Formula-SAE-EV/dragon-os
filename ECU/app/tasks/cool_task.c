@@ -8,11 +8,30 @@
 #include "config/ecu_config.h"
 #include "board/sensors.h"
 #include "logic/cooling/cooling_control.h"
+#include "app/logging/ecu_rtos_log.h"
+#include "app/logging/event_save.h"
+#include "platform/health/task_stack.h"
 #include "platform/health/task_wait.h"
 
 #include <math.h>
 
 #define ADC3_MUTEX_TIMEOUT_MS 10u
+
+/* One task per cycle, all of them in 2.6 s. Only shown and logged. The idle task has a small
+ * stack of its own size and isn't checked. */
+static void check_stack(app_data_t *data)
+{
+    static task_stack_state_t state;
+    static uint8_t i;
+    TaskHandle_t task[ECU_LOG_TASKS];
+    ecu_rtos_log_tasks(data, task);
+    if((task[i] != NULL) && (task[i] != xTaskGetIdleTaskHandle()))
+    {
+        task_stack_note(&state, i, task_stack_free(task[i]), (task_stack_limit_t){ .warn = ECU_STACK_LOW_WORDS });
+        data->stack_low = state.warn;
+    }
+    i = (uint8_t)((i + 1u) % ECU_LOG_TASKS);
+}
 
 void cool_task_fn(void *arg);
 
@@ -194,6 +213,8 @@ void cool_task_fn(void *arg)
         data->coolant_pump_flags = pump_command.flags;
         taskEXIT_CRITICAL();
 
+        check_stack(data);
+        event_save_poll(data, HAL_GetTick());
         (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / COOL_FREQ));
     }
 }

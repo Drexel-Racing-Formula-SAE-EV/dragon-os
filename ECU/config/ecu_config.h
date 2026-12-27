@@ -435,9 +435,11 @@
 #define ECU_OUTPUTS_INHIBITED (ECU_BUILD_PROFILE != ECU_BUILD_PROFILE_VEHICLE)
 #define ECU_ENABLE_IWDG       (ECU_BUILD_PROFILE == ECU_BUILD_PROFILE_VEHICLE)
 
-/* Approx. 2 s at the nominal 32 kHz LSI: /64, reload 999. */
-#define ECU_IWDG_PRESCALER_REGISTER 4u
-#define ECU_IWDG_RELOAD_REGISTER    999u
+/* At the nominal 32 kHz of the watchdog's own clock. */
+#define ECU_WATCHDOG_MS       2000u
+
+/* 256 bytes that a task never used. Less is shown and logged, nothing else. */
+#define ECU_STACK_LOW_WORDS   64u
 
 /* Discrete input semantics after the external interface circuitry. */
 /* Only for the inverting interface on the 60S car.

@@ -13,7 +13,8 @@
 
 #include "app/app.h"
 #include "app/logging/ecu_pin_log.h"
-#include "platform/health/late_timer.h"
+#include "app/logging/event_save.h"
+#include "platform/hw/watchdog.h"
 #include "app/tasks/bse_task.h"
 #include "app/tasks/rtd_task.h"
 #include "app/tasks/error_task.h"
@@ -78,20 +79,14 @@ void ecu_force_safe_outputs(void)
 void ecu_watchdog_init(void)
 {
 #if ECU_ENABLE_IWDG
-    IWDG->KR = 0x5555u; /* Enable PR/RLR writes. */
-    IWDG->PR = ECU_IWDG_PRESCALER_REGISTER;
-    IWDG->RLR = ECU_IWDG_RELOAD_REGISTER;
-    IWDG->KR = 0xAAAAu; /* Load the counter. */
-    IWDG->KR = 0xCCCCu; /* Start; cannot be stopped until reset. */
-    late_timer_start(((ECU_IWDG_RELOAD_REGISTER + 1u) * 64u) / 32u);
+    watchdog_start_now(ECU_WATCHDOG_MS);
 #endif
 }
 
 void ecu_watchdog_refresh(void)
 {
 #if ECU_ENABLE_IWDG
-    IWDG->KR = 0xAAAAu;
-    late_timer_fed();
+    watchdog_feed();
 #endif
 }
 
@@ -99,6 +94,7 @@ void app_create()
 {
 	ecu_force_safe_outputs();
 	ecu_crash_start(app.reset_cause, crash_flash());
+	event_save_start();
 	app.throttle = 0;
 	app.brake = 0;
 

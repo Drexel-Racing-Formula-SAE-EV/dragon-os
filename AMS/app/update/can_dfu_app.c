@@ -61,7 +61,7 @@ void can_dfu_app_on_frame_isr(const uint8_t d[8])
 
 void can_dfu_app_poll(app_data_t *data)
 {
-    if(!AMS_ENABLE_IWDG) IWDG->KR = 0xAAAAu; /* started by the bootloader for a new image */
+    if(!AMS_ENABLE_IWDG) watchdog_feed_any(); /* started by the bootloader for a new image */
     s_loaded_tick = ams_safety_tick_now();
     s_loaded = data->current_valid && (fabsf(data->current) > CAN_DFU_MAX_CURRENT_A);
     if(s_request)

@@ -12,10 +12,14 @@
 
 #include "app/cli/cli_internal.h"
 #include "app/logging/ecu_crash.h"
+#include "app/logging/event_save.h"
+#include "platform/health/event_flash.h"
+#include "platform/health/task_stack.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "cmsis_os.h"
 #include <stdio.h>
+#include <string.h>
 #include "board/stm32f767.h"
 
 int get_status(int argc, char *argv[])
@@ -123,7 +127,7 @@ int get_can_status(int argc, char *argv[])
 
 static unsigned long task_stack_words(TaskHandle_t task)
 {
-    return (task == NULL) ? 0u : (unsigned long)uxTaskGetStackHighWaterMark(task);
+    return task_stack_free(task);
 }
 
 int get_task_status(int argc, char *argv[])
@@ -149,6 +153,9 @@ int get_task_status(int argc, char *argv[])
 	         task_stack_words(data->acc_task),
 	         task_stack_words(data->dashboard_task),
 	         task_stack_words(data->logger_task));
+	cli_printline(cli, outline);
+	snprintf(outline, CLI_LINESZ, "STACK low (under %u words): 0x%lX", (unsigned)ECU_STACK_LOW_WORDS,
+	         (unsigned long)data->stack_low);
 	cli_printline(cli, outline);
 	const uint8_t stopped = data->side_tasks_stopped;
 	snprintf(outline, CLI_LINESZ, "STOPPED, used more than 800 ms of a second:%s%s%s%s",
@@ -284,6 +291,25 @@ int get_faults(int argc, char *argv[])
 	return 0;
 }
 
+static int saved_events(void)
+{
+	event_page_t page;
+	uint32_t pages = 0u;
+	for(; (pages < EVENT_PAGES_SHOWN) && event_store_read(event_flash(), pages, &page); pages++)
+	{
+		for(uint8_t i = page.count; i != 0u; i--)
+		{
+			event_save_text(&page, i - 1u, outline, CLI_LINESZ);
+			cli_printline(cli, outline);
+		}
+	}
+	snprintf(outline, CLI_LINESZ, "%s, newest first; not saved in this run: %lu%s",
+	         (pages != 0u) ? "events in flash" : "no events in flash",
+	         (unsigned long)event_flash_lost(), event_flash_full() ? ", no room until the next start" : "");
+	cli_printline(cli, outline);
+	return 0;
+}
+
 /* Tools/logs/read_crash.py turns pc and lr into a file and line. */
 int crash(int argc, char *argv[])
 {
@@ -291,8 +317,7 @@ int crash(int argc, char *argv[])
 	crash_calls_t calls;
 	uint32_t shown = 0u;
 	bool is_new;
-	(void)argc;
-	(void)argv;
+	if((argc > 1) && !strcmp(argv[1], "events")) return saved_events();
 	while((shown < CRASH_LOG_SHOWN) && crash_log_read(crash_flash(), shown, &record))
 	{
 		ecu_crash_text(&record, outline, CLI_LINESZ);

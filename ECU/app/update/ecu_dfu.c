@@ -20,7 +20,7 @@ void ecu_dfu_poll(app_data_t *data)
 {
 #if ECU_USB_BOOT
 #if !ECU_ENABLE_IWDG
-    IWDG->KR = 0xAAAAu; /* started by the bootloader for a new image */
+    watchdog_feed_any(); /* started by the bootloader for a new image */
 #endif
     /* Car faults are not part of it: a pedal must not roll back firmware. */
     dfu_app_poll(HAL_GetTick(), !data->startup_fault && !data->can_start_pending && !data->task_heartbeat_fault,

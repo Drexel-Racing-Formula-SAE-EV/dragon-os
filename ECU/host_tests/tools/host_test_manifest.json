@@ -146,6 +146,24 @@
     "target": "STM32 build",
     "rationale": "Flash registers; identical to the AMS file."
   },
+  "platform/health/event_flash.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Flash registers; what is written comes from platform/log/event_store.c, which is tested on a PC."
+  },
+  "platform/hw/watchdog.c": {
+    "status": "host-executed",
+    "target": "platform/host_tests watchdog_test"
+  },
+  "platform/log/event_store.c": {
+    "status": "host-executed",
+    "target": "platform/host_tests event_store_test"
+  },
+  "app/logging/event_save.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Hands the event log to platform/log/event_store.c."
+  },
   "app/update/dfu_sender.c": {
     "status": "target-and-static",
     "target": "core-host-syntax/headless-build",

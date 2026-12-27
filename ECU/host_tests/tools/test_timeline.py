@@ -19,7 +19,7 @@ source = (ROOT / "ECU/app/logging/ecu_event_log.c").read_text()
 ids = re.findall(r"EV_\w+", re.sub(r"/\*.*?\*/", "", source.split("typedef enum")[1].split("EV_AMS_BLOCKER")[0], flags=re.S))
 names = dict(re.findall(r"\[(EV_\w+)\] = \{\"(\w+)\"", source))
 blockers = re.findall(r'"(\w+)"', source.split("blocker[AMS_BLOCKERS] = {")[1].split("};")[0])
-assert tuple(names[i] for i in ids) + tuple(blockers) == timeline.ECU_EVENTS
+assert tuple(names[i] for i in ids) + tuple(blockers) + ("STACK_LOW",) == timeline.ECU_EVENTS
 
 with tempfile.TemporaryDirectory() as td:
     folder = Path(td)

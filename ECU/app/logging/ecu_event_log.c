@@ -40,7 +40,8 @@ typedef enum
     EV_ECU_SUPPLY_DIP, EV_AMS_SUPPLY_DIP, EV_LOGGER_CRASH, EV_SIDE_TASK_STOPPED,
     EV_PIN_INVERTER, EV_PIN_IMD, EV_PIN_BMS, EV_PIN_BSPD, /* as ecu_pin_t */
     EV_AMS_BLOCKER, /* and one for each bit */
-    EV_COUNT = EV_AMS_BLOCKER + AMS_BLOCKERS
+    EV_STACK_LOW = EV_AMS_BLOCKER + AMS_BLOCKERS,   /* new ones go here: old logs keep their numbers */
+    EV_COUNT
 } event_id_t;
 
 /* After how long each one shut the car down (shutdown circuit, or no torque until
@@ -208,7 +209,7 @@ void ecu_event_log_init(void)
 
 static uint32_t shut_down_after(uint8_t id)
 {
-    return (id < (uint8_t)EV_AMS_BLOCKER) ? event[id].shut_down_ms : 0u;
+    return (id < (uint8_t)EV_AMS_BLOCKER) ? event[id].shut_down_ms : (id < (uint8_t)EV_STACK_LOW) ? 0u : NEVER;
 }
 
 static bool cuts_torque(uint8_t id)
@@ -339,6 +340,7 @@ void ecu_event_log_sample(const app_data_t *app, uint32_t stuck_tasks, uint32_t 
     /* 1 command line, 2 accelerometer, 4 dashboard, 8 logger (which cannot write it). */
     update(EV_SIDE_TASK_STOPPED, app->side_tasks_stopped != side_tasks_seen, app->side_tasks_stopped, now);
     side_tasks_seen = app->side_tasks_stopped;
+    update(EV_STACK_LOW, app->stack_low != 0u, (int32_t)app->stack_low, now);
     for(uint8_t bit = 0u; bit < AMS_BLOCKERS; bit++)
     {
         /* Place and number of the cell, thermistor or chip, then the AMS's reason. */
@@ -404,7 +406,8 @@ void ecu_event_log_repeat_active(void)
 const char *ecu_event_name(uint8_t id)
 {
     return (id < (uint8_t)EV_AMS_BLOCKER) ? event[id].name :
-           (id < (uint8_t)EV_COUNT) ? blocker[id - (uint8_t)EV_AMS_BLOCKER] : "?";
+           (id < (uint8_t)EV_STACK_LOW) ? blocker[id - (uint8_t)EV_AMS_BLOCKER] :
+           (id == (uint8_t)EV_STACK_LOW) ? "STACK_LOW" : "?";
 }
 
 void ecu_event_detail(const ecu_event_row_t *r, char *out, size_t size)
@@ -424,7 +427,7 @@ void ecu_event_detail(const ecu_event_row_t *r, char *out, size_t size)
                        r->capped ? " or more" : "", (unsigned)r->first_us, pulse);
         return;
     }
-    if((r->id < (uint8_t)EV_AMS_BLOCKER) || (kind == 0u) || (kind > 3u))
+    if((r->id < (uint8_t)EV_AMS_BLOCKER) || (r->id >= (uint8_t)EV_STACK_LOW) || (kind == 0u) || (kind > 3u))
     {
         (void)snprintf(out, size, "%s", edge[r->edge % 3u]);
         return;

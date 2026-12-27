@@ -4,7 +4,7 @@
  * Author: Mahad Faisal* (2026)
  *
  * Information only: the ERROR task looks at the flags after it has decided, and nothing reads the
- * log but the laptop. The rows are in RAM and gone after a reset. DER26-ECU has the same for the
+ * log but the laptop and event_save.h, which keeps the rows in flash. DER26-ECU has the same for the
  * ECU, app/logging/ecu_event_log.h, and writes the AMS's blockers to its SD card.
  */
 #ifndef AMS_EVENT_LOG_H

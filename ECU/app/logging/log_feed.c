@@ -10,6 +10,7 @@
 #include "app/update/ecu_ams_link.h"
 #include "platform/health/fpu_flags.h"
 #include "platform/health/task_cpu.h"
+#include "platform/health/task_stack.h"
 #include "platform/health/timeline.h"
 #include "fatfs.h"
 #include "main.h"
@@ -223,7 +224,7 @@ static void run_stats(const app_data_t *app, uint32_t now)
             .task = number, .fpu = fpu_flags_take(task),
             .cpu_permille = run_stats_permille((uint32_t)time.cycles - cycles[number], now - read_ms[number], cycles_per_ms),
             .longest_10us = run_stats_10us(time.longest, cycles_per_ms),
-            .stack_free = (uint16_t)uxTaskGetStackHighWaterMark(task) };
+            .stack_free = task_stack_free(task) };
         run_stats_task_encode(&t, payload);
         cycles[number] = (uint32_t)time.cycles;
         read_ms[number] = now;

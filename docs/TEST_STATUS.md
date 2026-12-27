@@ -55,7 +55,22 @@ The number that tells whether two boards have the same list changed once with th
 
 Still by hand: the fault snapshot 0x6CB, which is a stream of bits, and the IDs in `ECU/drivers/ams_link/ams.h` and `Tools/dashboard_logger`.
 
+## Timers, watchdog, events in flash, free stack
+
+Passed on a PC: the tests of `platform/host_tests`, `make ci` of both boards, the kernel tests, all 6 presets and the ECU bench build. Both fault rigs give the same output as before: 1,217 runs in 7 builds (AMS wheels-up, drive, relaxed; ECU wheels-up, drive, current model, relaxed). The rigs don't run the flash writes or the ECU cooling task.
+
+On the bench:
+
+- [ ] Watchdog: `tasks` and the crash list are quiet for 10 minutes, then halt one task on each board: it resets after 2 s (ECU) and 5 s (AMS)
+- [ ] AMS: cause a fault, wait 5 s, switch the power off and on: `fault events` lists it with the earlier run
+- [ ] ECU without SD card: the same with `crash events`. With a card that logs, nothing new is there
+- [ ] ECU: `crash events` after `ams flash` of a drive image, and `ams flash` after 20 power cycles without a card: the image is still good
+- [ ] No late cycles in the timing log while events are written
+- [ ] `tasks` on the ECU: no low stack, no `STACK_LOW` in EVT###.CSV
+
 ## Small differences from the separate repositories
+
+- Both boards keep their events in flash at 0x081E0000 now. A start that has to erase the place takes up to 4 s longer. That is rare: only when the place is nearly full.
 
 - ECU command line: up to 4 lines wait while a command runs. A line that is too long or has control characters is dropped whole, not cut. After a serial error the damaged line is dropped.
 - ECU pump PWM is calculated in double, so it can move by 1 of 60,000 steps.

@@ -11,17 +11,17 @@
 #include "app/diagnostics/ams_rtos_diag.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "platform/health/task_stack.h"
 
 static uint32_t g_host_heap_free = 8192u;
 static uint32_t g_host_heap_min = 4096u;
 static uint16_t g_host_stack_hw[AMS_RTOS_TASK_COUNT];
 
 #undef taskDISABLE_INTERRUPTS
-#undef uxTaskGetStackHighWaterMark
 #define taskDISABLE_INTERRUPTS() ((void)0)
 #define xPortGetFreeHeapSize() g_host_heap_free
 #define xPortGetMinimumEverFreeHeapSize() g_host_heap_min
-#define uxTaskGetStackHighWaterMark(handle) g_host_stack_hw[i]  /* task i of the loop */
+#define task_stack_free(handle) ((void)(handle), g_host_stack_hw[i])  /* task i of the loop */
 #include "app/diagnostics/ams_rtos_diag.c"
 
 void ams_rtos_host_set_heap(uint32_t free_bytes, uint32_t min_ever_free_bytes)

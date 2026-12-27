@@ -11,6 +11,8 @@
 */
 
 #include "app/cli/cli_internal.h"
+#include "app/diagnostics/event_save.h"
+#include "platform/health/event_flash.h"
 #include "platform/log/reg_check.h"
 #include "app/tasks/error_task.h"
 #include <stdio.h>
@@ -270,6 +272,25 @@ int get_faults(int argc, char *argv[])
             return ret;
         }
 
+        if(!strcmp(argv[1], "events"))
+        {
+            event_page_t page;
+            uint32_t pages = 0u;
+            for(; (pages < EVENT_PAGES_SHOWN) && event_store_read(event_flash(), pages, &page); pages++)
+            {
+                for(uint8_t i = page.count; i != 0u; i--)
+                {
+                    event_save_text(&page, i - 1u, outline, CLI_LINESZ);
+                    ret |= cli_printline(cli, outline);
+                }
+            }
+            snprintf(outline, CLI_LINESZ, "%s, newest first; not saved in this run: %lu%s",
+                     (pages != 0u) ? "events in flash" : "no events in flash",
+                     (unsigned long)event_flash_lost(), event_flash_full() ? ", no room until the next start" : "");
+            ret |= cli_printline(cli, outline);
+            return ret;
+        }
+
         if(!strcmp(argv[1], "fuse"))
         {
             if((argc >= 3) && (argv[2] != NULL) && !strcmp(argv[2], "clear"))
@@ -400,7 +421,7 @@ int get_faults(int argc, char *argv[])
         }
 #endif
 
-        ret |= cli_printline(cli, "Usage: fault [resetcause|panic|crashes|fuse|fuse clear|log|log clear]");
+        ret |= cli_printline(cli, "Usage: fault [resetcause|panic|crashes|events|fuse|fuse clear|log|log clear]");
         return ret;
     }
 
