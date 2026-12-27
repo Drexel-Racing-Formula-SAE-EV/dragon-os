@@ -12,6 +12,10 @@
  *   0x08180000  384K  AMS image loaded by ST-LINK for `ams flash`
  * AMS only:
  *   0x08180000  256K  timelines, AMS/app/update/timeline_flash.h
+ * Both boards:
+ *   0x081E0000  128K  events, platform/log/event_store.h. Not on a sector boundary with one
+ *                     bank: sector 11 starts at 0x081C0000, so a large AMS image loaded by
+ *                     ST-LINK erases the ECU's events
  */
 #ifndef DFU_SHARED_H
 #define DFU_SHARED_H

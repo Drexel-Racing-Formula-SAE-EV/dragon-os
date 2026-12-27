@@ -137,6 +137,7 @@ int main(void)
   HAL_RCC_EnableCSS();
   ams_safety_store_last_crash(crash_flash());
   timeline_flash_start();
+  event_save_start();
 
   /* USER CODE END SysInit */
 

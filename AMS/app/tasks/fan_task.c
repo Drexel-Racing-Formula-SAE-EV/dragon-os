@@ -219,6 +219,7 @@ void fan_task_fn(void *argument)
          * temperature task cannot compensate for a fan task that stopped
          * executing, so publish an independent supervisor heartbeat. */
         ams_heartbeat_kick(data, AMS_HEARTBEAT_FAN, osKernelGetTickCount());
+        event_save_poll(data->bms_state, entry);
         timeline_flash_poll(data->bms_state);
 #if AMS_CURRENT_STREAM
         static uint32_t cycle;

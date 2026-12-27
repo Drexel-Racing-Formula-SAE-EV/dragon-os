@@ -8,6 +8,7 @@
 #include "cmsis_os.h"
 
 #include "logic/faults/ams_safety.h"
+#include "platform/health/task_stack.h"
 
 extern app_data_t app;
 
@@ -221,9 +222,7 @@ void ams_rtos_diag_init(app_data_t *data)
 
 void ams_rtos_diag_update(app_data_t *data)
 {
-    uint16_t warn_mask = 0u;
-    uint16_t critical_mask = 0u;
-    uint16_t min_hw = 0xFFFFu;
+    task_stack_state_t stacks = {0};
 
     if(data == NULL)
     {
@@ -242,30 +241,18 @@ void ams_rtos_diag_update(app_data_t *data)
         data->rtos_stack_config_words[i] = g_stack_words[i];
         if(handle != NULL)
         {
-            UBaseType_t raw_hw = uxTaskGetStackHighWaterMark(handle);
-            hw = (raw_hw > 0xFFFFu) ? 0xFFFFu : (uint16_t)raw_hw;
-            if(hw < min_hw)
-            {
-                min_hw = hw;
-            }
-            if(hw < ams_rtos_task_stack_warn_words(id))
-            {
-                warn_mask |= AMS_RTOS_TASK_BIT(id);
-            }
-            if(hw < ams_rtos_task_stack_critical_words(id))
-            {
-                critical_mask |= AMS_RTOS_TASK_BIT(id);
-            }
+            hw = task_stack_free(handle);
+            task_stack_note(&stacks, i, hw, (task_stack_limit_t){
+                .warn = ams_rtos_task_stack_warn_words(id),
+                .critical = ams_rtos_task_stack_critical_words(id) });
         }
 
         data->rtos_stack_high_water_words[i] = hw;
     }
 
-    if(min_hw == 0xFFFFu)
-    {
-        min_hw = 0u;
-    }
-
+    const uint16_t min_hw = stacks.least;
+    const uint16_t warn_mask = (uint16_t)stacks.warn;
+    uint16_t critical_mask = (uint16_t)stacks.critical;
     data->rtos_min_stack_high_water_words = min_hw;
     data->rtos_stack_warn_mask = warn_mask;
     data->rtos_stack_critical_mask = critical_mask;

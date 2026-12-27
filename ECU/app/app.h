@@ -272,6 +272,7 @@ typedef struct {
 	TaskHandle_t dashboard_task;
 	TaskHandle_t cool_task;
 	TaskHandle_t logger_task;
+	volatile uint32_t stack_low;		/* bit per task of ecu_rtos_log_tasks(), cool_task.c */
 	volatile uint8_t side_tasks_stopped;	/* bit per side_task_t, side_task_guard.h */
 	lock_wait_t adc3_wait;
 } app_data_t;
