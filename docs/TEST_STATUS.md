@@ -2,18 +2,18 @@
 
 As of 2026-12-27. The AMS and ECU firmware have previously undergone hardware bring-up and bench testing in their original repositories. The newly consolidated gimmick-os revision has passed software regression testing and CI, with integrated hardware validation pending. Until then, the car's firmware comes from DER26-AMS and DER26-ECU.
 
-## Passed on a PC, before the shared CAN driver was added
+## Passed on a PC, with all parts and the shared CAN driver
 
-- `make ci` of `AMS/host_tests` and `ECU/host_tests`, and all tests of `platform/host_tests`
+- `make ci` of `AMS/host_tests` and `ECU/host_tests` with both CAN fuzz tests, and all tests of `platform/host_tests`
 - Both boards on the real FreeRTOS kernel with an emulated processor, `platform/host_tests/kernel/run.sh`
+- The CAN driver as ARM code in an emulated chip, `platform/host_tests/can/emulate.py`, 20 scenarios
 - AMS fault rig against the code before sharing: 142 runs in each of 3 builds (wheels-up, relaxed, drive), the same output in all
-- Release builds: AMS wheels-up-60s, ECU wheels-up-60s and drive-60s
+- ECU fault rig against tag `platform-base`: 298 runs in each of 10 builds, every inverter message the same
+- Release builds of all 6 presets and the ECU bench build
+- Structure and layer checks
 
 ## Still to run on the consolidated revision
 
-- [ ] ECU fault rig against the code before sharing, for all parts together. The sensor and output part alone was the same.
-      `python3 ECU/host_tests/rig/compare_builds.py <DER26-ECU style checkout of tag platform-base>/ECU ECU`
-- [ ] The other build presets with all parts together
 - [ ] The CubeIDE projects after the folder changes
 - [ ] CI on GitHub for this repository, and a release
 
@@ -29,18 +29,11 @@ On a board:
 
 ## Shared CAN driver and generated messages
 
-Both boards use `platform/can` now, and the ECU and AMS pack and read their messages with code generated from `can/messages.toml`. The code compiles in all 6 build presets, and all PC tests and both fault rigs compile. **None of the tests have run on this combination.** Before it goes on the car, it needs the PC tests and a bench run.
-
-Passed on earlier versions only: `can_test` on a PC and in an emulated chip, before the AMS moved over, and the ECU driver tests, before the last message changes.
+Both boards use `platform/can` now, and the ECU and AMS pack and read their messages with code generated from `can/messages.toml`. Before it goes on the car, it needs a bench run.
 
 On a PC:
 
-- [ ] `make -C platform/host_tests`, which now has `can_test`, and `can_test` in the emulated chip
-- [ ] `make ci` in `AMS/host_tests` and `ECU/host_tests`. The CAN tests on both boards are rewritten for the new driver, so a failure can be in the test
-- [ ] Both CAN fuzz tests, `make can-fuzz-test` on each board
-- [ ] Both fault rigs against tag `platform-base`. The output has to be the same
 - [ ] Generated messages against the old hand-written code, byte for byte: 0x684 to 0x68A, 0x6F0, cell info, chip resets
-- [ ] `ci/scripts/check_layers.py` and `check_project_structure.sh`
 
 On the bench, both boards on one bus:
 
