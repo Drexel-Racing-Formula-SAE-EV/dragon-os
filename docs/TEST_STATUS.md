@@ -15,7 +15,7 @@ As of 2026-12-27. Nothing in this repository has run on a board yet. Until the c
 ## Not tested yet
 
 - [ ] The CubeIDE projects after the folder changes
-- [ ] CI on GitHub for this repository, and a release
+- [ ] A release from GitHub. Its CI passes since 1017e28
 
 On a board:
 
