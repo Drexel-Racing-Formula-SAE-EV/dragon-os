@@ -38,6 +38,8 @@ can_h = read("drivers/canbus.h")
 can_c = read("drivers/canbus.c")
 can_task = read("app/tasks/canbus_task.c")
 isr = read("board/Core/Src/stm32f7xx_it.c")
+chip = read("../platform/can/can_f7.c")
+chip_h = read("../platform/can/can.h")
 logger = read("app/logging/ecu_data_logger.c")
 cli = "\n".join(
     read(rel)
@@ -118,22 +120,21 @@ if re.search(r"^\s*#\s*define\s+AMS_TELEM_CANBUS_ID\s+0x0*69[uUlL]*\b", ams, re.
 if re.search(r"^\s*#\s*define\s+AMS_ESTIMATOR_CANBUS_ID\s+0x0*421[uUlL]*\b", ams, re.M):
     raise SystemExit("FAIL estimator detail still uses high-priority ID 0x421")
 
-# CAN1 filter banks 0..13 are owned by CAN1; this implementation consumes 0..7.
-for required_text in [
-    "CANBUS_CAN1_FILTER_BANK_FIRST 0u",
-    "CANBUS_CAN1_FILTER_BANK_SPLIT 14u",
-    "CANBUS_AMS_RANGE_FILTER_BANK  CANBUS_FILTER_BANK_COUNT",
-    "filter.SlaveStartFilterBank = CANBUS_CAN1_FILTER_BANK_SPLIT",
-    "filter.FilterScale = CAN_FILTERSCALE_16BIT;\n        filter.FilterIdHigh = CANBUS_STD_ID_FILTER_VALUE(0x680u);",
-    "filter.FilterMaskIdLow = CANBUS_AMS_RANGE_MASK16",
-    "filter.FilterFIFOAssignment = CAN_RX_FIFO1",
-    "(CANBUS_STD_ID_FILTER_VALUE(0x780u) | 0x0010u | 0x0008u)",
-]:
-    if required_text not in can_c:
-        raise SystemExit(f"FAIL CAN1 filter/RTR contract missing: {required_text}")
+# CAN1 owns banks 0..13. Protected traffic is listed in FIFO0, detail gets
+# the FIFO1 range, and the range mask requires a standard data frame.
+if macro(chip, "BANKS") != 14 or "BANKS << CAN_FMR_CAN2SB_Pos" not in chip:
+    raise SystemExit("FAIL CAN1 filter bank split must remain at 14")
+if "CAN_FILTER_RANGE(1u, 0x680u, 0x780u)" not in can_c:
+    raise SystemExit("FAIL AMS detail range must remain in FIFO1")
+if "(CAN_FILTER_ID(mask) | 0x18u)" not in chip_h:
+    raise SystemExit("FAIL standard CAN filter range accepts extended or remote frames")
+for name in required_names + ["AMS_ECU_CURRENT_DIAG_CANBUS_ID", "AMS_ECU_FAST_CURRENT_CANBUS_ID",
+                             "DER26_POWER_STRATEGY_ID", "DER26_POWER_BINDINGS_ID"]:
+    if not any(name in filters for filters in re.findall(r"CAN_FILTER_LIST\(0u,([^)]*)\)", can_c)):
+        raise SystemExit(f"FAIL protected CAN ID {name} must be listed in FIFO0")
 
 can_rx = read("app/tasks/can_rx_task.c")
-if "frame.is_remote = (rx_header.RTR != CAN_RTR_DATA)" not in isr or "rx_remote_count++" not in can_rx:
+if "frame.is_remote = rx.remote" not in isr or "rx_remote_count++" not in can_rx:
     raise SystemExit("FAIL ECU CAN receive lacks explicit software RTR rejection/counting")
 
 # CM200 final commit wait must be finite at both supported bitrates.
@@ -145,12 +146,12 @@ if "cm200_command_torque_0p1nm = 0" not in can_task:
     raise SystemExit("FAIL CM200 wait expiry lacks local fail-zero state")
 
 # Mailbox enqueue is not a physical commit. The torque-clamp state and rolling
-# counter may advance only after the bxCAN TX-complete callback retires the
-# tracked mailbox token.
+# counter may advance only after the interrupt retires the tracked mailbox token.
 for required_text in [
     "CANBUS_CM200_TX_COMPLETE_TIMEOUT_MS 4u",
     "canbus_transmit_ready_tracked", "canbus_wait_tx_complete",
-    "canbus_tx_complete_isr", "canbus_tx_abort_isr",
+    "canbus_events_isr", "can_tx_results(events, done)",
+    "message_done_isr(dev, &done[i])", "dev->tx_done.result == CAN_SENT",
 ]:
     if required_text not in (can_h + can_c + can_task + isr):
         raise SystemExit(f"FAIL true CM200 TX completion contract missing: {required_text}")
@@ -160,22 +161,19 @@ commit_pos = can_task.find("ecu_torque_clamp_note_hardware_commit", complete_pos
 counter_pos = can_task.find("cm200_rolling_counter =", complete_pos)
 if not (0 <= enqueue_pos < complete_pos < commit_pos < counter_pos):
     raise SystemExit("FAIL torque/counter state advances before actual TX completion")
-for callback in [
-    "HAL_CAN_TxMailbox0CompleteCallback", "HAL_CAN_TxMailbox1CompleteCallback",
-    "HAL_CAN_TxMailbox2CompleteCallback", "HAL_CAN_TxMailbox0AbortCallback",
-    "HAL_CAN_TxMailbox1AbortCallback", "HAL_CAN_TxMailbox2AbortCallback",
-]:
-    if callback not in isr:
-        raise SystemExit(f"FAIL bxCAN callback missing: {callback}")
+for interrupt in ("TX", "RX0", "RX1", "SCE"):
+    if not re.search(rf"void CAN1_{interrupt}_IRQHandler\(void\)\s*{{[^}}]*can_irq\(\);", isr):
+        raise SystemExit(f"FAIL CAN1 {interrupt} interrupt does not drain CAN events")
+if "can_events()" not in isr or "canbus_events_isr(canbus, &events, error_code)" not in isr:
+    raise SystemExit("FAIL CAN1 interrupts do not pass the hardware completion to the CAN bus driver")
 
-# Feedback must be observational and non-blocking: immediate mailbox check + direct enqueue.
+# Feedback is observational and non-blocking, using the gap after torque.
 feedback_start = can_task.find("static void canbus_try_send_ams_feedback")
 feedback_end = can_task.find("TaskHandle_t canbus_task_start", feedback_start)
 if feedback_start < 0 or feedback_end < 0:
     raise SystemExit("FAIL ECU->AMS feedback implementation missing")
 feedback = can_task[feedback_start:feedback_end]
 for required_text in [
-    "HAL_CAN_GetTxMailboxesFreeLevel",
     "feedback_tx_deferred_count",
     "canbus_send_after_torque",
     "AMS_ECU_DIAG_FEEDBACK_CAN_ID",
@@ -185,7 +183,13 @@ for required_text in [
 if "canbus_wait_tx_ready" in feedback or "osDelay" in feedback or "taskYIELD" in feedback:
     raise SystemExit("FAIL ECU->AMS observability feedback contains a blocking/waiting TX path")
 
-gap = can_c[can_c.find("void canbus_after_torque_open("):can_c.find("HAL_StatusTypeDef canbus_wait_tx_complete(")]
+gap_start = can_c.find("HAL_StatusTypeDef canbus_send_after_torque(")
+gap_end = can_c.find("static void __attribute__((noinline)) load_next_isr", gap_start)
+if gap_start < 0 or gap_end < 0:
+    raise SystemExit("FAIL CAN after-torque send path missing")
+gap = can_c[gap_start:gap_end]
+if not all(word in gap for word in ("still_open(after)", "can_tx_waiting()", "load_locked(")):
+    raise SystemExit("FAIL CAN after-torque send must use only the available gap")
 if any(word in gap for word in ("canbus_wait", "osDelay", "taskYIELD", "vTaskDelay")):
     raise SystemExit("FAIL a message after the torque command waits")
 

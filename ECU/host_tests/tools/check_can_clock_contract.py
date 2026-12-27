@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the validated DER26 F767 CAN timing/clock contract."""
 from pathlib import Path
+import re
 import sys
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "ECU").resolve()
@@ -11,24 +12,48 @@ def r(rel):
         raise SystemExit(f"FAIL missing {rel}")
     return p.read_text(errors="replace")
 
-app=r("app/app.h")
-main=r("board/Core/Src/main.c")
-ioc=r("board/DER26-ECU.ioc")
+app = r("app/app.h")
+board = r("app/board.c")
+canbus = r("drivers/canbus.c")
+main = r("board/Core/Src/main.c")
+ioc = r("board/DER26-ECU.ioc")
+driver = r("../platform/can/can_f7.c")
+btr = re.search(
+    r"CAN1->BTR = \((\d+)u << CAN_BTR_SJW_Pos\) \| "
+    r"\((\d+)u << CAN_BTR_TS2_Pos\) \| \((\d+)u << CAN_BTR_TS1_Pos\) \|\s*"
+    r"\(\(CLOCK_KHZ / \(BIT_QUANTA \* c->kbps\)\) - 1u\);",
+    driver,
+)
+clock = re.search(r"^#define CLOCK_KHZ (\d+)u\b", driver, re.M)
+quanta = re.search(r"^#define BIT_QUANTA (\d+)u\b", driver, re.M)
 
 checks = {
     "default vehicle bitrate 1000 kbps": "#define DER26_CAN_BITRATE_KBPS 1000u" in app,
-    "1M prescaler 3": "#define DER26_CAN_PRESCALER 3u" in app,
-    "500k prescaler 6": "#define DER26_CAN_PRESCALER 6u" in app,
-    "250k prescaler 12": "#define DER26_CAN_PRESCALER 12u" in app,
-    "SJW 2 TQ": "#define DER26_CAN_SJW CAN_SJW_2TQ" in app,
-    "BS1 15 TQ": "#define DER26_CAN_BS1 CAN_BS1_15TQ" in app,
-    "BS2 2 TQ": "#define DER26_CAN_BS2 CAN_BS2_2TQ" in app,
-    "main prescaler macro": "hcan1.Init.Prescaler = DER26_CAN_PRESCALER" in main,
-    "main SJW macro": "hcan1.Init.SyncJumpWidth = DER26_CAN_SJW" in main,
-    "main BS1 macro": "hcan1.Init.TimeSeg1 = DER26_CAN_BS1" in main,
-    "main BS2 macro": "hcan1.Init.TimeSeg2 = DER26_CAN_BS2" in main,
-    "PLL sourced from HSE": "RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE" in main,
+    "configured bitrate reaches the shared driver": (
+        "canbus_device_init(&dev->canbus, DER26_CAN_BITRATE_KBPS)" in board
+        and ".kbps = dev->kbps" in canbus
+    ),
+    "SJW 2 TQ, BS1 15 TQ, BS2 2 TQ": btr and btr.groups() == ("1", "1", "14"),
+    "1M/500k/250k prescalers 3/6/12": (
+        clock and quanta and clock.group(1) == "54000" and quanta.group(1) == "18"
+        and all(
+            int(clock.group(1)) == prescaler * int(quanta.group(1)) * rate
+            for rate, prescaler in ((1000, 3), (500, 6), (250, 12))
+        )
+    ),
+    "HSE PLL and APB1 clock": all(setting in main for setting in (
+        "RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE",
+        "RCC_OscInitStruct.PLL.PLLM = 4;",
+        "RCC_OscInitStruct.PLL.PLLN = 216;",
+        "RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;",
+        "RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;",
+        "RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;",
+        "RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV4;",
+    )),
     "IOC HSE source": "RCC.PLLSourceVirtual=RCC_PLLSOURCE_HSE" in ioc,
+    "IOC APB1 54 MHz from 8 MHz HSE": (
+        "RCC.APB1Freq_Value=54000000" in ioc and "RCC.HSE_VALUE=8000000" in ioc
+    ),
     "IOC 1M prescaler": "CAN1.Prescaler=3" in ioc,
     "IOC SJW2": "CAN1.SJW=CAN_SJW_2TQ" in ioc,
     "IOC 1M computed rate": "CAN1.CalculateBaudRate=1000000" in ioc,

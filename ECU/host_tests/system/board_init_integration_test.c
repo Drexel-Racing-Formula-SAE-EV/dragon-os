@@ -1,6 +1,6 @@
 #include "support/fake_hal.h"
-#include "app/board.h"
-#include "config/ecu_config.h"
+#include "app/app.h"
+#include "platform/host_tests/can/bus.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -12,7 +12,6 @@ static int failures;
 #define EXPECT_EQ_U32(a,e) do{uint32_t aa=(uint32_t)(a),ee=(uint32_t)(e);if(aa!=ee){printf("FAIL %s:%d: %s=%lu expected=%lu\n",__FILE__,__LINE__,#a,(unsigned long)aa,(unsigned long)ee);failures++;}}while(0)
 
 static ADC_HandleTypeDef adc1, adc2, adc3;
-static CAN_HandleTypeDef can1;
 static I2C_HandleTypeDef i2c2;
 static RTC_HandleTypeDef rtc;
 static SPI_HandleTypeDef spi6;
@@ -29,7 +28,6 @@ void stm32f767_init(stm32f767_t *dev)
     dev->hadc1 = &adc1;
     dev->hadc2 = &adc2;
     dev->hadc3 = &adc3;
-    dev->hcan1 = &can1;
     dev->hi2c2 = &i2c2;
     dev->hrtc = &rtc;
     dev->hspi6 = &spi6;
@@ -45,6 +43,7 @@ static void test_board_init_wires_every_device(void)
 {
     board_t board;
     host_hal_reset();
+    bus_reset();
     memset(&board, 0xA5, sizeof(board));
     board_init(&board);
 
@@ -88,9 +87,11 @@ static void test_board_init_wires_every_device(void)
     EXPECT_EQ_U32(host_tim3.CCR4, 65535u);
     EXPECT_EQ_U32(host_hal.tim_pwm_calls, 2u);
 
-    EXPECT_TRUE(board.canbus.hcan == &can1);
-    EXPECT_TRUE(board.canbus.started);
-    EXPECT_TRUE(board.canbus.filters_configured);
+    EXPECT_EQ_U32(board.canbus.kbps, DER26_CAN_BITRATE_KBPS);
+    EXPECT_TRUE(board.canbus.tx_queue != NULL);
+    EXPECT_TRUE(!board.canbus.started);
+    EXPECT_TRUE(!board.canbus.filters_configured);
+    EXPECT_EQ_U32(can_state(), CAN_JOINING);
     EXPECT_TRUE(board.cli.huart == &uart3);
     EXPECT_TRUE(board.dashboard.huart == &uart7);
     EXPECT_TRUE(board.mpu6050.hi2c == &i2c2);
@@ -107,11 +108,21 @@ static void test_board_init_null_and_failed_can_start(void)
     board_init(NULL);
     board_t board;
     host_hal_reset();
-    host_hal.can_start_status = HAL_ERROR;
+    bus_reset();
+    bus_blocked(true);
     memset(&board, 0, sizeof(board));
     board_init(&board);
+    EXPECT_TRUE(!board.canbus.started);
+
+    EXPECT_TRUE(!canbus_start(&board.canbus));
     EXPECT_TRUE(board.canbus.filters_configured);
     EXPECT_TRUE(!board.canbus.started);
+    EXPECT_EQ_U32(can_state(), CAN_JOINING);
+
+    bus_blocked(false);
+    EXPECT_TRUE(canbus_start(&board.canbus));
+    EXPECT_TRUE(board.canbus.started);
+    EXPECT_EQ_U32(can_state(), CAN_ON_BUS);
 }
 
 int main(void)
@@ -120,7 +131,7 @@ int main(void)
     if(failures == 0) printf("PASS board init wires every device\n");
     int before = failures;
     test_board_init_null_and_failed_can_start();
-    if(failures == before) printf("PASS board init failure propagation\n");
+    if(failures == before) printf("PASS deferred CAN start failure and retry\n");
     if(failures != 0)
     {
         printf("BOARD INTEGRATION TEST FAILED: %d failure(s)\n", failures);

@@ -26,12 +26,6 @@ void host_hal_reset(void)
     host_hal.i2c_ready_status = HAL_OK;
     host_hal.i2c_write_status = HAL_OK;
     host_hal.i2c_read_status = HAL_OK;
-    host_hal.can_filter_status = HAL_OK;
-    host_hal.can_filter_fail_index = -1;
-    host_hal.can_start_status = HAL_OK;
-    host_hal.can_add_status = HAL_OK;
-    host_hal.can_abort_status = HAL_OK;
-    host_hal.can_free_level = 1u;
 }
 
 bool xPortIsInsideInterrupt(void)
@@ -165,66 +159,6 @@ HAL_StatusTypeDef HAL_I2C_Mem_Read(I2C_HandleTypeDef *hi2c,
     if(copy > 0u) memcpy(data, host_hal.i2c_read_data, copy);
     if(copy < len) memset(data + copy, 0, len - copy);
     return host_hal.i2c_read_status;
-}
-
-HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan,
-                                       CAN_FilterTypeDef *filter)
-{
-    (void)hcan;
-    size_t index = host_hal.can_filter_count;
-    if(index < HOST_MAX_CAN_FILTERS)
-    {
-        host_hal.can_filters[index] = *filter;
-    }
-    host_hal.can_filter_count++;
-    if(host_hal.can_filter_fail_index >= 0 &&
-       (int32_t)index == host_hal.can_filter_fail_index)
-    {
-        return HAL_ERROR;
-    }
-    return host_hal.can_filter_status;
-}
-
-HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *hcan)
-{
-    (void)hcan;
-    host_hal.can_init_calls++;
-    host_hal.can_filter_count = 0u;
-    return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *hcan)
-{
-    (void)hcan;
-    host_hal.can_start_calls++;
-    return host_hal.can_start_status;
-}
-
-uint32_t HAL_CAN_GetTxMailboxesFreeLevel(CAN_HandleTypeDef *hcan)
-{
-    (void)hcan;
-    return host_hal.can_free_level;
-}
-
-HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan,
-                                       CAN_TxHeaderTypeDef *header,
-                                       uint8_t data[], uint32_t *mailbox)
-{
-    (void)hcan;
-    host_hal.can_add_calls++;
-    host_hal.can_last_header = *header;
-    memcpy(host_hal.can_last_payload, data, sizeof(host_hal.can_last_payload));
-    if(mailbox != NULL) *mailbox = CAN_TX_MAILBOX0;
-    return host_hal.can_add_status;
-}
-
-HAL_StatusTypeDef HAL_CAN_AbortTxRequest(CAN_HandleTypeDef *hcan,
-                                        uint32_t mailbox)
-{
-    (void)hcan;
-    host_hal.can_abort_calls++;
-    host_hal.can_last_abort_mailbox = mailbox;
-    return host_hal.can_abort_status;
 }
 
 void osDelay(uint32_t ms)

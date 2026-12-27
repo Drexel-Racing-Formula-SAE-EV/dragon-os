@@ -54,8 +54,6 @@ int main(void)
     static TIM_HandleTypeDef htim = {.Instance=&host_tim5};
     static const pwm_pin_t pwm_pin = {&htim, TIM_CHANNEL_1, 65535u, PWM_KEEP};
     static const pulse_in_pin_t flow_pin = {&htim, TIM_CHANNEL_1, TIM_CHANNEL_2, 1000u};
-    CAN_HandleTypeDef hcan = {0};
-    CAN_TxHeaderTypeDef txh = {0};
     poten_t pot;
     pressure_sensor_t pressure;
     pwm_t pwm;
@@ -76,7 +74,7 @@ int main(void)
         puts("FAIL stress setup: flow");
         return 1;
     }
-    canbus_device_init(&bus, &hcan, &txh);
+    canbus_device_init(&bus, 1000u);
     ams_init(&ams);
     cm200_init(&cm);
 
