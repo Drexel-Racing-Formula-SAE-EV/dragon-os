@@ -12,7 +12,7 @@ home="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
 
 install -d /opt/der26/Tools/telemetry /opt/der26/Tools/logs /opt/der26/can
 install -m 644 "$tools"/telemetry/{telemetry.py,dbc.py,page.html} /opt/der26/Tools/telemetry/
-install -m 644 "$tools"/logs/{decode_can_log.py,plot_signals.py} /opt/der26/Tools/logs/
+install -m 644 "$tools"/logs/{decode_can_log.py,can_list.py,plot_signals.py} /opt/der26/Tools/logs/
 install -m 644 "$tools"/../can/*.dbc /opt/der26/can/
 sed -e "s|@USER@|$SUDO_USER|" -e "s|@HOME@|$home|" "$tools/telemetry/der-telemetry.service" \
   > /etc/systemd/system/der-telemetry.service

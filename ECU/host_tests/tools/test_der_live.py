@@ -55,7 +55,7 @@ assert values.values_of(0x0C0, bytes([0x2C, 1, 0, 0, 1, 1, 0, 0])) == {"ecu/torq
 assert values.values_of(0x123, bytes(8)) == {} and values.values_of(0x0C0, bytes(3)) == {}
 steps = values.values_of(0x701, bytes([0, 100, 0, 90, 0, 80, 0, 70]))
 assert steps["ecu/ecu_torque_steps/after_pedal_Nm"] == 10.0 and steps["ecu/ecu_torque_steps/after_ramp_Nm"] == 7.0, steps
-state = values._listed(0x680, bytes([1, 7, 3, 0x71, 2, 0, 4, 0]))
+state = values.listed(0x680, bytes([1, 7, 3, 0x71, 2, 0, 4, 0]))
 assert state["ams/status/bms_ok"] == 1 and state["ams/status/temp_fault"] == 1 and state["ams/status/hard_fault"] == 0, state
 assert "ecu/ecu_acceleration/x_g" not in values.values_of(0x706, b"\x80" + bytes(7)), "0x8000 is not known"
 print(f"PASS der live: {len(plot)} numbers of a log as in the decoder, {len(last)} different values")
