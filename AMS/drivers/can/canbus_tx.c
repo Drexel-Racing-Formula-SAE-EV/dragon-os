@@ -41,7 +41,7 @@ static void canbus_note_hal_load_error_locked(canbus_device_t *dev,
 
     dev->tx_last_hal_load_error_source_tag = frame->source_tag;
     dev->tx_last_hal_load_error_class = frame->tx_class;
-    /* Preserve recovery intent even when another HAL error shares this poll. */
+    /* Preserve recovery intent when other controller errors share this poll. */
     canbus_begin_settlement(dev);
 }
 
@@ -50,14 +50,6 @@ static void canbus_note_hal_load_error_locked(canbus_device_t *dev,
 static void canbus_tx_note_charger_complete_from_isr(
     const canbus_tx_mailbox_meta_t *meta);
 static void canbus_tx_abort_stale(canbus_device_t *dev);
-
-static uint8_t canbus_mailbox_index_from_mask(uint32_t mailbox)
-{
-    if(mailbox == CAN_TX_MAILBOX0) return 0u;
-    if(mailbox == CAN_TX_MAILBOX1) return 1u;
-    if(mailbox == CAN_TX_MAILBOX2) return 2u;
-    return 0xFFu;
-}
 
 static ams_can_tx_class_t canbus_classify_frame(uint32_t ide, uint32_t id)
 {
@@ -257,159 +249,64 @@ static bool canbus_tx_release_or_reloop_isr(canbus_device_t *dev)
     return reloop;
 }
 
-static void canbus_tx_fill_header(CAN_TxHeaderTypeDef *header,
-                                  const ams_can_tx_frame_t *frame)
+static void canbus_tx_hold_results(canbus_device_t *dev, bool hold)
 {
-    memset(header, 0, sizeof(*header));
-    header->IDE = frame->ide;
-    header->RTR = CAN_RTR_DATA;
-    header->DLC = frame->dlc;
-    header->TransmitGlobalTime = DISABLE;
-    if(frame->ide == CAN_ID_EXT)
-    {
-        header->ExtId = frame->id;
-    }
-    else
-    {
-        header->StdId = frame->id;
-    }
+    dev->tx_results_held = hold;
+    can_hold_results(hold);
 }
 
-static bool canbus_tx_tme_irq_disable(canbus_device_t *dev)
+HAL_StatusTypeDef canbus_abort_mailboxes(canbus_device_t *dev, uint32_t mask)
 {
-    if((dev == NULL) || (dev->hcan == NULL))
+    if(!dev->initialized || !dev->notification_active ||
+       mask == 0u || (mask & ~CANBUS_ALL_MAILBOXES) != 0u)
     {
-        return false;
-    }
-    if(HAL_CAN_DeactivateNotification(dev->hcan, CAN_IT_TX_MAILBOX_EMPTY) != HAL_OK)
-    {
-        canbus_increment_u32_sat(&dev->tx_irq_mask_error_count);
-        canbus_begin_settlement(dev);
-        return false;
-    }
-    return true;
-}
-
-static bool canbus_tx_tme_irq_restore(canbus_device_t *dev)
-{
-    if((dev == NULL) || (dev->hcan == NULL))
-    {
-        return false;
-    }
-    if(HAL_CAN_ActivateNotification(dev->hcan, CAN_IT_TX_MAILBOX_EMPTY) != HAL_OK)
-    {
-        canbus_increment_u32_sat(&dev->tx_irq_mask_error_count);
-        /* Losing mailbox-complete notification would strand scheduler state.
-         * Stop application TX; task-context recovery/manual service can safely
-         * re-arm the controller instead of continuing half-observed. */
-        canbus_begin_settlement(dev);
-        return false;
-    }
-    return true;
-}
-
-static void canbus_tx_load_failed_locked(canbus_device_t *dev,
-                                         const ams_can_tx_token_t *token,
-                                         const ams_can_tx_frame_t *frame)
-{
-    ams_can_tx_load_failed(&dev->tx_scheduler, token);
-    canbus_note_hal_load_error_locked(dev, frame);
-}
-
-/* TSR completion bits are write-one-to-clear. Never read/modify/write TSR
- * when requesting an abort, even with TX interrupts masked. */
-static uint32_t canbus_abort_command(uint32_t mask)
-{
-    uint32_t command = 0u;
-    if(mask & CAN_TX_MAILBOX0) command |= CAN_TSR_ABRQ0;
-    if(mask & CAN_TX_MAILBOX1) command |= CAN_TSR_ABRQ1;
-    if(mask & CAN_TX_MAILBOX2) command |= CAN_TSR_ABRQ2;
-    return command;
-}
-
-HAL_StatusTypeDef canbus_abort_mailboxes(CAN_HandleTypeDef *hcan, uint32_t mask)
-{
-    uint32_t command = canbus_abort_command(mask);
-    if(command == 0u) return HAL_ERROR;
-#if AMS_HOST_TEST
-    return HAL_CAN_AbortTxRequest(hcan, mask);
-#else
-    if(hcan->Instance == NULL ||
-       (hcan->State != HAL_CAN_STATE_LISTENING && hcan->State != HAL_CAN_STATE_READY))
         return HAL_ERROR;
-    hcan->Instance->TSR = command;
+    }
+    can_cancel((uint8_t)mask);
     return HAL_OK;
-#endif
 }
 
 bool canbus_hardware_busoff(const canbus_device_t *dev)
 {
-#if AMS_HOST_TEST
-    /* The existing synchronous host harness has no register instance. */
-    if(dev->hcan->Instance == NULL)
-    {
-        return false; /* Synchronous legacy harness has no hardware BOFF. */
-    }
-#endif
-    return (dev->hcan->Instance->ESR & CAN_ESR_BOFF) != 0u;
+    return dev->notification_active && (can_state() == CAN_BUS_OFF);
 }
 
-/* HAL_CAN_AddTxMessage chooses from hardware-empty mailboxes alone. A mailbox
- * can become empty before its completion callback retires the old token, even
- * between a task-side check and HAL's TSR read. Select one fixed mailbox using
- * BOTH hardware flags and software ownership, then write that exact mailbox.
- * The register encoding is the same as the bundled STM32F7 HAL. */
+/* A free mailbox has no scheduler owner and no controller result awaiting dispatch. */
 static HAL_StatusTypeDef canbus_tx_add_owned(canbus_device_t *dev,
-                                            const CAN_TxHeaderTypeDef *header,
-                                            const uint8_t data[8],
-                                            uint32_t *mailbox)
+                                            const ams_can_tx_frame_t *frame,
+                                            uint8_t *index)
 {
-#if AMS_HOST_TEST
-    if(dev->hcan->Instance == NULL)
-    {
-        return HAL_CAN_AddTxMessage(dev->hcan, header, data, mailbox);
-    }
-#endif
-    if(HAL_CAN_GetState(dev->hcan) != HAL_CAN_STATE_LISTENING)
+    if(!dev->started || !dev->notification_active || frame->dlc > DATALEN)
     {
         return HAL_ERROR;
     }
-    if(dev->tx_phase != CANBUS_TX_RUNNING || canbus_hardware_busoff(dev))
+    if(dev->tx_phase != CANBUS_TX_RUNNING || can_state() != CAN_ON_BUS)
     {
         return HAL_BUSY;
     }
-    uint32_t tsr = dev->hcan->Instance->TSR;
-    for(uint8_t i = 0u; i < 3u; i++)
+
+    can_frame_t wire = {
+        .id = frame->id, .dlc = frame->dlc, .ext = frame->ide == CAN_ID_EXT,
+    };
+    memcpy(wire.data, frame->data, sizeof(wire.data));
+    const uint8_t busy = can_busy();
+    for(uint8_t i = 0u; i < CAN_MAILBOXES; i++)
     {
-        if((dev->tx_mailbox_meta[i].state != CANBUS_TX_MB_FREE) ||
-           ((tsr & (CAN_TSR_TME0 << i)) == 0u) ||
-           ((tsr & (CAN_TSR_RQCP0 << (8u * i))) != 0u))
+        const uint8_t bit = (uint8_t)(1u << i);
+        if(dev->tx_mailbox_meta[i].state != CANBUS_TX_MB_FREE || (busy & bit) != 0u)
         {
             continue;
         }
-        CAN_TxMailBox_TypeDef *mb = &dev->hcan->Instance->sTxMailBox[i];
-        mb->TIR = (header->IDE == CAN_ID_STD) ?
-            (header->StdId << CAN_TI0R_STID_Pos) :
-            ((header->ExtId << CAN_TI0R_EXID_Pos) | CAN_ID_EXT);
-        mb->TDTR = header->DLC;
-        mb->TDLR = (uint32_t)data[0] | ((uint32_t)data[1] << 8u) |
-                   ((uint32_t)data[2] << 16u) | ((uint32_t)data[3] << 24u);
-        mb->TDHR = (uint32_t)data[4] | ((uint32_t)data[5] << 8u) |
-                   ((uint32_t)data[6] << 16u) | ((uint32_t)data[7] << 24u);
-        *mailbox = CAN_TX_MAILBOX0 << i;
-        mb->TIR |= CAN_TI0R_TXRQ;
+        if(!can_send(i, &wire))
+        {
+            return (can_busy() & bit) != 0u ? HAL_BUSY : HAL_ERROR;
+        }
+        *index = i;
         return HAL_OK;
     }
-    return HAL_BUSY; /* Pending completions are congestion, not a load fault. */
+    return HAL_BUSY;
 }
 
-/* Load one already-reserved scheduler frame. Ordinary traffic masks only the
- * bxCAN TX-mailbox-empty notification across the fixed-mailbox write and
- * metadata commit, closing the "TX completes before mailbox metadata exists"
- * race while leaving unrelated interrupts serviceable. A task-context charger
- * frame adds one short FreeRTOS critical section around its final fail-safe
- * revalidation and TXRQ write so a higher-priority state transition cannot
- * make a just-built ENABLE command stale at the hardware-load boundary. */
 static void canbus_charger_fail_safe_at_load(ams_can_tx_frame_t *frame)
 {
     if((frame == NULL) ||
@@ -484,229 +381,97 @@ static void canbus_record_charger_mailbox(const canbus_device_t *dev,
     };
 }
 
+static bool canbus_tx_load_reserved_locked(canbus_device_t *dev,
+                                           const ams_can_tx_token_t *token,
+                                           const ams_can_tx_frame_t *frame,
+                                           uint32_t loaded_tick)
+{
+    ams_can_tx_frame_t load_frame = *frame;
+    uint8_t index = 0u;
+
+    /* Keep charger-authority revalidation and the mailbox write together,
+     * so a supervisor task cannot leave CHARGE between the two. */
+    canbus_charger_fail_safe_at_load(&load_frame);
+    HAL_StatusTypeDef status = canbus_tx_add_owned(dev, &load_frame, &index);
+    if(status != HAL_OK)
+    {
+        ams_can_tx_load_failed(&dev->tx_scheduler, token);
+        if(status != HAL_BUSY) canbus_note_hal_load_error_locked(dev, frame);
+        return false;
+    }
+
+    if(token->controller_epoch != dev->tx_scheduler.controller_epoch)
+    {
+        /* A changed epoch must not leave an unowned hardware request alive. */
+        (void)canbus_abort_mailboxes(dev, 1u << index);
+        canbus_begin_settlement(dev);
+        return false;
+    }
+
+    canbus_tx_mailbox_meta_t *const meta = &dev->tx_mailbox_meta[index];
+    *meta = (canbus_tx_mailbox_meta_t){
+        .state = CANBUS_TX_MB_RESERVED,
+        .token = *token,
+        .can_id = frame->id,
+        .loaded_tick = loaded_tick,
+        .tx_class = frame->tx_class,
+        .source_tag = frame->source_tag,
+        .request_id = frame->request_id,
+        .controller_epoch = dev->tx_scheduler.controller_epoch,
+    };
+    ams_can_tx_mark_loaded(&dev->tx_scheduler, token);
+    canbus_record_charger_mailbox(dev, &load_frame, loaded_tick);
+    meta->state = CANBUS_TX_MB_LOADED;
+
+    if(dev->tx_phase != CANBUS_TX_RUNNING ||
+       ams_can_tx_token_requires_abort(&dev->tx_scheduler, token))
+    {
+        meta->state = CANBUS_TX_MB_ABORT_REQUESTED;
+        ams_can_tx_mark_abort_requested(&dev->tx_scheduler, token);
+        canbus_increment_u32_sat(&dev->tx_abort_request_count);
+        if(canbus_abort_mailboxes(dev, 1u << index) != HAL_OK)
+        {
+            meta->state = CANBUS_TX_MB_LOADED;
+            ams_can_tx_mark_abort_failed(&dev->tx_scheduler, token);
+            canbus_increment_u32_sat(&dev->tx_abort_request_fail_count);
+        }
+    }
+    return true;
+}
+
 static bool canbus_tx_load_reserved(canbus_device_t *dev,
                                     bool from_isr,
                                     const ams_can_tx_token_t *token,
                                     const ams_can_tx_frame_t *frame)
 {
-    CAN_TxHeaderTypeDef header;
-    ams_can_tx_frame_t load_frame;
-    uint32_t mailbox = 0u;
-    HAL_StatusTypeDef status;
-
-    if((dev == NULL) || (token == NULL) || (frame == NULL))
-    {
-        return false;
-    }
-
-    if(!canbus_tx_tme_irq_disable(dev))
-    {
-        if(from_isr)
-        {
-            UBaseType_t mask = CANBUS_ISR_ENTER_CRITICAL();
-            canbus_tx_load_failed_locked(dev, token, frame);
-            CANBUS_ISR_EXIT_CRITICAL(mask);
-        }
-        else
-        {
-            taskENTER_CRITICAL();
-            canbus_tx_load_failed_locked(dev, token, frame);
-            taskEXIT_CRITICAL();
-        }
-        return false;
-    }
-
-    load_frame = *frame;
-    if(from_isr)
-    {
-        /* Task-owned state is stable for the duration of this ISR. */
-        canbus_charger_fail_safe_at_load(&load_frame);
-        canbus_tx_fill_header(&header, &load_frame);
-        status = canbus_tx_add_owned(dev, &header, load_frame.data, &mailbox);
-    }
-    else
-    {
-        /* Keep the final charger-authority check and bxCAN mailbox load in one
-         * task critical section so the higher-priority safety supervisor cannot
-         * transition out of CHARGE between those two operations. HAL CAN load
-         * is bounded register work and TME callbacks are already masked here. */
-        taskENTER_CRITICAL();
-        canbus_charger_fail_safe_at_load(&load_frame);
-        canbus_tx_fill_header(&header, &load_frame);
-        status = canbus_tx_add_owned(dev, &header, load_frame.data, &mailbox);
-        taskEXIT_CRITICAL();
-    }
-    if(status != HAL_OK)
-    {
-        (void)canbus_tx_tme_irq_restore(dev);
-        if(from_isr)
-        {
-            UBaseType_t mask = CANBUS_ISR_ENTER_CRITICAL();
-            ams_can_tx_load_failed(&dev->tx_scheduler, token);
-            if(status != HAL_BUSY) canbus_note_hal_load_error_locked(dev, frame);
-            CANBUS_ISR_EXIT_CRITICAL(mask);
-        }
-        else
-        {
-            taskENTER_CRITICAL();
-            ams_can_tx_load_failed(&dev->tx_scheduler, token);
-            if(status != HAL_BUSY) canbus_note_hal_load_error_locked(dev, frame);
-            taskEXIT_CRITICAL();
-        }
-        return false;
-    }
-
-#if AMS_HOST_TEST
-    if(dev->hcan->Instance == NULL)
-    {
-        /* Legacy synchronous host mode. Register-backed tests use the target
-         * ownership and callback path below. */
-        taskENTER_CRITICAL();
-        ams_can_tx_mark_loaded(&dev->tx_scheduler, token);
-        canbus_record_charger_mailbox(dev, &load_frame, osKernelGetTickCount());
-        ams_can_tx_mark_complete(&dev->tx_scheduler, token, true, osKernelGetTickCount());
-        taskEXIT_CRITICAL();
-        canbus_tx_mailbox_meta_t host_meta = {0};
-        host_meta.source_tag = frame->source_tag;
-        host_meta.request_id = frame->request_id;
-        host_meta.token = *token;
-        canbus_tx_note_charger_complete_from_isr(&host_meta);
-        canbus_increment_u32_sat(&dev->tx_complete_count);
-        (void)canbus_tx_tme_irq_restore(dev);
-        return true;
-    }
-#endif
-    bool abort_after_load = false;
-    bool epoch_valid = false;
-    uint8_t index = canbus_mailbox_index_from_mask(mailbox);
-    if(index >= 3u)
-    {
-        /* HAL accepted a frame but returned an impossible mailbox selector.
-         * Do not retransmit the source frame blindly because it may already be
-         * on the wire. Suspend application TX and let task-context recovery
-         * reset the controller epoch. */
-        canbus_increment_u32_sat(&dev->tx_hal_load_error_count);
-        canbus_begin_settlement(dev);
-        (void)canbus_tx_tme_irq_restore(dev);
-        return false;
-    }
-
-    uint32_t loaded_tick = from_isr ? CANBUS_ISR_TICK() : osKernelGetTickCount();
+    bool loaded;
+    /* TX results stay pending until mailbox ownership is committed. */
     if(from_isr)
     {
         UBaseType_t mask = CANBUS_ISR_ENTER_CRITICAL();
-        epoch_valid = (token->controller_epoch == dev->tx_scheduler.controller_epoch);
-        if(epoch_valid)
-        {
-            /* RESERVED is a brief metadata transition while TME callbacks are
-             * masked. No callback can observe partially-written ownership. */
-            dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_RESERVED;
-            dev->tx_mailbox_meta[index].token = *token;
-            dev->tx_mailbox_meta[index].can_id = frame->id;
-            dev->tx_mailbox_meta[index].loaded_tick = loaded_tick;
-            dev->tx_mailbox_meta[index].tx_class = frame->tx_class;
-            dev->tx_mailbox_meta[index].source_tag = frame->source_tag;
-            dev->tx_mailbox_meta[index].request_id = frame->request_id;
-            dev->tx_mailbox_meta[index].controller_epoch =
-                dev->tx_scheduler.controller_epoch;
-            ams_can_tx_mark_loaded(&dev->tx_scheduler, token);
-            canbus_record_charger_mailbox(dev, &load_frame, loaded_tick);
-            dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_LOADED;
-            abort_after_load = dev->tx_phase != CANBUS_TX_RUNNING || ams_can_tx_token_requires_abort(
-                &dev->tx_scheduler, token);
-            if(abort_after_load)
-            {
-                dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_ABORT_REQUESTED;
-                ams_can_tx_mark_abort_requested(&dev->tx_scheduler, token);
-                canbus_increment_u32_sat(&dev->tx_abort_request_count);
-            }
-        }
+        canbus_tx_hold_results(dev, true);
+        loaded = canbus_tx_load_reserved_locked(dev, token, frame, CANBUS_ISR_TICK());
+        canbus_tx_hold_results(dev, false);
         CANBUS_ISR_EXIT_CRITICAL(mask);
     }
     else
     {
         taskENTER_CRITICAL();
-        epoch_valid = (token->controller_epoch == dev->tx_scheduler.controller_epoch);
-        if(epoch_valid)
-        {
-            dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_RESERVED;
-            dev->tx_mailbox_meta[index].token = *token;
-            dev->tx_mailbox_meta[index].can_id = frame->id;
-            dev->tx_mailbox_meta[index].loaded_tick = loaded_tick;
-            dev->tx_mailbox_meta[index].tx_class = frame->tx_class;
-            dev->tx_mailbox_meta[index].source_tag = frame->source_tag;
-            dev->tx_mailbox_meta[index].request_id = frame->request_id;
-            dev->tx_mailbox_meta[index].controller_epoch =
-                dev->tx_scheduler.controller_epoch;
-            ams_can_tx_mark_loaded(&dev->tx_scheduler, token);
-            canbus_record_charger_mailbox(dev, &load_frame, loaded_tick);
-            dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_LOADED;
-            abort_after_load = dev->tx_phase != CANBUS_TX_RUNNING || ams_can_tx_token_requires_abort(
-                &dev->tx_scheduler, token);
-            if(abort_after_load)
-            {
-                dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_ABORT_REQUESTED;
-                ams_can_tx_mark_abort_requested(&dev->tx_scheduler, token);
-                canbus_increment_u32_sat(&dev->tx_abort_request_count);
-            }
-        }
+        canbus_tx_hold_results(dev, true);
+        loaded = canbus_tx_load_reserved_locked(dev, token, frame, osKernelGetTickCount());
+        canbus_tx_hold_results(dev, false);
         taskEXIT_CRITICAL();
     }
-
-    if(!epoch_valid)
-    {
-        /* A changed epoch must not leave an unowned hardware request alive. */
-        (void)canbus_abort_mailboxes(dev->hcan, mailbox);
-        canbus_begin_settlement(dev);
-        (void)canbus_tx_tme_irq_restore(dev);
-        return false;
-    }
-
-    /* If this generation became stale or TX was suspended while the frame was
-     * RESERVED, request abort before re-enabling TME
-     * callbacks. This prevents a completion callback from freeing/reusing the
-     * mailbox between our stale check and the abort request. */
-    if(abort_after_load)
-    {
-        HAL_StatusTypeDef abort_status = canbus_abort_mailboxes(dev->hcan, mailbox);
-        if(abort_status != HAL_OK)
-        {
-            if(from_isr)
-            {
-                UBaseType_t mask = CANBUS_ISR_ENTER_CRITICAL();
-                if(dev->tx_mailbox_meta[index].state == CANBUS_TX_MB_ABORT_REQUESTED)
-                {
-                    dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_LOADED;
-                    ams_can_tx_mark_abort_failed(&dev->tx_scheduler, token);
-                    canbus_increment_u32_sat(&dev->tx_abort_request_fail_count);
-                }
-                CANBUS_ISR_EXIT_CRITICAL(mask);
-            }
-            else
-            {
-                taskENTER_CRITICAL();
-                if(dev->tx_mailbox_meta[index].state == CANBUS_TX_MB_ABORT_REQUESTED)
-                {
-                    dev->tx_mailbox_meta[index].state = CANBUS_TX_MB_LOADED;
-                    ams_can_tx_mark_abort_failed(&dev->tx_scheduler, token);
-                    canbus_increment_u32_sat(&dev->tx_abort_request_fail_count);
-                }
-                taskEXIT_CRITICAL();
-            }
-        }
-    }
-
-    (void)canbus_tx_tme_irq_restore(dev);
-    return true;
+    return loaded;
 }
 
 static void canbus_tx_pump_owned(canbus_device_t *dev, bool from_isr)
 {
     for(;;)
     {
-        while(dev->tx_phase == CANBUS_TX_RUNNING && !dev->tx_latched_inhibit &&
-              !canbus_hardware_busoff(dev) &&
-              (HAL_CAN_GetTxMailboxesFreeLevel(dev->hcan) > 0u))
+        while(dev->started && dev->notification_active &&
+              dev->tx_phase == CANBUS_TX_RUNNING && !dev->tx_latched_inhibit &&
+              (can_state() == CAN_ON_BUS) && (can_busy() != CANBUS_ALL_MAILBOXES))
         {
             ams_can_tx_token_t token;
             ams_can_tx_frame_t frame;
@@ -733,7 +498,7 @@ static void canbus_tx_pump_owned(canbus_device_t *dev, bool from_isr)
 
             if(!canbus_tx_load_reserved(dev, from_isr, &token, &frame))
             {
-                /* Source remains PENDING on ordinary HAL load failure. Avoid
+                /* Source remains PENDING on ordinary load failure. Avoid
                  * spinning inside one task/ISR invocation; a later kick or
                  * controller recovery will retry the newest state. */
                 break;
@@ -756,7 +521,7 @@ static void canbus_tx_pump_owned(canbus_device_t *dev, bool from_isr)
 
 void canbus_tx_kick(canbus_device_t *dev)
 {
-    if((dev == NULL) || (dev->hcan == NULL))
+    if((dev == NULL) || !dev->initialized)
     {
         return;
     }
@@ -812,7 +577,7 @@ bool canbus_tx_aux(canbus_device_t *dev, uint32_t id, const uint8_t data[8])
 
 static void canbus_tx_kick_from_isr(canbus_device_t *dev)
 {
-    if((dev == NULL) || (dev->hcan == NULL))
+    if((dev == NULL) || !dev->initialized)
     {
         return;
     }
@@ -894,21 +659,15 @@ static void canbus_tx_abort_stale(canbus_device_t *dev)
 {
     uint32_t abort_mask = 0u;
 
-    if((dev == NULL) || (dev->hcan == NULL))
+    if((dev == NULL) || !dev->initialized)
     {
         return;
     }
 
-    /* Keep TX-complete/abort callbacks from freeing and reusing a mailbox
-     * between the metadata transition and canbus_abort_mailboxes(). RX/error
-     * interrupts remain enabled; this is not a global critical section. */
-    if(!canbus_tx_tme_irq_disable(dev))
-    {
-        return;
-    }
-
+    /* Keep mailbox results pending until the abort request is written. */
     taskENTER_CRITICAL();
-    for(uint8_t i = 0u; i < 3u; i++)
+    canbus_tx_hold_results(dev, true);
+    for(uint8_t i = 0u; i < CAN_MAILBOXES; i++)
     {
         canbus_tx_mailbox_meta_t *meta = &dev->tx_mailbox_meta[i];
         if((meta->state == CANBUS_TX_MB_LOADED) &&
@@ -917,24 +676,22 @@ static void canbus_tx_abort_stale(canbus_device_t *dev)
         {
             meta->state = CANBUS_TX_MB_ABORT_REQUESTED;
             ams_can_tx_mark_abort_requested(&dev->tx_scheduler, &meta->token);
-            abort_mask |= (CAN_TX_MAILBOX0 << i);
+            abort_mask |= (1u << i);
             canbus_increment_u32_sat(&dev->tx_abort_request_count);
         }
     }
 
-    /* Still in the critical section: canbus_tx_fast() from a higher-priority
-     * task switches the TX interrupt back on, and a marked mailbox could be
-     * freed and filled again before the abort reaches it. */
+    /* Keep the mask tied to the same mailbox owners until the hardware write. */
     if(abort_mask != 0u)
     {
-        HAL_StatusTypeDef status = canbus_abort_mailboxes(dev->hcan, abort_mask);
+        HAL_StatusTypeDef status = canbus_abort_mailboxes(dev, abort_mask);
         if(status != HAL_OK)
         {
-            for(uint8_t i = 0u; i < 3u; i++)
+            for(uint8_t i = 0u; i < CAN_MAILBOXES; i++)
             {
                 canbus_tx_mailbox_meta_t *meta = &dev->tx_mailbox_meta[i];
                 if((meta->state == CANBUS_TX_MB_ABORT_REQUESTED) &&
-                   ((abort_mask & (CAN_TX_MAILBOX0 << i)) != 0u) &&
+                   ((abort_mask & (1u << i)) != 0u) &&
                    (meta->controller_epoch == dev->tx_scheduler.controller_epoch))
                 {
                     meta->state = CANBUS_TX_MB_LOADED;
@@ -945,14 +702,13 @@ static void canbus_tx_abort_stale(canbus_device_t *dev)
             }
         }
     }
+    canbus_tx_hold_results(dev, false);
     taskEXIT_CRITICAL();
-
-    (void)canbus_tx_tme_irq_restore(dev);
 }
 
 void canbus_tx_reset_mailbox_metadata(canbus_device_t *dev)
 {
-    for(uint8_t i = 0u; i < 3u; i++)
+    for(uint8_t i = 0u; i < CAN_MAILBOXES; i++)
     {
         memset(&dev->tx_mailbox_meta[i], 0, sizeof(dev->tx_mailbox_meta[i]));
         dev->tx_mailbox_meta[i].state = CANBUS_TX_MB_FREE;
@@ -961,7 +717,7 @@ void canbus_tx_reset_mailbox_metadata(canbus_device_t *dev)
 
 void canbus_tx_note_busoff(canbus_device_t *dev)
 {
-    if((dev == NULL) || (dev->hcan == NULL))
+    if((dev == NULL) || !dev->initialized)
     {
         return;
     }
@@ -970,30 +726,18 @@ void canbus_tx_note_busoff(canbus_device_t *dev)
     taskEXIT_CRITICAL();
     /* Keep tokens until hardware completes/aborts. ABOM must never retry an
      * old enable command after software has forgotten its mailbox owner. */
-    (void)canbus_abort_mailboxes(dev->hcan,
-        CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 | CAN_TX_MAILBOX2);
+    (void)canbus_abort_mailboxes(dev, CANBUS_ALL_MAILBOXES);
 }
 
 bool canbus_tx_mailboxes_settled(const canbus_device_t *dev)
 {
-    if(dev->tx_pump_busy)
+    if(dev->tx_pump_busy || dev->tx_results_held || can_busy() != 0u)
     {
         return false;
     }
-#if AMS_HOST_TEST
-    if(dev->hcan->Instance == NULL) return true;
-#endif
-    uint32_t tsr = dev->hcan->Instance->TSR;
-    const uint32_t empty = CAN_TSR_TME0 | CAN_TSR_TME1 | CAN_TSR_TME2;
-    if(((tsr & empty) != empty) ||
-       ((tsr & (CAN_TSR_RQCP0 | CAN_TSR_RQCP1 | CAN_TSR_RQCP2)) != 0u))
+    for(uint8_t i = 0u; i < CAN_MAILBOXES; i++)
     {
-        return false;
-    }
-    for(uint8_t i = 0u; i < 3u; i++)
-    {
-        if((dev->tx_mailbox_meta[i].state != CANBUS_TX_MB_FREE) ||
-           ((dev->hcan->Instance->sTxMailBox[i].TIR & CAN_TI0R_TXRQ) != 0u))
+        if(dev->tx_mailbox_meta[i].state != CANBUS_TX_MB_FREE)
         {
             return false;
         }
@@ -1007,19 +751,17 @@ bool canbus_tx_note_recovered_for_sequence(canbus_device_t *dev,
     bool mailboxes_settled;
     bool transport_ready;
 
-    if((dev == NULL) || (dev->hcan == NULL))
+    if((dev == NULL) || !dev->initialized)
     {
         return false;
     }
 
     /* Recovery settlement and controller-epoch reset are one transaction with
-     * respect to physical BOFF identity. The sequence is checked after the HAL
-     * state read as well as the hardware BOFF bit so a new SCE event cannot be
-     * erased even if ABOM has already cleared the electrical BOFF condition. */
+     * respect to physical BOFF identity. Check the sequence and controller
+     * state, since ABOM may already have cleared the electrical BOFF condition. */
     taskENTER_CRITICAL();
     transport_ready =
-        (HAL_CAN_GetState(dev->hcan) == HAL_CAN_STATE_LISTENING) &&
-        !canbus_hardware_busoff(dev) &&
+        dev->started && dev->notification_active && (can_state() == CAN_ON_BUS) &&
         (dev->busoff_event_sequence == expected_sequence);
     mailboxes_settled = transport_ready && canbus_tx_mailboxes_settled(dev);
     if(!mailboxes_settled ||
@@ -1029,8 +771,7 @@ bool canbus_tx_note_recovered_for_sequence(canbus_device_t *dev,
         taskEXIT_CRITICAL();
         if(!mailboxes_settled)
         {
-            (void)canbus_abort_mailboxes(dev->hcan,
-                CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 | CAN_TX_MAILBOX2);
+            (void)canbus_abort_mailboxes(dev, CANBUS_ALL_MAILBOXES);
         }
         return false;
     }
@@ -1052,7 +793,7 @@ bool canbus_tx_note_recovered_for_sequence(canbus_device_t *dev,
 
 void canbus_tx_resume_after_refresh(canbus_device_t *dev)
 {
-    if((dev == NULL) || (dev->hcan == NULL)) return;
+    if((dev == NULL) || !dev->initialized) return;
     taskENTER_CRITICAL();
     if(dev->tx_phase == CANBUS_TX_REFRESH &&
        dev->busoff_event_sequence == dev->busoff_event_consumed_sequence &&
@@ -1102,7 +843,7 @@ static void canbus_tx_complete_callback(canbus_device_t *dev,
     canbus_tx_mailbox_meta_t meta;
     UBaseType_t mask;
 
-    if((dev == NULL) || (mailbox_index >= 3u))
+    if((dev == NULL) || (mailbox_index >= CAN_MAILBOXES))
     {
         return;
     }
@@ -1148,101 +889,31 @@ static void canbus_tx_complete_callback(canbus_device_t *dev,
     dev->tx_mailbox_meta[mailbox_index].state = CANBUS_TX_MB_FREE;
     CANBUS_ISR_EXIT_CRITICAL(mask);
 
-    /* Refill only after the HAL has dispatched its entire TSR snapshot. */
+    /* Refill only after the interrupt has retired its entire event snapshot. */
 }
 
-void canbus_irq_handler(CAN_HandleTypeDef *hcan)
+void canbus_irq_handler(void)
 {
-    canbus_device_t *dev = &app.board.canbus;
-    bool tx_enabled = (hcan->Instance->IER & CAN_IT_TX_MAILBOX_EMPTY) != 0u;
-    /* HAL clears ERRI even if its initial snapshot did not contain it.
-     * Only BOFF is enabled as an error source. Own ERRI here so an edge
-     * arriving during HAL dispatch stays pending for the next interrupt. */
-    bool errors_enabled = (hcan->Instance->IER & CAN_IT_ERROR) != 0u;
-    if(errors_enabled)
+    canbus_device_t *const dev = &app.board.canbus;
+    const can_events_t events = can_events();
+    if(!dev->initialized) return;
+
+    canbus_note_irq_error(dev, &events);
+    const uint8_t done = events.sent | events.lost | events.failed | events.cancelled;
+    for(uint8_t i = 0u; i < CAN_MAILBOXES; i++)
     {
-        hcan->Instance->IER &= ~CAN_IT_ERROR;
-        if(hcan->Instance->MSR & CAN_MSR_ERRI)
+        const uint8_t bit = (uint8_t)(1u << i);
+        if((done & bit) != 0u)
         {
-            canbus_sce_irq_note(hcan);
-#if AMS_HOST_TEST
-            hcan->Instance->MSR &= ~CAN_MSR_ERRI;
-#else
-            __HAL_CAN_CLEAR_FLAG(hcan, CAN_FLAG_ERRI);
-#endif
+            canbus_tx_complete_callback(dev, i, (events.sent & bit) == 0u);
         }
     }
-    HAL_CAN_IRQHandler(hcan);
-    if(errors_enabled) hcan->Instance->IER |= CAN_IT_ERROR;
-    if(dev->hcan != hcan) return;
-
-    /* HAL clears TERR/ALST without issuing a mailbox callback. With refill
-     * deferred, an owned mailbox that is empty with RQCP already cleared is
-     * exactly such a terminal failure. Newly arrived completions still have
-     * RQCP set and belong to the next HAL dispatch. */
-    if(tx_enabled)
+    if((events.waiting & 1u) != 0u)
     {
-        uint32_t tsr = hcan->Instance->TSR;
-        for(uint8_t i = 0u; i < 3u; i++)
-        {
-            if(((tsr & (CAN_TSR_TME0 << i)) != 0u) &&
-               ((tsr & (CAN_TSR_RQCP0 << (8u * i))) == 0u) &&
-               ((dev->tx_mailbox_meta[i].state == CANBUS_TX_MB_LOADED) ||
-                (dev->tx_mailbox_meta[i].state == CANBUS_TX_MB_ABORT_REQUESTED)))
-            {
-                canbus_tx_complete_callback(dev, i, true);
-            }
-        }
+        canbus_receive_fifo0(dev);
     }
-    /* RX/SCE may interrupt a task while it masks TME around a load or abort.
-     * Do not start a new pump or re-enable TME inside that transaction. */
-    if(tx_enabled) canbus_tx_kick_from_isr(dev);
-}
-
-void HAL_CAN_TxMailbox0CompleteCallback(CAN_HandleTypeDef *hcan)
-{
-    if(app.board.canbus.hcan == hcan)
+    if(!dev->tx_results_held)
     {
-        canbus_tx_complete_callback(&app.board.canbus, 0u, false);
-    }
-}
-
-void HAL_CAN_TxMailbox1CompleteCallback(CAN_HandleTypeDef *hcan)
-{
-    if(app.board.canbus.hcan == hcan)
-    {
-        canbus_tx_complete_callback(&app.board.canbus, 1u, false);
-    }
-}
-
-void HAL_CAN_TxMailbox2CompleteCallback(CAN_HandleTypeDef *hcan)
-{
-    if(app.board.canbus.hcan == hcan)
-    {
-        canbus_tx_complete_callback(&app.board.canbus, 2u, false);
-    }
-}
-
-void HAL_CAN_TxMailbox0AbortCallback(CAN_HandleTypeDef *hcan)
-{
-    if(app.board.canbus.hcan == hcan)
-    {
-        canbus_tx_complete_callback(&app.board.canbus, 0u, true);
-    }
-}
-
-void HAL_CAN_TxMailbox1AbortCallback(CAN_HandleTypeDef *hcan)
-{
-    if(app.board.canbus.hcan == hcan)
-    {
-        canbus_tx_complete_callback(&app.board.canbus, 1u, true);
-    }
-}
-
-void HAL_CAN_TxMailbox2AbortCallback(CAN_HandleTypeDef *hcan)
-{
-    if(app.board.canbus.hcan == hcan)
-    {
-        canbus_tx_complete_callback(&app.board.canbus, 2u, true);
+        canbus_tx_kick_from_isr(dev);
     }
 }

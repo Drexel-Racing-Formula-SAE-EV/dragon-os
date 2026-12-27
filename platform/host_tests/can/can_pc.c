@@ -40,6 +40,14 @@ can_events_t can_events(void)
 can_bus_errors_t can_bus_errors(void) { return s.errors; }
 uint8_t can_error_type(void) { const uint8_t t = s.type; s.type = 0u; return t; }
 bool can_waiting(unsigned fifo) { return fifo < 2u && s.count[fifo] != 0u; }
+bool can_take_overrun(unsigned fifo)
+{
+    if(fifo > 1u) return false;
+    const uint8_t bit = (uint8_t)(1u << fifo);
+    const bool overrun = (s.overrun & bit) != 0u;
+    s.overrun &= (uint8_t)~bit;
+    return overrun;
+}
 bool can_receive(unsigned fifo, can_frame_t *f)
 {
     if(fifo > 1u || s.count[fifo] == 0u) return false;
@@ -82,6 +90,7 @@ static int fifo_for(const can_frame_t *f)
     for(int kind = 0; kind < 3; kind++) for(unsigned i = 0u; i < s.config.filters; i++)
     {
         const can_filter_t *x = &s.config.filter[i];
+        if(x->disabled) continue;
         if(kind == 0 && x->wide && !x->list && ((wide ^ x->fr1) & x->fr2) == 0u) return x->fifo;
         if(kind == 1 && !x->wide && x->list && (narrow == (x->fr1 & 0xFFFFu) || narrow == x->fr1 >> 16 ||
                                                 narrow == (x->fr2 & 0xFFFFu) || narrow == x->fr2 >> 16)) return x->fifo;

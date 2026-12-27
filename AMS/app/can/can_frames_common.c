@@ -40,19 +40,17 @@ HAL_StatusTypeDef canbus_send(canbus_device_t *canbus,
      * firmware so production code can never bypass the asynchronous service. */
     if(!canbus->tx_builder.active)
     {
-        if(HAL_CAN_GetTxMailboxesFreeLevel(canbus->hcan) == 0u)
+        const uint8_t busy = can_busy();
+        can_frame_t frame = { .id = id, .dlc = DATALEN, .ext = ide == CAN_ID_EXT };
+        memcpy(frame.data, payload, DATALEN);
+        for(uint8_t i = 0u; i < CAN_MAILBOXES; i++)
         {
-            return HAL_TIMEOUT;
+            if((busy & (1u << i)) == 0u)
+            {
+                return can_send(i, &frame) ? HAL_OK : HAL_ERROR;
+            }
         }
-        CAN_TxHeaderTypeDef header = {0};
-        uint32_t mailbox = 0u;
-        header.IDE = ide;
-        header.RTR = CAN_RTR_DATA;
-        header.DLC = DATALEN;
-        header.TransmitGlobalTime = DISABLE;
-        if(ide == CAN_ID_EXT) header.ExtId = id; else header.StdId = id;
-        return HAL_CAN_AddTxMessage(canbus->hcan, &header, (uint8_t *)payload,
-                                    &mailbox);
+        return HAL_TIMEOUT;
     }
 #endif
     return canbus_tx_build_append(canbus, ide, id, payload);

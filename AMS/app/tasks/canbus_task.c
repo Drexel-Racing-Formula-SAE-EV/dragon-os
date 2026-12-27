@@ -144,10 +144,8 @@ static void canbus_update_authority_from_wire_completion(
      * if BOFF arrives after the critical section, the ISR immediately revokes
      * the authority established here. */
     taskENTER_CRITICAL();
-    hardware_busoff =
-        (canbus->hcan != NULL) && (canbus->hcan->Instance != NULL) &&
-        ((canbus->hcan->Instance->ESR & CAN_ESR_BOFF) != 0u);
-    if((canbus->hcan == NULL) || !canbus->started ||
+    hardware_busoff = canbus->initialized && (can_state() == CAN_BUS_OFF);
+    if(!canbus->initialized || !canbus->started ||
        !canbus->notification_active || hardware_busoff || data->canbus_fault ||
        data->can_busoff_fault || data->can_recover_pending ||
        canbus->tx_latched_inhibit || canbus->tx_phase != CANBUS_TX_RUNNING ||
@@ -251,7 +249,7 @@ void canbus_task_fn(void *arg)
     canbus_device_t *canbus = &data->board.canbus;
     /* RX can interrupt immediately on a live bus. Its FromISR timestamp
      * requires the priority checks initialized by xPortStartScheduler. */
-    if(canbus_device_init(canbus, data->board.stm32f767z.hcan1) != HAL_OK)
+    if(canbus_device_init(canbus) != HAL_OK)
     {
         data->canbus_fault = true;
         data->can_recover_pending = true;

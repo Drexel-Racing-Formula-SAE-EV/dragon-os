@@ -1,4 +1,5 @@
 #include "logic/power_limit/ams_power_can.h"
+#include "can/generated/ams_ecu_messages.h"
 #include "platform/lib/crc.h"
 
 #include <math.h>
@@ -30,18 +31,6 @@ static uint8_t sat_u8(float value)
     return (uint8_t)(value + 0.5f);
 }
 
-static void put_u16(uint8_t payload[8], uint8_t offset, uint16_t value)
-{
-    payload[offset] = (uint8_t)(value >> 8u);
-    payload[offset + 1u] = (uint8_t)value;
-}
-
-static uint16_t get_u16(const uint8_t payload[8], uint8_t offset)
-{
-    return (uint16_t)(((uint16_t)payload[offset] << 8u) |
-                      payload[offset + 1u]);
-}
-
 static bool snapshot_fresh(const ams_power_can_snapshot_t *snapshot,
                            uint32_t now_ms)
 {
@@ -51,51 +40,6 @@ static bool snapshot_fresh(const ams_power_can_snapshot_t *snapshot,
             AMS_POWER_CAN_MAX_AGE_MS) &&
            ((uint32_t)(now_ms - snapshot->measurement_timestamp_ms) <=
             AMS_POWER_CAN_MAX_AGE_MS);
-}
-
-static uint8_t encode_flags(const ams_power_can_snapshot_t *snapshot,
-                            bool fresh,
-                            bool direction_inhibited)
-{
-    uint8_t flags = 0u;
-    if(fresh)
-    {
-        flags |= AMS_POWER_CAN_FLAG_VALID |
-                 AMS_POWER_CAN_FLAG_AUTHORITY_VALID;
-    }
-    if(snapshot != NULL)
-    {
-        if((snapshot->reason_flags & AMS_SOP_REASON_SOH_CAPACITY_PRIOR) != 0u)
-        {
-            flags |= AMS_POWER_CAN_FLAG_CAPACITY_PRIOR;
-        }
-        if((snapshot->reason_flags & AMS_SOP_REASON_SOH_RESISTANCE_PRIOR) != 0u)
-        {
-            flags |= AMS_POWER_CAN_FLAG_RESISTANCE_PRIOR;
-        }
-        if((snapshot->reason_flags & AMS_SOP_REASON_AMBIENT_PROXY) != 0u)
-        {
-            flags |= AMS_POWER_CAN_FLAG_AMBIENT_PROXY;
-        }
-        if((snapshot->reason_flags & AMS_SOP_REASON_LIMIT_SLEWED) != 0u)
-        {
-            flags |= AMS_POWER_CAN_FLAG_SLEWED;
-        }
-        if(!fresh || (snapshot->valid == 0u) ||
-           (snapshot->authority_valid == 0u))
-        {
-            flags |= AMS_POWER_CAN_FLAG_FALLBACK;
-        }
-    }
-    else
-    {
-        flags |= AMS_POWER_CAN_FLAG_FALLBACK;
-    }
-    if(direction_inhibited)
-    {
-        flags |= AMS_POWER_CAN_FLAG_DIRECTION_INHIBIT;
-    }
-    return flags;
 }
 
 uint8_t ams_power_can_crc8(uint16_t can_id, const uint8_t payload[7])
@@ -126,13 +70,11 @@ bool ams_power_can_frame_valid(uint16_t can_id, const uint8_t payload[8])
 }
 
 static void encode_limit(const ams_power_can_snapshot_t *snapshot,
-                         uint16_t can_id,
                          uint8_t counter,
                          uint32_t now_ms,
                          bool discharge,
                          uint8_t payload[8])
 {
-    memset(payload, 0, 8u);
     const bool fresh = snapshot_fresh(snapshot, now_ms);
     const bool inhibited = (snapshot == NULL) ||
         (discharge ?
@@ -154,19 +96,25 @@ static void encode_limit(const ams_power_can_snapshot_t *snapshot,
         (discharge ? snapshot->discharge_limiting_segment[1] :
                      snapshot->charge_limiting_segment[1]) :
         AMS_SOP_INVALID_INDEX;
-    if(segment >= AMS_SOP_SEGMENTS)
-    {
-        segment = 0x0Fu;
-    }
-
-    payload[0] = (uint8_t)((AMS_POWER_CAN_PROTOCOL_VERSION << 4u) |
-                           (counter & 0x0Fu));
-    payload[1] = encode_flags(snapshot, fresh, inhibited);
-    put_u16(payload, 2u, sat_u16(current_a * 10.0f));
-    put_u16(payload, 4u, sat_u16(power_w / 10.0f));
-    payload[6] = (uint8_t)(((binding & 0x0Fu) << 4u) |
-                           (segment & 0x0Fu));
-    payload[7] = ams_power_can_crc8(can_id, payload);
+    const uint32_t reason = (snapshot != NULL) ? snapshot->reason_flags : 0u;
+    const can_discharge_limit_t limit = {
+        .version = AMS_POWER_CAN_PROTOCOL_VERSION,
+        .counter = counter,
+        .valid = fresh,
+        .authority_valid = fresh,
+        .capacity_prior = (reason & AMS_SOP_REASON_SOH_CAPACITY_PRIOR) != 0u,
+        .resistance_prior = (reason & AMS_SOP_REASON_SOH_RESISTANCE_PRIOR) != 0u,
+        .ambient_proxy = (reason & AMS_SOP_REASON_AMBIENT_PROXY) != 0u,
+        .slewed = (reason & AMS_SOP_REASON_LIMIT_SLEWED) != 0u,
+        .direction_inhibit = inhibited,
+        .fallback = !fresh,
+        .current = sat_u16(current_a * 10.0f),
+        .power = sat_u16(power_w / 10.0f),
+        .binding = binding,
+        .segment = (segment < AMS_SOP_SEGMENTS) ? segment : 0x0Fu,
+    };
+    if(discharge) can_discharge_limit_pack(&limit, payload);
+    else can_charge_limit_pack(&limit, payload);
 }
 
 void ams_power_can_encode_dcl(const ams_power_can_snapshot_t *snapshot,
@@ -174,8 +122,7 @@ void ams_power_can_encode_dcl(const ams_power_can_snapshot_t *snapshot,
                               uint32_t now_ms,
                               uint8_t payload[8])
 {
-    encode_limit(snapshot, AMS_POWER_CAN_DCL_ID, counter, now_ms, true,
-                 payload);
+    encode_limit(snapshot, counter, now_ms, true, payload);
 }
 
 void ams_power_can_encode_ccl(const ams_power_can_snapshot_t *snapshot,
@@ -183,8 +130,7 @@ void ams_power_can_encode_ccl(const ams_power_can_snapshot_t *snapshot,
                               uint32_t now_ms,
                               uint8_t payload[8])
 {
-    encode_limit(snapshot, AMS_POWER_CAN_CCL_ID, counter, now_ms, false,
-                 payload);
+    encode_limit(snapshot, counter, now_ms, false, payload);
 }
 
 void ams_power_can_encode_soh(const ams_power_can_snapshot_t *snapshot,
@@ -192,28 +138,29 @@ void ams_power_can_encode_soh(const ams_power_can_snapshot_t *snapshot,
                               uint32_t now_ms,
                               uint8_t payload[8])
 {
-    memset(payload, 0, 8u);
     const bool fresh = snapshot_fresh(snapshot, now_ms);
-    payload[0] = (uint8_t)((AMS_POWER_CAN_PROTOCOL_VERSION << 4u) |
-                           (counter & 0x0Fu));
+    can_health_estimate_t health = {
+        .version = AMS_POWER_CAN_PROTOCOL_VERSION,
+        .counter = counter,
+    };
     if(snapshot != NULL)
     {
-        payload[1] = sat_u8(snapshot->capacity_soh * 100.0f);
-        payload[2] = sat_u8(snapshot->capacity_soh_lower * 100.0f);
-        payload[3] = sat_u8(snapshot->resistance_growth_upper * 100.0f);
         const float resistance_health =
             (snapshot->resistance_growth_upper > 0.0f) ?
             1.0f / snapshot->resistance_growth_upper : 0.0f;
         const float combined = (snapshot->capacity_soh_lower <
                                 resistance_health) ?
             snapshot->capacity_soh_lower : resistance_health;
-        payload[4] = sat_u8(combined * 100.0f);
-        payload[5] = (uint8_t)((snapshot->capacity_confidence_pct & 0x7Fu) |
-            ((fresh && (snapshot->capacity_valid != 0u)) ? 0x80u : 0u));
-        payload[6] = (uint8_t)((snapshot->resistance_confidence_pct & 0x7Fu) |
-            ((fresh && (snapshot->resistance_valid != 0u)) ? 0x80u : 0u));
+        health.capacity = sat_u8(snapshot->capacity_soh * 100.0f);
+        health.capacity_lower = sat_u8(snapshot->capacity_soh_lower * 100.0f);
+        health.resistance_growth = sat_u8(snapshot->resistance_growth_upper * 100.0f);
+        health.combined = sat_u8(combined * 100.0f);
+        health.capacity_confidence = snapshot->capacity_confidence_pct;
+        health.resistance_confidence = snapshot->resistance_confidence_pct;
+        health.capacity_valid = fresh && (snapshot->capacity_valid != 0u);
+        health.resistance_valid = fresh && (snapshot->resistance_valid != 0u);
     }
-    payload[7] = ams_power_can_crc8(AMS_POWER_CAN_SOH_ID, payload);
+    can_health_estimate_pack(&health, payload);
 }
 
 void ams_power_can_encode_envelope(const ams_power_can_snapshot_t *snapshot,
@@ -221,20 +168,20 @@ void ams_power_can_encode_envelope(const ams_power_can_snapshot_t *snapshot,
                                    uint32_t now_ms,
                                    uint8_t payload[8])
 {
-    memset(payload, 0, 8u);
-    const bool fresh = snapshot_fresh(snapshot, now_ms);
-    payload[0] = (uint8_t)((AMS_POWER_CAN_PROTOCOL_VERSION << 4u) |
-                           (counter & 0x0Fu));
-    if(fresh)
+    can_envelope_t envelope = {
+        .version = AMS_POWER_CAN_PROTOCOL_VERSION,
+        .counter = counter,
+    };
+    if(snapshot_fresh(snapshot, now_ms))
     {
-        payload[1] = sat_u8(snapshot->discharge_current_a[0]);
-        payload[2] = sat_u8(snapshot->discharge_current_a[2]);
-        payload[3] = sat_u8(snapshot->discharge_current_a[3]);
-        payload[4] = sat_u8(-snapshot->charge_current_a[0]);
-        payload[5] = sat_u8(-snapshot->charge_current_a[2]);
-        payload[6] = sat_u8(-snapshot->charge_current_a[3]);
+        envelope.discharge_100ms = sat_u8(snapshot->discharge_current_a[0]);
+        envelope.discharge_10s = sat_u8(snapshot->discharge_current_a[2]);
+        envelope.discharge_30s = sat_u8(snapshot->discharge_current_a[3]);
+        envelope.charge_100ms = sat_u8(-snapshot->charge_current_a[0]);
+        envelope.charge_10s = sat_u8(-snapshot->charge_current_a[2]);
+        envelope.charge_30s = sat_u8(-snapshot->charge_current_a[3]);
     }
-    payload[7] = ams_power_can_crc8(AMS_POWER_CAN_ENVELOPE_ID, payload);
+    can_envelope_pack(&envelope, payload);
 }
 
 static uint8_t binding_nibble(uint8_t binding)
@@ -248,50 +195,32 @@ static uint8_t segment_nibble(uint8_t segment)
     return (segment < AMS_SOP_SEGMENTS) ? segment : 0x0Fu;
 }
 
-static uint8_t pack_nibbles(uint8_t high, uint8_t low)
-{
-    return (uint8_t)(((high & 0x0Fu) << 4u) | (low & 0x0Fu));
-}
-
 void ams_power_can_encode_strategy(const ams_power_can_snapshot_t *snapshot,
                                    uint8_t counter,
                                    uint32_t now_ms,
                                    uint8_t payload[8])
 {
-    memset(payload, 0, 8u);
     const bool fresh = snapshot_fresh(snapshot, now_ms);
-    payload[0] = (uint8_t)((AMS_POWER_CAN_PROTOCOL_VERSION << 4u) |
-                           (counter & 0x0Fu));
+    can_strategy_t strategy = {
+        .version = AMS_POWER_CAN_PROTOCOL_VERSION,
+        .counter = counter,
+    };
     if(snapshot != NULL)
     {
-        payload[1] = (uint8_t)(snapshot->mission_profile & 0x03u);
-        payload[1] |= (uint8_t)((snapshot->mission_horizon_index & 0x03u)
-                                << 2u);
-        if(fresh && (snapshot->thermal_ready != 0u))
-        {
-            payload[1] |= 0x10u;
-        }
-        if(fresh && (snapshot->fuse_authority_valid != 0u))
-        {
-            payload[1] |= 0x20u;
-        }
-        if(snapshot->limp_latched != 0u)
-        {
-            payload[1] |= 0x40u;
-        }
-        if(!fresh ||
-           ((snapshot->reason_flags & AMS_SOP_REASON_MISSION_FALLBACK) != 0u))
-        {
-            payload[1] |= 0x80u;
-        }
-        payload[2] = sat_u8(snapshot->fuse_utilization * 100.0f);
-        payload[3] = sat_u8(snapshot->minimum_core_temp_c + 40.0f);
-        put_u16(payload, 4u,
-                sat_u16(snapshot->thermal_energy_to_target_wh * 10.0f));
-        payload[6] = (snapshot->r0_bootstrap_progress_pct <= 100u) ?
+        strategy.mission_profile = snapshot->mission_profile;
+        strategy.mission_horizon = snapshot->mission_horizon_index;
+        strategy.thermal_ready = fresh && (snapshot->thermal_ready != 0u);
+        strategy.fuse_authority_valid = fresh && (snapshot->fuse_authority_valid != 0u);
+        strategy.limp = snapshot->limp_latched != 0u;
+        strategy.mission_fallback =
+            !fresh || ((snapshot->reason_flags & AMS_SOP_REASON_MISSION_FALLBACK) != 0u);
+        strategy.fuse_use = sat_u8(snapshot->fuse_utilization * 100.0f);
+        strategy.min_core_temp = sat_u8(snapshot->minimum_core_temp_c + 40.0f);
+        strategy.energy_to_target = sat_u16(snapshot->thermal_energy_to_target_wh * 10.0f);
+        strategy.r0_progress = (snapshot->r0_bootstrap_progress_pct <= 100u) ?
             snapshot->r0_bootstrap_progress_pct : 100u;
     }
-    payload[7] = ams_power_can_crc8(AMS_POWER_CAN_STRATEGY_ID, payload);
+    can_strategy_pack(&strategy, payload);
 }
 
 void ams_power_can_encode_bindings(const ams_power_can_snapshot_t *snapshot,
@@ -299,55 +228,37 @@ void ams_power_can_encode_bindings(const ams_power_can_snapshot_t *snapshot,
                                    uint32_t now_ms,
                                    uint8_t payload[8])
 {
-    memset(payload, 0, 8u);
     const bool fresh = snapshot_fresh(snapshot, now_ms);
-    payload[0] = (uint8_t)((AMS_POWER_CAN_PROTOCOL_VERSION << 4u) |
-                           (counter & 0x0Fu));
-
-    if(fresh)
-    {
-        const uint8_t db0 = binding_nibble(snapshot->discharge_binding[0]);
-        const uint8_t db10 = binding_nibble(snapshot->discharge_binding[2]);
-        const uint8_t db30 = binding_nibble(snapshot->discharge_binding[3]);
-        const uint8_t cb0 = binding_nibble(snapshot->charge_binding[0]);
-        const uint8_t cb10 = binding_nibble(snapshot->charge_binding[2]);
-        const uint8_t cb30 = binding_nibble(snapshot->charge_binding[3]);
-        const uint8_t ds0 =
-            segment_nibble(snapshot->discharge_limiting_segment[0]);
-        const uint8_t ds10 =
-            segment_nibble(snapshot->discharge_limiting_segment[2]);
-        const uint8_t ds30 =
-            segment_nibble(snapshot->discharge_limiting_segment[3]);
-        const uint8_t cs0 =
-            segment_nibble(snapshot->charge_limiting_segment[0]);
-        const uint8_t cs10 =
-            segment_nibble(snapshot->charge_limiting_segment[2]);
-        const uint8_t cs30 =
-            segment_nibble(snapshot->charge_limiting_segment[3]);
-
-        payload[1] = pack_nibbles(db0, db10);
-        payload[2] = pack_nibbles(db30, cb0);
-        payload[3] = pack_nibbles(cb10, cb30);
-        payload[4] = pack_nibbles(ds0, ds10);
-        payload[5] = pack_nibbles(ds30, cs0);
-        payload[6] = pack_nibbles(cs10, cs30);
-    }
-    else
-    {
-        /* An all-invalid binding map is safer than stale metadata.  The core
-         * DCL/CCL frames already fail to zero when the snapshot is stale. */
-        payload[1] = pack_nibbles((uint8_t)AMS_SOP_BIND_INVALID_INPUT,
-                                  (uint8_t)AMS_SOP_BIND_INVALID_INPUT);
-        payload[2] = pack_nibbles((uint8_t)AMS_SOP_BIND_INVALID_INPUT,
-                                  (uint8_t)AMS_SOP_BIND_INVALID_INPUT);
-        payload[3] = pack_nibbles((uint8_t)AMS_SOP_BIND_INVALID_INPUT,
-                                  (uint8_t)AMS_SOP_BIND_INVALID_INPUT);
-        payload[4] = 0xFFu;
-        payload[5] = 0xFFu;
-        payload[6] = 0xFFu;
-    }
-
-    payload[7] = ams_power_can_crc8(AMS_POWER_CAN_BINDINGS_ID, payload);
+    /* An all-invalid map is safer than stale metadata. */
+    const can_bindings_t bindings = {
+        .version = AMS_POWER_CAN_PROTOCOL_VERSION,
+        .counter = counter,
+        .discharge_100ms = fresh ?
+            binding_nibble(snapshot->discharge_binding[0]) : AMS_SOP_BIND_INVALID_INPUT,
+        .discharge_10s = fresh ?
+            binding_nibble(snapshot->discharge_binding[2]) : AMS_SOP_BIND_INVALID_INPUT,
+        .discharge_30s = fresh ?
+            binding_nibble(snapshot->discharge_binding[3]) : AMS_SOP_BIND_INVALID_INPUT,
+        .charge_100ms = fresh ?
+            binding_nibble(snapshot->charge_binding[0]) : AMS_SOP_BIND_INVALID_INPUT,
+        .charge_10s = fresh ?
+            binding_nibble(snapshot->charge_binding[2]) : AMS_SOP_BIND_INVALID_INPUT,
+        .charge_30s = fresh ?
+            binding_nibble(snapshot->charge_binding[3]) : AMS_SOP_BIND_INVALID_INPUT,
+        .discharge_segment_100ms = fresh ?
+            segment_nibble(snapshot->discharge_limiting_segment[0]) : 0x0Fu,
+        .discharge_segment_10s = fresh ?
+            segment_nibble(snapshot->discharge_limiting_segment[2]) : 0x0Fu,
+        .discharge_segment_30s = fresh ?
+            segment_nibble(snapshot->discharge_limiting_segment[3]) : 0x0Fu,
+        .charge_segment_100ms = fresh ?
+            segment_nibble(snapshot->charge_limiting_segment[0]) : 0x0Fu,
+        .charge_segment_10s = fresh ?
+            segment_nibble(snapshot->charge_limiting_segment[2]) : 0x0Fu,
+        .charge_segment_30s = fresh ?
+            segment_nibble(snapshot->charge_limiting_segment[3]) : 0x0Fu,
+    };
+    can_bindings_pack(&bindings, payload);
 }
 
 bool ams_power_can_decode_limit(uint16_t can_id,
@@ -362,13 +273,17 @@ bool ams_power_can_decode_limit(uint16_t can_id,
         return false;
     }
 
+    can_discharge_limit_t frame;
+    if(can_id == AMS_POWER_CAN_DCL_ID) can_discharge_limit_unpack(payload, &frame);
+    else can_charge_limit_unpack(payload, &frame);
+
     memset(limit, 0, sizeof(*limit));
-    limit->counter = payload[0] & 0x0Fu;
+    limit->counter = frame.counter;
     limit->flags = payload[1];
-    limit->current_limit_a = (float)get_u16(payload, 2u) / 10.0f;
-    limit->power_limit_w = (float)get_u16(payload, 4u) * 10.0f;
-    limit->binding = payload[6] >> 4u;
-    limit->limiting_segment = payload[6] & 0x0Fu;
+    limit->current_limit_a = (float)frame.current / 10.0f;
+    limit->power_limit_w = (float)frame.power * 10.0f;
+    limit->binding = frame.binding;
+    limit->limiting_segment = frame.segment;
     return true;
 }
 
@@ -380,16 +295,19 @@ bool ams_power_can_decode_soh(const uint8_t payload[8],
     {
         return false;
     }
+    can_health_estimate_t frame;
+    can_health_estimate_unpack(payload, &frame);
+
     memset(soh, 0, sizeof(*soh));
-    soh->counter = payload[0] & 0x0Fu;
-    soh->capacity_soh = (float)payload[1] / 100.0f;
-    soh->capacity_soh_lower = (float)payload[2] / 100.0f;
-    soh->resistance_growth_upper = (float)payload[3] / 100.0f;
-    soh->combined_soh = (float)payload[4] / 100.0f;
-    soh->capacity_confidence_pct = payload[5] & 0x7Fu;
-    soh->resistance_confidence_pct = payload[6] & 0x7Fu;
-    soh->capacity_valid = ((payload[5] & 0x80u) != 0u) ? 1u : 0u;
-    soh->resistance_valid = ((payload[6] & 0x80u) != 0u) ? 1u : 0u;
+    soh->counter = frame.counter;
+    soh->capacity_soh = (float)frame.capacity / 100.0f;
+    soh->capacity_soh_lower = (float)frame.capacity_lower / 100.0f;
+    soh->resistance_growth_upper = (float)frame.resistance_growth / 100.0f;
+    soh->combined_soh = (float)frame.combined / 100.0f;
+    soh->capacity_confidence_pct = frame.capacity_confidence;
+    soh->resistance_confidence_pct = frame.resistance_confidence;
+    soh->capacity_valid = frame.capacity_valid;
+    soh->resistance_valid = frame.resistance_valid;
     return true;
 }
 
@@ -401,20 +319,23 @@ bool ams_power_can_decode_envelope(const uint8_t payload[8],
     {
         return false;
     }
+    can_envelope_t frame;
+    can_envelope_unpack(payload, &frame);
+
     memset(envelope, 0, sizeof(*envelope));
-    envelope->counter = payload[0] & 0x0Fu;
+    envelope->counter = frame.counter;
     envelope->discharge_constant_current_a[AMS_POWER_CAN_HORIZON_0P1_S] =
-        (float)payload[1];
+        (float)frame.discharge_100ms;
     envelope->discharge_constant_current_a[AMS_POWER_CAN_HORIZON_10_S] =
-        (float)payload[2];
+        (float)frame.discharge_10s;
     envelope->discharge_constant_current_a[AMS_POWER_CAN_HORIZON_30_S] =
-        (float)payload[3];
+        (float)frame.discharge_30s;
     envelope->charge_constant_current_a[AMS_POWER_CAN_HORIZON_0P1_S] =
-        (float)payload[4];
+        (float)frame.charge_100ms;
     envelope->charge_constant_current_a[AMS_POWER_CAN_HORIZON_10_S] =
-        (float)payload[5];
+        (float)frame.charge_10s;
     envelope->charge_constant_current_a[AMS_POWER_CAN_HORIZON_30_S] =
-        (float)payload[6];
+        (float)frame.charge_30s;
     return true;
 }
 
@@ -426,20 +347,21 @@ bool ams_power_can_decode_strategy(const uint8_t payload[8],
     {
         return false;
     }
+    can_strategy_t frame;
+    can_strategy_unpack(payload, &frame);
+
     memset(strategy, 0, sizeof(*strategy));
-    strategy->counter = payload[0] & 0x0Fu;
-    strategy->mission_profile = payload[1] & 0x03u;
-    strategy->mission_horizon_index = (payload[1] >> 2u) & 0x03u;
-    strategy->thermal_ready = ((payload[1] & 0x10u) != 0u) ? 1u : 0u;
-    strategy->fuse_authority_valid =
-        ((payload[1] & 0x20u) != 0u) ? 1u : 0u;
-    strategy->limp_latched = ((payload[1] & 0x40u) != 0u) ? 1u : 0u;
-    strategy->request_fallback = ((payload[1] & 0x80u) != 0u) ? 1u : 0u;
-    strategy->fuse_utilization = (float)payload[2] / 100.0f;
-    strategy->minimum_core_temp_c = (float)payload[3] - 40.0f;
-    strategy->thermal_energy_to_target_wh =
-        (float)get_u16(payload, 4u) / 10.0f;
-    strategy->r0_bootstrap_progress_pct = payload[6];
+    strategy->counter = frame.counter;
+    strategy->mission_profile = frame.mission_profile;
+    strategy->mission_horizon_index = frame.mission_horizon;
+    strategy->thermal_ready = frame.thermal_ready;
+    strategy->fuse_authority_valid = frame.fuse_authority_valid;
+    strategy->limp_latched = frame.limp;
+    strategy->request_fallback = frame.mission_fallback;
+    strategy->fuse_utilization = (float)frame.fuse_use / 100.0f;
+    strategy->minimum_core_temp_c = (float)frame.min_core_temp - 40.0f;
+    strategy->thermal_energy_to_target_wh = (float)frame.energy_to_target / 10.0f;
+    strategy->r0_bootstrap_progress_pct = frame.r0_progress;
     return (strategy->mission_profile <= (uint8_t)AMS_MISSION_LIMP_HOME) &&
            (strategy->r0_bootstrap_progress_pct <= 100u);
 }
@@ -453,21 +375,15 @@ bool ams_power_can_decode_bindings(const uint8_t payload[8],
         return false;
     }
 
+    can_bindings_t frame;
+    can_bindings_unpack(payload, &frame);
     const uint8_t packed_binding[6] = {
-        (uint8_t)(payload[1] >> 4u),
-        (uint8_t)(payload[1] & 0x0Fu),
-        (uint8_t)(payload[2] >> 4u),
-        (uint8_t)(payload[2] & 0x0Fu),
-        (uint8_t)(payload[3] >> 4u),
-        (uint8_t)(payload[3] & 0x0Fu)
+        frame.discharge_100ms, frame.discharge_10s, frame.discharge_30s,
+        frame.charge_100ms, frame.charge_10s, frame.charge_30s
     };
     const uint8_t packed_segment[6] = {
-        (uint8_t)(payload[4] >> 4u),
-        (uint8_t)(payload[4] & 0x0Fu),
-        (uint8_t)(payload[5] >> 4u),
-        (uint8_t)(payload[5] & 0x0Fu),
-        (uint8_t)(payload[6] >> 4u),
-        (uint8_t)(payload[6] & 0x0Fu)
+        frame.discharge_segment_100ms, frame.discharge_segment_10s, frame.discharge_segment_30s,
+        frame.charge_segment_100ms, frame.charge_segment_10s, frame.charge_segment_30s
     };
 
     for(uint8_t index = 0u; index < 6u; index++)
@@ -481,7 +397,7 @@ bool ams_power_can_decode_bindings(const uint8_t payload[8],
     }
 
     memset(bindings, 0, sizeof(*bindings));
-    bindings->counter = payload[0] & 0x0Fu;
+    bindings->counter = frame.counter;
     bindings->discharge_binding[AMS_POWER_CAN_HORIZON_0P1_S] =
         packed_binding[0];
     bindings->discharge_binding[AMS_POWER_CAN_HORIZON_10_S] =

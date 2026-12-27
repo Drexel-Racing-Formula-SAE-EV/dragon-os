@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "app/can/ecu_broadcast.h"
+#include "can/generated/ams_ecu_messages.h"
 #include "app/update/ecu_ams_link.h"
 #include "app/tasks/canbus_task.h"
 #include "app/fault_flags.h"
@@ -463,33 +464,28 @@ static void canbus_try_send_ams_feedback(app_data_t *data,
     canbus_packet_t packet;
     memset(&packet, 0, sizeof(packet));
     packet.id = AMS_ECU_DIAG_FEEDBACK_CAN_ID;
-    packet.data[0] = AMS_ECU_DIAG_FEEDBACK_VERSION;
+    can_ecu_feedback_t feedback = {
+        .version = AMS_ECU_DIAG_FEEDBACK_VERSION,
+        .raw_log_overflow = logger_diag.raw_dropped != 0u,
+        .logger_crashed = logger_guard_fault(NULL),
+        .uptime = (uint16_t)(now_ms / 1000u),
+    };
     taskENTER_CRITICAL();
-    ams_update_stale(&data->board.ams, HAL_GetTick());
-    packet.data[1] = data->board.ams.compact_sequence;
-    packet.data[2] = data->board.ams.logger_snapshot_sequence;
-    packet.data[3] =
-        (uint8_t)((!data->board.ams.stale && data->board.ams.compact_status_valid &&
-          data->board.ams.compact_health_valid && !data->board.ams.compact_health_stale &&
-          data->board.ams.compact_health_sane &&
-          data->board.ams.usable_cell_count == AMS_TOTAL_CELL_COUNT &&
-          ams_temperature_coverage_ok(&data->board.ams) ? 1u : 0u) |
-                  ((data->board.ams.power_authority_valid &&
-                    !data->board.ams.power_authority_stale) ? 2u : 0u) |
-                  (data->board.ams.logger_snapshot_complete ? 4u : 0u) |
-                  ((logger_diag.raw_dropped != 0u) ? 8u : 0u) |
-                  (logger_guard_fault(NULL) ? 16u : 0u) |
-                  ((data->side_tasks_stopped != 0u) ? 32u : 0u));
-
+    ams_t *const ams = &data->board.ams;
+    ams_update_stale(ams, HAL_GetTick());
+    feedback.last_sequence = ams->compact_sequence;
+    feedback.last_snapshot = ams->logger_snapshot_sequence;
+    feedback.ams_fresh = !ams->stale && ams->compact_status_valid &&
+        ams->compact_health_valid && !ams->compact_health_stale && ams->compact_health_sane &&
+        (ams->usable_cell_count == AMS_TOTAL_CELL_COUNT) && ams_temperature_coverage_ok(ams);
+    feedback.authority_valid = ams->power_authority_valid && !ams->power_authority_stale;
+    feedback.snapshot_complete = ams->logger_snapshot_complete;
+    feedback.side_task_stopped = data->side_tasks_stopped != 0u;
     taskEXIT_CRITICAL();
-    uint16_t rx_diag = sat_u16(
+    feedback.receive_drops = sat_u16(
         canbus->rx_malformed_count + data->can_rx_overrun_count +
         logger_diag.raw_dropped);
-    packet.data[4] = (uint8_t)(rx_diag >> 8u);
-    packet.data[5] = (uint8_t)rx_diag;
-    uint16_t uptime_s = (uint16_t)((now_ms / 1000u) & 0xFFFFu);
-    packet.data[6] = (uint8_t)(uptime_s >> 8u);
-    packet.data[7] = (uint8_t)uptime_s;
+    can_ecu_feedback_pack(&feedback, packet.data);
 
     HAL_StatusTypeDef status = canbus_send_after_torque(canbus, &packet, false);
     if(status == HAL_OK)

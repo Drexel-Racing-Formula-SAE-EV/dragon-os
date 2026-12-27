@@ -298,16 +298,13 @@ void canbus_send_run_stats(canbus_device_t *canbus, const app_data_t *data, uint
     static can_errors_t errors, sent;
     uint8_t payload[8];
 
-    /* The last error since the last call of this 100 Hz task: the interrupt for each
-     * single error stays off. 7: none, only software writes it. */
-    CAN_TypeDef *const can = canbus->hcan->Instance;
-    const uint32_t esr = can->ESR;
-    can_errors_note(&errors, (esr & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos);
-    can->ESR = CAN_ESR_LEC;
+    /* The interrupt for each single error stays off. Sample at 100 Hz. */
+    const can_bus_errors_t bus_errors = can_bus_errors();
+    can_errors_note(&errors, can_error_type());
     if((uint32_t)(now - errors_ms) >= AMS_CAN_ERRORS_PERIOD_MS)
     {
-        can_errors_encode(&errors, &sent, (uint8_t)((esr & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos),
-                          (uint8_t)((esr & CAN_ESR_REC) >> CAN_ESR_REC_Pos), sequence, payload);
+        can_errors_encode(&errors, &sent, bus_errors.sending, bus_errors.receiving,
+                          sequence, payload);
         if(canbus_tx_aux(canbus, CAN_ID_LOG_CAN_ERRORS, payload))
         {
             sequence++;

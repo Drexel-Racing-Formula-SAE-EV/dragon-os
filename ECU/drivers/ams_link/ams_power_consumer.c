@@ -1,4 +1,5 @@
 #include "drivers/ams_link/ams_power_consumer.h"
+#include "can/generated/ams_ecu_messages.h"
 #include "config/ecu_config.h"
 #include "platform/lib/crc.h"
 
@@ -21,11 +22,6 @@ static bool advisory_id(uint16_t can_id)
 static uint8_t frame_slot(uint16_t can_id)
 {
     return (uint8_t)(can_id - DER26_POWER_DCL_ID);
-}
-
-static uint16_t be_u16(const uint8_t *data)
-{
-    return (uint16_t)(((uint16_t)data[0] << 8u) | data[1]);
 }
 
 /* Shortest modular distance between two 32-bit millisecond timestamps.
@@ -58,13 +54,13 @@ bool der26_mission_request_encode(uint8_t profile,
         return false;
     }
 
-    memset(payload, 0, 8u);
-    payload[0] = (uint8_t)((DER26_MISSION_PROTOCOL_VERSION << 4u) |
-                           (counter & 0x0Fu));
-    payload[1] = profile;
-    payload[2] = stationary_confirmed ?
-        DER26_MISSION_FLAG_STATIONARY : 0u;
-    payload[7] = der26_power_crc8(DER26_MISSION_REQUEST_ID, payload);
+    const can_mission_request_t request = {
+        .version = DER26_MISSION_PROTOCOL_VERSION,
+        .counter = counter,
+        .profile = profile,
+        .stationary = stationary_confirmed,
+    };
+    can_mission_request_pack(&request, payload);
     return true;
 }
 
@@ -99,32 +95,22 @@ static bool direction_valid(uint8_t flags)
 static bool limit_frame_semantic_valid(uint16_t can_id,
                                        const uint8_t payload[8])
 {
-    const bool valid =
-        (payload[1] & DER26_POWER_FLAG_VALID) != 0u;
-    const bool authority =
-        (payload[1] & DER26_POWER_FLAG_AUTHORITY_VALID) != 0u;
-    const bool inhibited =
-        (payload[1] & DER26_POWER_FLAG_DIRECTION_INHIBIT) != 0u;
-    const bool fallback =
-        (payload[1] & DER26_POWER_FLAG_FALLBACK) != 0u;
-    const uint16_t current_da = be_u16(&payload[2]);
-    const uint16_t power_10w = be_u16(&payload[4]);
-    const uint8_t binding = payload[6] >> 4u;
-    const uint8_t segment = payload[6] & 0x0Fu;
+    can_discharge_limit_t limit;   /* both limits have the same fields */
+    can_discharge_limit_unpack(payload, &limit);
     const uint16_t current_max = (can_id == DER26_POWER_DCL_ID) ?
         DER26_POWER_DCL_MAX_DA : DER26_POWER_CCL_MAX_DA;
     const uint16_t power_max = (can_id == DER26_POWER_DCL_ID) ?
         DER26_POWER_DPL_MAX_10W : DER26_POWER_CPL_MAX_10W;
 
-    if((valid != authority) || (valid && fallback) ||
-       (current_da > current_max) || (power_10w > power_max) ||
-       (binding > DER26_POWER_BINDING_MAX) ||
-       !segment_nibble_valid(segment))
+    if((limit.valid != limit.authority_valid) || (limit.valid && limit.fallback) ||
+       (limit.current > current_max) || (limit.power > power_max) ||
+       (limit.binding > DER26_POWER_BINDING_MAX) ||
+       !segment_nibble_valid(limit.segment))
     {
         return false;
     }
-    if((!valid || inhibited || fallback) &&
-       ((current_da != 0u) || (power_10w != 0u)))
+    if((!limit.valid || limit.direction_inhibit || limit.fallback) &&
+       ((limit.current != 0u) || (limit.power != 0u)))
     {
         return false;
     }
@@ -133,25 +119,23 @@ static bool limit_frame_semantic_valid(uint16_t can_id,
 
 static bool soh_frame_semantic_valid(const uint8_t payload[8])
 {
-    const bool capacity_valid = (payload[5] & 0x80u) != 0u;
-    const bool resistance_valid = (payload[6] & 0x80u) != 0u;
-    const uint8_t capacity_confidence = payload[5] & 0x7Fu;
-    const uint8_t resistance_confidence = payload[6] & 0x7Fu;
+    can_health_estimate_t soh;
+    can_health_estimate_unpack(payload, &soh);
 
-    if((payload[1] > 110u) || (payload[2] > 100u) ||
-       (payload[4] > 100u) ||
-       (capacity_confidence > 100u) ||
-       (resistance_confidence > 100u))
+    if((soh.capacity > 110u) || (soh.capacity_lower > 100u) ||
+       (soh.combined > 100u) ||
+       (soh.capacity_confidence > 100u) ||
+       (soh.resistance_confidence > 100u))
     {
         return false;
     }
-    if(capacity_valid &&
-       ((payload[1] < 50u) || (payload[2] < 50u) ||
-        (payload[2] > payload[1])))
+    if(soh.capacity_valid &&
+       ((soh.capacity < 50u) || (soh.capacity_lower < 50u) ||
+        (soh.capacity_lower > soh.capacity)))
     {
         return false;
     }
-    if(resistance_valid && (payload[3] < 100u))
+    if(soh.resistance_valid && (soh.resistance_growth < 100u))
     {
         return false;
     }
@@ -160,14 +144,16 @@ static bool soh_frame_semantic_valid(const uint8_t payload[8])
 
 static bool envelope_frame_semantic_valid(const uint8_t payload[8])
 {
-    return (payload[1] <= (DER26_POWER_DCL_MAX_DA / 10u)) &&
-           (payload[2] <= (DER26_POWER_DCL_MAX_DA / 10u)) &&
-           (payload[3] <= (DER26_POWER_DCL_MAX_DA / 10u)) &&
-           (payload[4] <= (DER26_POWER_CCL_MAX_DA / 10u)) &&
-           (payload[5] <= (DER26_POWER_CCL_MAX_DA / 10u)) &&
-           (payload[6] <= (DER26_POWER_CCL_MAX_DA / 10u)) &&
-           (payload[1] >= payload[2]) && (payload[2] >= payload[3]) &&
-           (payload[4] >= payload[5]) && (payload[5] >= payload[6]);
+    can_envelope_t e;
+    can_envelope_unpack(payload, &e);
+    return (e.discharge_100ms <= (DER26_POWER_DCL_MAX_DA / 10u)) &&
+           (e.discharge_10s <= (DER26_POWER_DCL_MAX_DA / 10u)) &&
+           (e.discharge_30s <= (DER26_POWER_DCL_MAX_DA / 10u)) &&
+           (e.charge_100ms <= (DER26_POWER_CCL_MAX_DA / 10u)) &&
+           (e.charge_10s <= (DER26_POWER_CCL_MAX_DA / 10u)) &&
+           (e.charge_30s <= (DER26_POWER_CCL_MAX_DA / 10u)) &&
+           (e.discharge_100ms >= e.discharge_10s) && (e.discharge_10s >= e.discharge_30s) &&
+           (e.charge_100ms >= e.charge_10s) && (e.charge_10s >= e.charge_30s);
 }
 
 static bool core_frame_semantic_valid(uint16_t can_id,
@@ -185,30 +171,22 @@ static bool core_frame_semantic_valid(uint16_t can_id,
     return envelope_frame_semantic_valid(payload);
 }
 
-static bool strategy_frame_semantic_valid(const uint8_t payload[8])
+static bool strategy_semantic_valid(const can_strategy_t *strategy)
 {
-    return ((payload[1] & 0x03u) <= DER26_MISSION_LIMP_HOME) &&
-           (((payload[1] >> 2u) & 0x03u) <= 3u) &&
-           (payload[6] <= 100u);
+    return (strategy->mission_profile <= DER26_MISSION_LIMP_HOME) &&
+           (strategy->mission_horizon <= 3u) &&
+           (strategy->r0_progress <= 100u);
 }
 
-static bool bindings_frame_semantic_valid(const uint8_t payload[8])
+static bool bindings_semantic_valid(const can_bindings_t *b)
 {
     const uint8_t binding[6] = {
-        (uint8_t)(payload[1] >> 4u),
-        (uint8_t)(payload[1] & 0x0Fu),
-        (uint8_t)(payload[2] >> 4u),
-        (uint8_t)(payload[2] & 0x0Fu),
-        (uint8_t)(payload[3] >> 4u),
-        (uint8_t)(payload[3] & 0x0Fu)
+        b->discharge_100ms, b->discharge_10s, b->discharge_30s,
+        b->charge_100ms, b->charge_10s, b->charge_30s
     };
     const uint8_t segment[6] = {
-        (uint8_t)(payload[4] >> 4u),
-        (uint8_t)(payload[4] & 0x0Fu),
-        (uint8_t)(payload[5] >> 4u),
-        (uint8_t)(payload[5] & 0x0Fu),
-        (uint8_t)(payload[6] >> 4u),
-        (uint8_t)(payload[6] & 0x0Fu)
+        b->discharge_segment_100ms, b->discharge_segment_10s, b->discharge_segment_30s,
+        b->charge_segment_100ms, b->charge_segment_10s, b->charge_segment_30s
     };
 
     for(uint8_t index = 0u; index < 6u; index++)
@@ -222,29 +200,27 @@ static bool bindings_frame_semantic_valid(const uint8_t payload[8])
     return true;
 }
 
-static bool bundle_semantic_valid(const der26_power_consumer_t *consumer)
+static bool bundle_semantic_valid(const can_discharge_limit_t *dcl,
+                                  const can_charge_limit_t *ccl,
+                                  const can_envelope_t *envelope)
 {
-    const uint8_t *dcl = consumer->payload[0];
-    const uint8_t *ccl = consumer->payload[1];
-    const uint8_t *envelope = consumer->payload[3];
-    const uint16_t dcl_da = be_u16(&dcl[2]);
-    const uint16_t ccl_da = be_u16(&ccl[2]);
-
     /* Byte quantization allows a 0.5 A tolerance around the higher-resolution
      * active scalar.  0.1 s must be >= active scalar and 10 s must be <= it. */
-    return (((uint16_t)envelope[1] * 10u + 5u) >= dcl_da) &&
-           (((uint16_t)envelope[2] * 10u) <= (dcl_da + 5u)) &&
-           (((uint16_t)envelope[4] * 10u + 5u) >= ccl_da) &&
-           (((uint16_t)envelope[5] * 10u) <= (ccl_da + 5u));
+    return (((uint32_t)envelope->discharge_100ms * 10u + 5u) >= dcl->current) &&
+           (((uint32_t)envelope->discharge_10s * 10u) <= (dcl->current + 5u)) &&
+           (((uint32_t)envelope->charge_100ms * 10u + 5u) >= ccl->current) &&
+           (((uint32_t)envelope->charge_10s * 10u) <= (ccl->current + 5u));
 }
 
 static bool complete_bundle(der26_power_consumer_t *consumer,
                             uint32_t now_ms)
 {
-    const uint8_t *dcl = consumer->payload[0];
-    const uint8_t *ccl = consumer->payload[1];
-    const uint8_t *soh = consumer->payload[2];
-    const uint8_t *envelope = consumer->payload[3];
+    const uint8_t dcl_flags = consumer->payload[0][1];
+    const uint8_t ccl_flags = consumer->payload[1][1];
+    can_discharge_limit_t dcl;
+    can_charge_limit_t ccl;
+    can_health_estimate_t soh;
+    can_envelope_t envelope;
     der26_power_immediate_authority_t immediate;
     der26_power_feasibility_envelope_t feasibility;
     der26_power_soh_t decoded_soh;
@@ -252,7 +228,11 @@ static bool complete_bundle(der26_power_consumer_t *consumer,
     memset(&feasibility, 0, sizeof(feasibility));
     memset(&decoded_soh, 0, sizeof(decoded_soh));
 
-    if(!bundle_semantic_valid(consumer))
+    can_discharge_limit_unpack(consumer->payload[0], &dcl);
+    can_charge_limit_unpack(consumer->payload[1], &ccl);
+    can_health_estimate_unpack(consumer->payload[2], &soh);
+    can_envelope_unpack(consumer->payload[3], &envelope);
+    if(!bundle_semantic_valid(&dcl, &ccl, &envelope))
     {
         consumer->semantic_error_count++;
         invalidate_transport(consumer);
@@ -261,50 +241,54 @@ static bool complete_bundle(der26_power_consumer_t *consumer,
 
     immediate.counter = consumer->stage_counter;
     immediate.received_ms = now_ms;
-    immediate.discharge.flags = dcl[1];
-    immediate.charge_regen.flags = ccl[1];
-    immediate.discharge.binding = dcl[6] >> 4u;
-    immediate.discharge.limiting_segment = dcl[6] & 0x0Fu;
-    immediate.charge_regen.binding = ccl[6] >> 4u;
-    immediate.charge_regen.limiting_segment = ccl[6] & 0x0Fu;
-    immediate.discharge.authorized = direction_valid(dcl[1]) ? 1u : 0u;
-    immediate.charge_regen.authorized = direction_valid(ccl[1]) ? 1u : 0u;
+    immediate.discharge.flags = dcl_flags;
+    immediate.charge_regen.flags = ccl_flags;
+    immediate.discharge.binding = dcl.binding;
+    immediate.discharge.limiting_segment = dcl.segment;
+    immediate.charge_regen.binding = ccl.binding;
+    immediate.charge_regen.limiting_segment = ccl.segment;
+    immediate.discharge.authorized = direction_valid(dcl_flags) ? 1u : 0u;
+    immediate.charge_regen.authorized = direction_valid(ccl_flags) ? 1u : 0u;
     if(immediate.discharge.authorized != 0u)
     {
         immediate.discharge.current_limit_a =
-            (float)be_u16(&dcl[2]) / 10.0f;
+            (float)dcl.current / 10.0f;
         immediate.discharge.power_limit_w =
-            (float)be_u16(&dcl[4]) * 10.0f;
+            (float)dcl.power * 10.0f;
     }
     if(immediate.charge_regen.authorized != 0u)
     {
         immediate.charge_regen.current_limit_a =
-            (float)be_u16(&ccl[2]) / 10.0f;
+            (float)ccl.current / 10.0f;
         immediate.charge_regen.power_limit_w =
-            (float)be_u16(&ccl[4]) * 10.0f;
+            (float)ccl.power * 10.0f;
     }
 
     decoded_soh.counter = consumer->stage_counter;
     decoded_soh.received_ms = now_ms;
-    decoded_soh.capacity_soh = (float)soh[1] / 100.0f;
-    decoded_soh.capacity_soh_lower = (float)soh[2] / 100.0f;
-    decoded_soh.resistance_growth_upper = (float)soh[3] / 100.0f;
-    decoded_soh.combined_soh = (float)soh[4] / 100.0f;
-    decoded_soh.capacity_confidence_pct = soh[5] & 0x7Fu;
-    decoded_soh.resistance_confidence_pct = soh[6] & 0x7Fu;
-    decoded_soh.capacity_valid = ((soh[5] & 0x80u) != 0u) ? 1u : 0u;
-    decoded_soh.resistance_valid = ((soh[6] & 0x80u) != 0u) ? 1u : 0u;
+    decoded_soh.capacity_soh = (float)soh.capacity / 100.0f;
+    decoded_soh.capacity_soh_lower = (float)soh.capacity_lower / 100.0f;
+    decoded_soh.resistance_growth_upper = (float)soh.resistance_growth / 100.0f;
+    decoded_soh.combined_soh = (float)soh.combined / 100.0f;
+    decoded_soh.capacity_confidence_pct = soh.capacity_confidence;
+    decoded_soh.resistance_confidence_pct = soh.resistance_confidence;
+    decoded_soh.capacity_valid = soh.capacity_valid ? 1u : 0u;
+    decoded_soh.resistance_valid = soh.resistance_valid ? 1u : 0u;
 
     feasibility.counter = consumer->stage_counter;
     feasibility.received_ms = now_ms;
-    for(uint8_t index = 0u; index < DER26_POWER_WIRE_HORIZON_COUNT;
-        index++)
-    {
-        feasibility.discharge_constant_current_feasible_a[index] =
-            (float)envelope[index + 1u];
-        feasibility.charge_constant_current_feasible_a[index] =
-            (float)envelope[index + 4u];
-    }
+    feasibility.discharge_constant_current_feasible_a[DER26_POWER_HORIZON_0P1_S] =
+        (float)envelope.discharge_100ms;
+    feasibility.discharge_constant_current_feasible_a[DER26_POWER_HORIZON_10_S] =
+        (float)envelope.discharge_10s;
+    feasibility.discharge_constant_current_feasible_a[DER26_POWER_HORIZON_30_S] =
+        (float)envelope.discharge_30s;
+    feasibility.charge_constant_current_feasible_a[DER26_POWER_HORIZON_0P1_S] =
+        (float)envelope.charge_100ms;
+    feasibility.charge_constant_current_feasible_a[DER26_POWER_HORIZON_10_S] =
+        (float)envelope.charge_10s;
+    feasibility.charge_constant_current_feasible_a[DER26_POWER_HORIZON_30_S] =
+        (float)envelope.charge_30s;
 
     if(consumer->complete_seen != 0u)
     {
@@ -343,7 +327,9 @@ static bool ingest_strategy(der26_power_consumer_t *consumer,
                             const uint8_t payload[8],
                             uint32_t now_ms)
 {
-    if(!strategy_frame_semantic_valid(payload))
+    can_strategy_t strategy;
+    can_strategy_unpack(payload, &strategy);
+    if(!strategy_semantic_valid(&strategy))
     {
         consumer->advisory_semantic_error_count++;
         return false;
@@ -351,20 +337,19 @@ static bool ingest_strategy(der26_power_consumer_t *consumer,
 
     der26_power_resource_state_t resource;
     memset(&resource, 0, sizeof(resource));
-    resource.counter = payload[0] & 0x0Fu;
+    resource.counter = strategy.counter;
     resource.received_ms = now_ms;
-    resource.mission_profile = payload[1] & 0x03u;
-    resource.mission_horizon_index = (payload[1] >> 2u) & 0x03u;
-    resource.thermal_ready = ((payload[1] & 0x10u) != 0u) ? 1u : 0u;
-    resource.fuse_authority_valid =
-        ((payload[1] & 0x20u) != 0u) ? 1u : 0u;
-    resource.limp_latched = ((payload[1] & 0x40u) != 0u) ? 1u : 0u;
-    resource.mission_fallback = ((payload[1] & 0x80u) != 0u) ? 1u : 0u;
-    resource.fuse_utilization = (float)payload[2] / 100.0f;
-    resource.minimum_core_temp_c = (float)payload[3] - 40.0f;
+    resource.mission_profile = strategy.mission_profile;
+    resource.mission_horizon_index = strategy.mission_horizon;
+    resource.thermal_ready = strategy.thermal_ready ? 1u : 0u;
+    resource.fuse_authority_valid = strategy.fuse_authority_valid ? 1u : 0u;
+    resource.limp_latched = strategy.limp ? 1u : 0u;
+    resource.mission_fallback = strategy.mission_fallback ? 1u : 0u;
+    resource.fuse_utilization = (float)strategy.fuse_use / 100.0f;
+    resource.minimum_core_temp_c = (float)strategy.min_core_temp - 40.0f;
     resource.thermal_energy_to_target_wh =
-        (float)be_u16(&payload[4]) / 10.0f;
-    resource.r0_bootstrap_progress_pct = payload[6];
+        (float)strategy.energy_to_target / 10.0f;
+    resource.r0_bootstrap_progress_pct = strategy.r0_progress;
     resource.valid = 1u;
     consumer->resource = resource;
     return true;
@@ -374,7 +359,9 @@ static bool ingest_bindings(der26_power_consumer_t *consumer,
                             const uint8_t payload[8],
                             uint32_t now_ms)
 {
-    if(!bindings_frame_semantic_valid(payload))
+    can_bindings_t bindings;
+    can_bindings_unpack(payload, &bindings);
+    if(!bindings_semantic_valid(&bindings))
     {
         consumer->advisory_semantic_error_count++;
         return false;
@@ -382,35 +369,22 @@ static bool ingest_bindings(der26_power_consumer_t *consumer,
 
     der26_power_binding_metadata_t metadata;
     memset(&metadata, 0, sizeof(metadata));
-    metadata.counter = payload[0] & 0x0Fu;
+    metadata.counter = bindings.counter;
     metadata.received_ms = now_ms;
     metadata.valid = 1u;
 
-    metadata.discharge_binding[DER26_POWER_HORIZON_0P1_S] =
-        payload[1] >> 4u;
-    metadata.discharge_binding[DER26_POWER_HORIZON_10_S] =
-        payload[1] & 0x0Fu;
-    metadata.discharge_binding[DER26_POWER_HORIZON_30_S] =
-        payload[2] >> 4u;
-    metadata.charge_binding[DER26_POWER_HORIZON_0P1_S] =
-        payload[2] & 0x0Fu;
-    metadata.charge_binding[DER26_POWER_HORIZON_10_S] =
-        payload[3] >> 4u;
-    metadata.charge_binding[DER26_POWER_HORIZON_30_S] =
-        payload[3] & 0x0Fu;
-
-    metadata.discharge_limiting_segment[DER26_POWER_HORIZON_0P1_S] =
-        payload[4] >> 4u;
-    metadata.discharge_limiting_segment[DER26_POWER_HORIZON_10_S] =
-        payload[4] & 0x0Fu;
-    metadata.discharge_limiting_segment[DER26_POWER_HORIZON_30_S] =
-        payload[5] >> 4u;
-    metadata.charge_limiting_segment[DER26_POWER_HORIZON_0P1_S] =
-        payload[5] & 0x0Fu;
-    metadata.charge_limiting_segment[DER26_POWER_HORIZON_10_S] =
-        payload[6] >> 4u;
-    metadata.charge_limiting_segment[DER26_POWER_HORIZON_30_S] =
-        payload[6] & 0x0Fu;
+    metadata.discharge_binding[DER26_POWER_HORIZON_0P1_S] = bindings.discharge_100ms;
+    metadata.discharge_binding[DER26_POWER_HORIZON_10_S] = bindings.discharge_10s;
+    metadata.discharge_binding[DER26_POWER_HORIZON_30_S] = bindings.discharge_30s;
+    metadata.charge_binding[DER26_POWER_HORIZON_0P1_S] = bindings.charge_100ms;
+    metadata.charge_binding[DER26_POWER_HORIZON_10_S] = bindings.charge_10s;
+    metadata.charge_binding[DER26_POWER_HORIZON_30_S] = bindings.charge_30s;
+    metadata.discharge_limiting_segment[DER26_POWER_HORIZON_0P1_S] = bindings.discharge_segment_100ms;
+    metadata.discharge_limiting_segment[DER26_POWER_HORIZON_10_S] = bindings.discharge_segment_10s;
+    metadata.discharge_limiting_segment[DER26_POWER_HORIZON_30_S] = bindings.discharge_segment_30s;
+    metadata.charge_limiting_segment[DER26_POWER_HORIZON_0P1_S] = bindings.charge_segment_100ms;
+    metadata.charge_limiting_segment[DER26_POWER_HORIZON_10_S] = bindings.charge_segment_10s;
+    metadata.charge_limiting_segment[DER26_POWER_HORIZON_30_S] = bindings.charge_segment_30s;
 
     consumer->binding_metadata = metadata;
     return true;

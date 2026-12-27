@@ -11,14 +11,13 @@
 #include "cmsis_os.h"
 #include "stm32f7xx_hal.h"
 #include "drivers/can/can_tx_scheduler.h"
+#include "platform/can/can.h"
 
 #define DATALEN 8
 
-/* CAN1 owns filter banks 0..13. CAN2, if ever enabled, starts at bank 14. */
-#define CANBUS_SLAVE_FILTER_START 14u
 #define CANBUS_RX_QUEUE_DEPTH 96u
 /* Keep the physical BOFF sliding-window storage explicit in the transport
- * header; canbus.c compile-checks this against the application policy limit. */
+ * header; canbus_errors.c compile-checks this against the application policy limit. */
 #define CANBUS_BUSOFF_WINDOW_SLOTS 3u
 
 #if CANBUS_RX_QUEUE_DEPTH < 2u
@@ -70,7 +69,7 @@ typedef enum {
 typedef enum {
     CANBUS_TX_MB_FREE = 0,
     /* RESERVED is a deliberately brief software-owned transition used after
-     * HAL has selected a mailbox but before the scheduler token is committed
+     * a mailbox has been selected but before the scheduler token is committed
      * as LOADED. TX-mailbox interrupts are masked during this transition, so
      * callbacks cannot observe half-written metadata. */
     CANBUS_TX_MB_RESERVED,
@@ -108,9 +107,7 @@ typedef struct {
 } canbus_tx_builder_t;
 
 typedef struct {
-    CAN_HandleTypeDef *hcan;
-    CAN_TxHeaderTypeDef tx_header;
-    uint32_t tx_mailbox;
+    volatile bool initialized;
 
     canbus_packet_t rx_packet;
     canbus_rx_frame_t rx_queue[CANBUS_RX_QUEUE_DEPTH];
@@ -125,6 +122,7 @@ typedef struct {
     volatile uint32_t rx_remote_reject_count;
     volatile uint32_t rx_malformed_count;
     volatile uint32_t rx_fifo_overrun_count;
+    volatile uint32_t values_rx_overruns;
     volatile uint32_t rx_queue_drop_count;
     volatile uint32_t rx_hal_error_count;
     volatile uint32_t rx_feedback_count;
@@ -144,6 +142,7 @@ typedef struct {
     canbus_tx_builder_t tx_builder;
     canbus_tx_mailbox_meta_t tx_mailbox_meta[3];
     volatile bool tx_pump_busy;
+    volatile bool tx_results_held;
     volatile bool tx_kick_pending;
     volatile canbus_tx_phase_t tx_phase;
     uint32_t settlement_start_tick;
@@ -216,22 +215,17 @@ typedef struct {
     bool notification_active;
 } canbus_device_t;
 
-HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev, CAN_HandleTypeDef *hcan);
-HAL_StatusTypeDef canbus_configure_rx_filters(CAN_HandleTypeDef *hcan);
+HAL_StatusTypeDef canbus_device_init(canbus_device_t *dev);
 uint16_t canbus_rx_queue_count(const canbus_device_t *dev);
 uint32_t canbus_process_rx_queue(canbus_device_t *dev, app_data_t *data, uint32_t max_frames);
 void canbus_poll_errors(canbus_device_t *dev, app_data_t *data);
-/* Record one physical-equivalent bus-off safety event. The HAL error ISR and
+/* Record one physical-equivalent bus-off safety event. The CAN IRQ and
  * controlled bench fault injection share this path so event tick/state,
  * authority revocation, immediate fail-low policy, and TX suspension cannot
  * drift apart. Task-context poll/recovery still performs counters/logging and
  * controller-epoch settlement. */
 void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
                                 uint32_t event_tick, uint8_t event_state);
-/* Called directly from CAN1_SCE_IRQHandler before the HAL handler. This is
- * the physical BOFF identity source; HAL ErrorCode is sticky and is therefore
- * not used to decide whether a new bus-off transition occurred. */
-void canbus_sce_irq_note(CAN_HandleTypeDef *hcan);
 /* Service recovery commits transport and application CAN-safety state in one
  * critical transaction. Passing app data prevents a post-return CLI cleanup
  * from erasing a newly arrived physical BOFF event. */
@@ -257,7 +251,7 @@ void canbus_tx_kick(canbus_device_t *dev);
 /* Any task: queue one lowest-priority standard frame. False when full. */
 bool canbus_tx_fast(canbus_device_t *dev, uint32_t id, const uint8_t data[8]);
 bool canbus_tx_aux(canbus_device_t *dev, uint32_t id, const uint8_t data[8]);
-void canbus_irq_handler(CAN_HandleTypeDef *hcan);
+void canbus_irq_handler(void);
 void canbus_tx_note_busoff(canbus_device_t *dev);
 /* CAN task only, after fresh charger/protected state is rebuilt; this resumes
  * transport but does not itself establish CAN safety authority. */

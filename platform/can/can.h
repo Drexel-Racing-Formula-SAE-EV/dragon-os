@@ -22,20 +22,20 @@ typedef struct
 {
     uint32_t fr1, fr2;
     uint8_t fifo;
-    bool list, wide;
+    bool list, wide, disabled;
 } can_filter_t;
 
 #define CAN_FILTER_ID(id) (((uint32_t)(id) & 0x7FFu) << 5u)
 /* Four 11-bit ids, data messages only. Repeat one to fill the places. */
 #define CAN_FILTER_LIST(to_fifo, a, b, c, d) \
-    { (CAN_FILTER_ID(d) << 16u) | CAN_FILTER_ID(b), (CAN_FILTER_ID(c) << 16u) | CAN_FILTER_ID(a), (to_fifo), true, false }
+    { (CAN_FILTER_ID(d) << 16u) | CAN_FILTER_ID(b), (CAN_FILTER_ID(c) << 16u) | CAN_FILTER_ID(a), (to_fifo), true, false, false }
 /* 11-bit data messages whose id is the same as `first` in the bits of `mask`. A message that is
  * also on a list goes where the list says. */
 #define CAN_FILTER_RANGE(to_fifo, first, mask) \
     { ((CAN_FILTER_ID(mask) | 0x18u) << 16u) | CAN_FILTER_ID(first), \
-      ((CAN_FILTER_ID(mask) | 0x18u) << 16u) | CAN_FILTER_ID(first), (to_fifo), false, false }
+      ((CAN_FILTER_ID(mask) | 0x18u) << 16u) | CAN_FILTER_ID(first), (to_fifo), false, false, false }
 /* One 29-bit id, data messages only. Beats the two above. */
-#define CAN_FILTER_EXT(to_fifo, id) { ((uint32_t)(id) << 3u) | 4u, 0xFFFFFFFEu, (to_fifo), false, true }
+#define CAN_FILTER_EXT(to_fifo, id) { ((uint32_t)(id) << 3u) | 4u, 0xFFFFFFFEu, (to_fifo), false, true, false }
 
 typedef struct
 {
@@ -82,6 +82,7 @@ can_bus_errors_t can_bus_errors(void);
 uint8_t can_error_type(void);
 bool can_receive(unsigned fifo, can_frame_t *frame);    /* false: empty */
 bool can_waiting(unsigned fifo);
+bool can_take_overrun(unsigned fifo);      /* for a polled FIFO, with CAN IRQs masked */
 bool can_send(unsigned mailbox, const can_frame_t *frame);  /* false: mailbox in use, or more than 8 bytes */
 uint8_t can_busy(void);                     /* mailboxes with a message or a result not yet reported */
 void can_cancel(uint8_t mailboxes);         /* the result still comes as an event, and can be `sent` */

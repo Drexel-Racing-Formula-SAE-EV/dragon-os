@@ -13,7 +13,7 @@
 #define CAN_MESSAGES_HASH 0xC2505FDCu
 
 /* CRC-8 SAE J1850 over the id and bytes 0 to 6 */
-static inline uint8_t can_checksum(uint16_t id, const uint8_t d[8])
+static inline uint8_t can_checksum(uint16_t id, const uint8_t d[7])
 {
     uint8_t crc = 0xFFu;
     for(int i = -2; i < 7; i++)
@@ -766,9 +766,97 @@ static inline void can_fast_current_unpack(const uint8_t d[8], can_fast_current_
 
 /* 0x6C1, from the AMS, every 1000 ms: 0xFF where a value is not valid */
 #define CAN_ID_LOG_CELL_INFO 0x6C1u
+typedef struct
+{
+    bool resets_valid;                /* for the two counts */
+    bool parallel_checked;
+    bool parallel_warning;
+    bool weakest_valid;
+    bool weakest_held;
+    uint8_t sequence;
+    uint8_t chip_resets;
+    uint8_t chain_restarts;
+    uint16_t weakest_charge;          /* 0.1 % */
+    uint8_t weakest_cell;             /* from 0 */
+    uint8_t weakest_segment;          /* from 0 */
+    uint8_t suspect_cell;             /* from 0 */
+    uint8_t suspect_segment;          /* from 0 */
+} can_log_cell_info_t;
+
+static inline void can_log_cell_info_pack(const can_log_cell_info_t *m, uint8_t d[8])
+{
+    d[0] = (uint8_t)((m->resets_valid ? 0x01u : 0u) |
+                     (m->parallel_checked ? 0x02u : 0u) |
+                     (m->parallel_warning ? 0x04u : 0u) |
+                     (m->weakest_valid ? 0x08u : 0u) |
+                     (m->weakest_held ? 0x10u : 0u));
+    d[1] = (uint8_t)m->sequence;
+    d[2] = (uint8_t)m->chip_resets;
+    d[3] = (uint8_t)m->chain_restarts;
+    d[4] = (uint8_t)((uint16_t)m->weakest_charge >> 8);
+    d[5] = (uint8_t)m->weakest_charge;
+    d[6] = (uint8_t)(((m->weakest_cell & 0xFu)) |
+                     ((m->weakest_segment & 0xFu) << 4));
+    d[7] = (uint8_t)(((m->suspect_cell & 0xFu)) |
+                     ((m->suspect_segment & 0xFu) << 4));
+}
+
+static inline void can_log_cell_info_unpack(const uint8_t d[8], can_log_cell_info_t *m)
+{
+    m->resets_valid = (d[0] & 0x01u) != 0u;
+    m->parallel_checked = (d[0] & 0x02u) != 0u;
+    m->parallel_warning = (d[0] & 0x04u) != 0u;
+    m->weakest_valid = (d[0] & 0x08u) != 0u;
+    m->weakest_held = (d[0] & 0x10u) != 0u;
+    m->sequence = d[1];
+    m->chip_resets = d[2];
+    m->chain_restarts = d[3];
+    m->weakest_charge = (uint16_t)(((uint16_t)d[4] << 8) | d[5]);
+    m->weakest_cell = (d[6]) & 0xFu;
+    m->weakest_segment = (d[6] >> 4) & 0xFu;
+    m->suspect_cell = (d[7]) & 0xFu;
+    m->suspect_segment = (d[7] >> 4) & 0xFu;
+}
 
 /* 0x6C2, from the AMS, every 1000 ms: the last cell chip that reset by itself. Also at once after an event */
 #define CAN_ID_LOG_CHIP_RESET 0x6C2u
+typedef struct
+{
+    uint8_t sequence;
+    uint8_t chips;                    /* one bit for each segment, 0 is none since the start */
+    bool full_restart;
+    bool bms_ok_dropped;
+    bool finished;
+    uint16_t duration;                /* ms, 65535 while it runs */
+    uint8_t quiet_recoveries;
+    uint8_t full_restarts;
+} can_log_chip_reset_t;
+
+static inline void can_log_chip_reset_pack(const can_log_chip_reset_t *m, uint8_t d[8])
+{
+    d[0] = (uint8_t)m->sequence;
+    d[1] = (uint8_t)m->chips;
+    d[2] = (uint8_t)((m->full_restart ? 0x01u : 0u) |
+                     (m->bms_ok_dropped ? 0x02u : 0u) |
+                     (m->finished ? 0x04u : 0u));
+    d[3] = (uint8_t)((uint16_t)m->duration >> 8);
+    d[4] = (uint8_t)m->duration;
+    d[5] = (uint8_t)m->quiet_recoveries;
+    d[6] = (uint8_t)m->full_restarts;
+    d[7] = 0u;
+}
+
+static inline void can_log_chip_reset_unpack(const uint8_t d[8], can_log_chip_reset_t *m)
+{
+    m->sequence = d[0];
+    m->chips = d[1];
+    m->full_restart = (d[2] & 0x01u) != 0u;
+    m->bms_ok_dropped = (d[2] & 0x02u) != 0u;
+    m->finished = (d[2] & 0x04u) != 0u;
+    m->duration = (uint16_t)(((uint16_t)d[3] << 8) | d[4]);
+    m->quiet_recoveries = d[5];
+    m->full_restarts = d[6];
+}
 
 /* 0x6C3, from the AMS, every 1000 ms: what blocks BMS_OK and lowers the limit. Also when it changes, at most every 100 ms */
 #define CAN_ID_LOG_BLOCKERS 0x6C3u
@@ -799,6 +887,52 @@ static inline void can_fast_current_unpack(const uint8_t d[8], can_fast_current_
 
 /* 0x6F0, from the ECU: what the ECU received from the AMS */
 #define CAN_ID_ECU_FEEDBACK 0x6F0u
+typedef struct
+{
+    uint8_t version;                  /* 1 */
+    uint8_t last_sequence;            /* of 0x680 */
+    uint8_t last_snapshot;            /* of 0x6AD */
+    bool ams_fresh;
+    bool authority_valid;
+    bool snapshot_complete;
+    bool raw_log_overflow;
+    bool logger_crashed;
+    bool side_task_stopped;
+    uint16_t receive_drops;
+    uint16_t uptime;
+} can_ecu_feedback_t;
+
+static inline void can_ecu_feedback_pack(const can_ecu_feedback_t *m, uint8_t d[8])
+{
+    d[0] = (uint8_t)m->version;
+    d[1] = (uint8_t)m->last_sequence;
+    d[2] = (uint8_t)m->last_snapshot;
+    d[3] = (uint8_t)((m->ams_fresh ? 0x01u : 0u) |
+                     (m->authority_valid ? 0x02u : 0u) |
+                     (m->snapshot_complete ? 0x04u : 0u) |
+                     (m->raw_log_overflow ? 0x08u : 0u) |
+                     (m->logger_crashed ? 0x10u : 0u) |
+                     (m->side_task_stopped ? 0x20u : 0u));
+    d[4] = (uint8_t)((uint16_t)m->receive_drops >> 8);
+    d[5] = (uint8_t)m->receive_drops;
+    d[6] = (uint8_t)((uint16_t)m->uptime >> 8);
+    d[7] = (uint8_t)m->uptime;
+}
+
+static inline void can_ecu_feedback_unpack(const uint8_t d[8], can_ecu_feedback_t *m)
+{
+    m->version = d[0];
+    m->last_sequence = d[1];
+    m->last_snapshot = d[2];
+    m->ams_fresh = (d[3] & 0x01u) != 0u;
+    m->authority_valid = (d[3] & 0x02u) != 0u;
+    m->snapshot_complete = (d[3] & 0x04u) != 0u;
+    m->raw_log_overflow = (d[3] & 0x08u) != 0u;
+    m->logger_crashed = (d[3] & 0x10u) != 0u;
+    m->side_task_stopped = (d[3] & 0x20u) != 0u;
+    m->receive_drops = (uint16_t)(((uint16_t)d[4] << 8) | d[5]);
+    m->uptime = (uint16_t)(((uint16_t)d[6] << 8) | d[7]);
+}
 
 /* 0x700, from the ECU, every 10 ms: raw sensor counts */
 #define CAN_ID_ECU_PEDALS 0x700u

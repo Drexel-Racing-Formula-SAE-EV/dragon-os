@@ -153,21 +153,19 @@ void canbus_record_busoff_event(canbus_device_t *dev, app_data_t *data,
      * recovery is preserved by the sequence even though recovery state is
      * already active. */
     canbus_begin_settlement(dev);
-    if(dev->hcan != NULL)
+    if(dev->initialized)
     {
-        (void)canbus_abort_mailboxes(dev->hcan,
-            CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 | CAN_TX_MAILBOX2);
+        (void)canbus_abort_mailboxes(dev, CANBUS_ALL_MAILBOXES);
     }
 }
 
 HAL_StatusTypeDef canbus_recover(canbus_device_t *dev, app_data_t *data)
 {
-    HAL_StatusTypeDef reset_status;
     uint32_t service_sequence;
     bool recovery_settled = false;
     bool service_commit = false;
 
-    if((dev == NULL) || (dev->hcan == NULL) || (data == NULL))
+    if((dev == NULL) || !dev->initialized || (data == NULL))
     {
         return HAL_ERROR;
     }
@@ -190,40 +188,13 @@ HAL_StatusTypeDef canbus_recover(canbus_device_t *dev, app_data_t *data)
      * bus-off application-TX latch. Settle hardware ownership and require
      * fresh task publications before resuming transmission. */
     canbus_tx_note_busoff(dev);
-    /* Stopping an already-stopped controller can itself return an error. The
-     * recovery result is therefore based on reset, restart, and notification
-     * activation, while still making the best-effort stop first. */
-    (void)HAL_CAN_Stop(dev->hcan);
-    reset_status = HAL_CAN_ResetError(dev->hcan);
-    dev->start_status = HAL_CAN_Start(dev->hcan);
-    dev->started = (dev->start_status == HAL_OK);
-
-    if(dev->started)
+    /* A restart clears the controller's results. Let the IRQ settle any
+     * outstanding mailbox ownership first. */
+    if(dev->notification_active && !canbus_tx_mailboxes_settled(dev))
     {
-        dev->notification_status = HAL_CAN_ActivateNotification(
-            dev->hcan, CAN_IT_RX_FIFO0_MSG_PENDING |
-            CAN_IT_RX_FIFO0_OVERRUN |
-            CAN_IT_TX_MAILBOX_EMPTY |
-            CAN_IT_BUSOFF | CAN_IT_ERROR);
+        return HAL_BUSY;
     }
-    else
-    {
-        dev->notification_status = HAL_ERROR;
-    }
-    dev->notification_active = (dev->notification_status == HAL_OK);
-
-    if(reset_status != HAL_OK)
-    {
-        dev->init_status = reset_status;
-    }
-    else if(dev->start_status != HAL_OK)
-    {
-        dev->init_status = dev->start_status;
-    }
-    else
-    {
-        dev->init_status = dev->notification_status;
-    }
+    (void)canbus_start(dev);
 
     if(dev->init_status == HAL_OK)
     {
@@ -328,7 +299,7 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
     bool had_new_detail_load_error = false;
     bool had_new_isr_error = false;
 
-    if((dev == NULL) || (dev->hcan == NULL) || (data == NULL))
+    if((dev == NULL) || !dev->initialized || (data == NULL))
     {
         return;
     }
@@ -351,7 +322,7 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
             }
         }
     }
-    err = HAL_CAN_GetError(dev->hcan);
+    err = HAL_CAN_ERROR_NONE;
     if(dev->error_isr_pending)
     {
         err |= dev->error_isr_code;
@@ -414,29 +385,6 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
     taskEXIT_CRITICAL();
     if(canbus_hardware_busoff(dev)) err |= HAL_CAN_ERROR_BOF;
 
-#if AMS_HOST_TEST
-    /* Compatibility only for legacy host harnesses with no register-backed
-     * CAN instance. On target, shared IRQ entry owns BOFF identity.
-     * Never synthesize from a hardware/sticky BOF observation here: a real SCE
-     * can arrive just after the task snapshot and would otherwise be counted a
-     * second time by this fallback. */
-    if((dev->hcan->Instance == NULL) && !have_busoff_event &&
-       ((err & HAL_CAN_ERROR_BOF) != 0u) &&
-       !data->can_recover_pending && dev->tx_phase != CANBUS_TX_SETTLING)
-    {
-        canbus_record_busoff_event(dev, data, now, (uint8_t)data->state);
-        taskENTER_CRITICAL();
-        busoff_event_sequence = dev->busoff_event_sequence;
-        new_busoff_events =
-            busoff_event_sequence - dev->busoff_event_consumed_sequence;
-        busoff_event_tick = dev->busoff_event_tick;
-        busoff_event_state = dev->busoff_event_state;
-        dev->busoff_event_consumed_sequence = busoff_event_sequence;
-        dev->busoff_event_pending = false;
-        taskEXIT_CRITICAL();
-        have_busoff_event = (new_busoff_events != 0u);
-    }
-#endif
 
     if(tx_irq_mask_new != 0u)
     {
@@ -531,23 +479,24 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         return;
     }
 
-    if((dev->start_status != HAL_OK) && (dev->hcan->Instance != NULL))
+    if(!dev->started)
     {
-        /* The bus was not free when CAN was started. The controller joins by
-         * itself once it is; the HAL is left in ERROR and has to be started
-         * again. Waiting for INAK here keeps the HAL's 10 ms wait out of the
-         * task. The recovery below then resumes sending. */
         data->canbus_fault = true;
         data->can_authority_ready = false;
         data->can_recover_pending = true;
-        CLEAR_BIT(dev->hcan->Instance->MCR, CAN_MCR_INRQ);
-        if((dev->hcan->Instance->MSR & CAN_MSR_INAK) != 0u) return;
-        dev->hcan->State = HAL_CAN_STATE_READY;
-        if(canbus_start(dev) != HAL_OK) return;
+        if(!dev->notification_active)
+        {
+            if(canbus_start(dev) != HAL_OK) return;
+        }
+        else
+        {
+            /* The configured controller leaves init as soon as the bus is free. */
+            if(can_state() == CAN_JOINING) return;
+            canbus_note_joined(dev);
+        }
     }
 
-    /* HAL LISTENING is only software state. Hardware BOFF, outstanding TXRQ,
-     * completion flags and software ownership must all settle before reset. */
+    /* Hardware BOFF, pending results and software ownership must all settle. */
     if(dev->busoff_event_sequence != dev->busoff_event_consumed_sequence)
     {
         /* An IRQ after the poll snapshot belongs to the next transaction. */
@@ -566,28 +515,15 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         }
         /* Commit only events consumed by this poll. */
         recovery_sequence = busoff_event_sequence;
-        if((dev->hcan->Instance != NULL) &&
-           ((dev->hcan->Instance->IER & CAN_IT_TX_MAILBOX_EMPTY) == 0u))
+        if(dev->notification_active && (can_state() == CAN_ON_BUS) &&
+           canbus_tx_mailboxes_settled(dev))
         {
-            dev->notification_active = HAL_CAN_ActivateNotification(
-                dev->hcan, CAN_IT_TX_MAILBOX_EMPTY) == HAL_OK;
-        }
-        if(!canbus_hardware_busoff(dev) &&
-           (dev->hcan->Instance == NULL || (dev->hcan->Instance->IER & CAN_IT_TX_MAILBOX_EMPTY)) &&
-           canbus_tx_mailboxes_settled(dev) &&
-           (HAL_CAN_GetState(dev->hcan) == HAL_CAN_STATE_LISTENING))
-        {
-            HAL_StatusTypeDef reset_status;
             bool recovery_commit = false;
 
-            reset_status = HAL_CAN_ResetError(dev->hcan);
-            if((reset_status == HAL_OK) &&
-               canbus_tx_note_recovered_for_sequence(dev, recovery_sequence))
+            if(canbus_tx_note_recovered_for_sequence(dev, recovery_sequence))
             {
-                /* Mailbox/controller settlement and the task-visible recovery
-                 * commit are separate only for the HAL operation itself. The
-                 * final sequence/hardware check and all fault clearing occur
-                 * atomically so a newly arrived SCE event cannot be erased. */
+                /* Recheck the sequence and hardware before clearing the fault:
+                 * a newly arrived BOFF wins over this recovery. */
                 taskENTER_CRITICAL();
                 if((dev->busoff_event_sequence == recovery_sequence) &&
                    !canbus_hardware_busoff(dev))
@@ -639,8 +575,7 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         else
         {
             data->canbus_fault = true;
-            (void)canbus_abort_mailboxes(dev->hcan,
-                CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 | CAN_TX_MAILBOX2);
+            (void)canbus_abort_mailboxes(dev, CANBUS_ALL_MAILBOXES);
         }
         if(data->can_recover_pending && dev->settlement_timed &&
            (uint32_t)(now - dev->settlement_start_tick) >= AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS)
@@ -671,7 +606,7 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         if(new_error_code || had_new_isr_error)
         {
             /* One ISR observation may coalesce multiple controller events, but
-             * it is still a new occurrence for diagnostics even when the HAL
+             * it is still a new occurrence for diagnostics even when the
              * error bits match the previous occurrence. */
             canbus_increment_u32_sat(&data->can_error_count);
         }
@@ -681,7 +616,6 @@ void canbus_poll_errors(canbus_device_t *dev, app_data_t *data)
         data->can_last_error_tick = now;
         data->can_error_code = err;
         data->canbus_fault = true;
-        (void)HAL_CAN_ResetError(dev->hcan);
     }
     else if(data->canbus_fault &&
             ((uint32_t)(now - data->can_last_error_tick) >

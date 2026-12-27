@@ -14,7 +14,6 @@
 extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc2;
 
-extern CAN_HandleTypeDef hcan1;
 
 extern SPI_HandleTypeDef hspi6;
 
@@ -35,8 +34,6 @@ void stm32f767z_init(stm32f767z_t * dev)
 
 	dev->hadc1 = &hadc1;
 	dev->hadc2 = &hadc2;
-
-	dev->hcan1 = &hcan1;
 
 	dev->hspi6 = &hspi6;
 
