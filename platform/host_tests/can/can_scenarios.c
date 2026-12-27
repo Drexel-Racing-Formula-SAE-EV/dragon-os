@@ -194,9 +194,9 @@ static int reports_errors_when_asked(void)
     CHECK(begin(&one_try));
     bus_errors(3u, 96u, 5u); CHECK(bus_interrupt()); CHECK(can_events().error);
     can_bus_errors_t e = can_bus_errors();
-    CHECK(e.type == 3u && e.sending == 96u && e.receiving == 5u && e.warning && !e.passive && !e.bus_off);
-    CHECK(can_bus_errors().type == 7u); CHECK(!bus_interrupt());
-    bus_errors(6u, 0u, 128u); e = can_bus_errors(); CHECK(e.type == 6u && e.warning && e.passive);
+    CHECK(can_error_type() == 3u && e.sending == 96u && e.receiving == 5u && e.warning && !e.passive && !e.bus_off);
+    CHECK(can_error_type() == 0u); CHECK(!bus_interrupt());
+    bus_errors(6u, 0u, 128u); e = can_bus_errors(); CHECK(can_error_type() == 6u && e.warning && e.passive);
     CHECK(begin(&retry)); bus_errors(3u, 96u, 0u); CHECK(!bus_interrupt());
     return 0;
 }

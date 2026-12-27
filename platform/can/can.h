@@ -58,13 +58,11 @@ typedef struct
     uint8_t cancelled;
     uint8_t waiting;                /* FIFO with messages */
     uint8_t overrun;                /* FIFO that was full, so a message is gone */
-    bool error;                     /* look at can_bus_errors() */
+    bool error;                     /* look at can_bus_errors() and can_error_type() */
 } can_events_t;
 
 typedef struct
 {
-    uint8_t type;                   /* newest bus error: 1 stuff, 2 form, 3 acknowledge, 4 and 5 bit, 6 checksum.
-                                     * 0: a message went well since, 7: nothing new */
     uint8_t sending, receiving;     /* the chip's counters */
     bool warning, passive, bus_off; /* over 95, over 127, over 255 */
 } can_bus_errors_t;
@@ -78,8 +76,12 @@ typedef enum { CAN_JOINING, CAN_ON_BUS, CAN_BUS_OFF } can_state_t;
 bool can_start(const can_config_t *config);
 can_state_t can_state(void);
 can_events_t can_events(void);              /* call first in every CAN interrupt */
-can_bus_errors_t can_bus_errors(void);      /* `type` is reported once */
+can_bus_errors_t can_bus_errors(void);
+/* The newest bus error since the last call: 1 stuff, 2 form, 3 acknowledge, 4 and 5 bit, 6 checksum.
+ * 0: none, or a message went well after it. */
+uint8_t can_error_type(void);
 bool can_receive(unsigned fifo, can_frame_t *frame);    /* false: empty */
+bool can_waiting(unsigned fifo);
 bool can_send(unsigned mailbox, const can_frame_t *frame);  /* false: mailbox in use, or more than 8 bytes */
 uint8_t can_busy(void);                     /* mailboxes with a message or a result not yet reported */
 void can_cancel(uint8_t mailboxes);         /* the result still comes as an event, and can be `sent` */
