@@ -1,4 +1,5 @@
-/* board_values_test.c - the values and lists of every board, asked for as a laptop does. */
+/* board_values_test.c - the values and lists of every board, asked for as a laptop does.
+ * Author: Mahad Faisal* (2026) */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

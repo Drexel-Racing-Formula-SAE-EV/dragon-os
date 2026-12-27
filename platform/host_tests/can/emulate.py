@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """Run can_scenarios.c as ARM code, with the real can_f7.c, in an emulated chip.
 
     emulate.py <folder for the build>       needs arm-none-eabi-gcc, unicorn and pyelftools

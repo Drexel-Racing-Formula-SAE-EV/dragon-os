@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 # What the firmware builds of both boards have in common. Not run by itself:
 # ci/ams/build_ams_headless_gcc.sh and ci/ecu/build_ecu_headless_gcc.sh read it in.
 #

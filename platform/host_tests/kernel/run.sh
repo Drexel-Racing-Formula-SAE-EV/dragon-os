@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # Tests on the real FreeRTOS kernel with the board's FreeRTOSConfig.h, on an emulated
 # Cortex-M7 (qemu-system-arm, machine mps2-an500). Needs arm-none-eabi-gcc and qemu-system-arm.
 #   platform/host_tests/kernel/run.sh AMS|ECU [output directory]

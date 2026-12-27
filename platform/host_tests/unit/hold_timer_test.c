@@ -1,5 +1,5 @@
 /* hold_timer_test.c - limits, breaks, the clock's wrap, and the same answers as the loop that
- * both boards had by hand. */
+ * both boards had by hand. Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <stdlib.h>
 

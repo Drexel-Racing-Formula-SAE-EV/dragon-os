@@ -1,4 +1,4 @@
-/* run_stats.c - see run_stats.h. */
+/* run_stats.c - see run_stats.h. Author: Mahad Faisal* (2026) */
 #include "platform/log/run_stats.h"
 #include "can/generated/ams_ecu_messages.h"
 #include "platform/lib/num.h"

@@ -1,3 +1,4 @@
+/* ams_power_can.c - see ams_power_can.h. Author: Mahad Faisal* (2026) */
 #include "logic/power_limit/ams_power_can.h"
 #include "can/generated/ams_ecu_messages.h"
 #include "platform/lib/crc.h"

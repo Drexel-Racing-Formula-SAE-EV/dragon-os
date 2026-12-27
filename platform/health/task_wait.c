@@ -1,4 +1,4 @@
-/* task_wait.c - see task_wait.h. */
+/* task_wait.c - see task_wait.h. Author: Mahad Faisal* (2026) */
 #include "platform/health/task_wait.h"
 
 #include <stddef.h>

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Mahad Faisal* (2026)
 # Build the bootloader of a board: build_bootloader.sh AMS|ECU <output directory>
 # AMS: CAN and USB. ECU: USB.
 set -euo pipefail

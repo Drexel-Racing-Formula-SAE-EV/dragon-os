@@ -1,4 +1,4 @@
-/* fpu_flags.c - see fpu_flags.h. */
+/* fpu_flags.c - see fpu_flags.h. Author: Mahad Faisal* (2026) */
 #include "platform/health/fpu_flags.h"
 
 #include <stddef.h>

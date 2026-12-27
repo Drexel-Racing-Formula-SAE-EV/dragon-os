@@ -1,4 +1,5 @@
-/* platform/hw/pulse_in.c: IMD and coolant flow, also with the interrupt in the middle of a read. */
+/* platform/hw/pulse_in.c: IMD and coolant flow, also with the interrupt in the middle of a read.
+ * Author: Mahad Faisal* (2026) */
 #include <string.h>
 
 #include "check.h"

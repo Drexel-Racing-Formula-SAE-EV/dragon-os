@@ -1,4 +1,5 @@
-/* lib_test.c - checksums against known values and the old bit-by-bit loops, limits, byte order. */
+/* lib_test.c - checksums against known values and the old bit-by-bit loops, limits, byte order.
+ * Author: Mahad Faisal* (2026) */
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
