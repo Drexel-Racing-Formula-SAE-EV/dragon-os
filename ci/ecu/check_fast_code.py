@@ -48,7 +48,7 @@ def functions(elf: str) -> list[tuple[str, int, str]]:
 
 
 def missing_in_source(names: list[str]) -> list[str]:
-    code = "\n".join(p.read_text(errors="replace") for p in (ROOT / "ECU").rglob("*.[ch]")
+    code = "\n".join(p.read_text(errors="replace") for folder in ("ECU", "platform") for p in (ROOT / folder).rglob("*.[ch]")
                      if "host_tests" not in p.parts)
     words = set(re.findall(r"\b(\w+)\s*\(", code)) | set(re.findall(r"#define\s+\w+\s+(\w+)", code))
     return [n for n in names if n not in words]

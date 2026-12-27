@@ -14,14 +14,14 @@ static uint32_t held_bits(const der_values_t *v)
     return bits;
 }
 
-uint32_t der_board_value(const der_values_t *v, uint8_t which, uint32_t can_esr)
+uint32_t der_board_value(const der_values_t *v, uint8_t which, can_bus_errors_t can)
 {
     switch(which)
     {
         case DER_HELD: return held_bits(v);
         case DER_MESSAGE_LIST: return CAN_MESSAGES_HASH;
-        case DER_CAN_SEND_ERRORS: return (can_esr >> 16) & 0xFFu;
-        case DER_CAN_RECV_ERRORS: return can_esr >> 24;
+        case DER_CAN_SEND_ERRORS: return can.sending;
+        case DER_CAN_RECV_ERRORS: return can.receiving;
         case DER_ANSWERED: return v->answered;
         case DER_DROPPED: return v->dropped;
         case DER_SUPPLY: return chip_supply_get().supply_mv;

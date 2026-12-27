@@ -69,6 +69,7 @@
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN PFP */
+static void can_irq(void);
 
 /* USER CODE END PFP */
 
@@ -205,11 +206,7 @@ void DebugMon_Handler(void)
 void CAN1_TX_IRQHandler(void)
 {
   timeline_irq_enter();
-  extern app_data_t app;
-  if(app.board.canbus.hcan != NULL)
-  {
-    HAL_CAN_IRQHandler(app.board.canbus.hcan);
-  }
+  can_irq();
   timeline_irq_exit();
 }
 
@@ -219,17 +216,7 @@ void CAN1_TX_IRQHandler(void)
 void CAN1_RX0_IRQHandler(void)
 {
   timeline_irq_enter();
-  /* USER CODE BEGIN CAN1_RX0_IRQn 0 */
-	extern app_data_t app;
-
-	CAN_HandleTypeDef *hcan1 = app.board.canbus.hcan;
-#if 0
-  /* USER CODE END CAN1_RX0_IRQn 0 */
-  HAL_CAN_IRQHandler(&hcan1);
-  /* USER CODE BEGIN CAN1_RX0_IRQn 1 */
-#endif
-  HAL_CAN_IRQHandler(hcan1);
-  /* USER CODE END CAN1_RX0_IRQn 1 */
+  can_irq();
   timeline_irq_exit();
 }
 
@@ -239,11 +226,7 @@ void CAN1_RX0_IRQHandler(void)
 void CAN1_RX1_IRQHandler(void)
 {
   timeline_irq_enter();
-  extern app_data_t app;
-  if(app.board.canbus.hcan != NULL)
-  {
-    HAL_CAN_IRQHandler(app.board.canbus.hcan);
-  }
+  can_irq();
   timeline_irq_exit();
 }
 
@@ -253,11 +236,7 @@ void CAN1_RX1_IRQHandler(void)
 void CAN1_SCE_IRQHandler(void)
 {
   timeline_irq_enter();
-  extern app_data_t app;
-  if(app.board.canbus.hcan != NULL)
-  {
-    HAL_CAN_IRQHandler(app.board.canbus.hcan);
-  }
+  can_irq();
   timeline_irq_exit();
 }
 
@@ -401,52 +380,31 @@ static void ecu_can_note_rx0_fault(void)
     app.can_rx_fault_position = can_rx_written();
 }
 
-/* Store up to `budget` frames from one RX FIFO for app/tasks/can_rx_task.c. FIFO0 holds only
- * protected AMS (0x680..0x68B) and CM200 frames; FIFO1 holds the passive AMS detail
- * range. Returns the number of frames drained. */
-static uint8_t ecu_can_drain_fifo(CAN_HandleTypeDef *hcan, uint32_t fifo,
-                                  uint8_t budget)
+/* Store up to `budget` frames from one receive FIFO for app/tasks/can_rx_task.c. FIFO0 holds only
+ * protected AMS (0x680..0x68C) and CM200 frames; FIFO1 holds the rest. Returns how many it took.
+ * The bound keeps a busy bus from taking all interrupt time. */
+static uint8_t ecu_can_drain_fifo(unsigned fifo, uint8_t budget)
 {
 	extern app_data_t app;
 	canbus_t *canbus = &app.board.canbus;
+    can_frame_t rx;
     uint8_t received = 0u;
 
-    if((canbus->hcan == NULL) || (hcan != canbus->hcan))
+    for(received = 0u; (received < budget) && can_receive(fifo, &rx); received++)
     {
-        return 0u;
-    }
-
-    /* Drain a bounded number of frames per callback.  This prevents a busy bus
-     * from monopolizing interrupt time while avoiding one-callback/one-frame
-     * backlog growth.  Target diagnostics record both WCET and whether the
-     * bound was exhausted with additional frames still pending. */
-    for(received = 0u;
-        (received < budget) &&
-        (HAL_CAN_GetRxFifoFillLevel(canbus->hcan, fifo) != 0u);
-        received++)
-    {
-        CAN_RxHeaderTypeDef rx_header = {0};
-        can_rx_frame_t frame = {0};
-
-        if(HAL_CAN_GetRxMessage(canbus->hcan, fifo, &rx_header, frame.data) != HAL_OK)
-        {
-            if(fifo == CAN_RX_FIFO0)
-            {
-                ecu_can_note_rx0_fault();
-            }
-            break;
-        }
-        if((fifo == CAN_RX_FIFO1) && (canbus->rx1_frame_count != UINT32_MAX))
+        can_rx_frame_t frame;
+        if((fifo == 1u) && (canbus->rx1_frame_count != UINT32_MAX))
         {
             canbus->rx1_frame_count++;
         }
 
         frame.tick = HAL_GetTick();
-        frame.length = (uint8_t)rx_header.DLC;
-        frame.is_standard = (rx_header.IDE == CAN_ID_STD);
-        frame.is_remote = (rx_header.RTR != CAN_RTR_DATA);
-        frame.id = frame.is_standard ? rx_header.StdId : rx_header.ExtId;
-        frame.needed = (fifo == CAN_RX_FIFO0);
+        frame.length = rx.dlc;
+        frame.is_standard = !rx.ext;
+        frame.is_remote = rx.remote;
+        frame.id = rx.id;
+        memcpy(frame.data, rx.data, sizeof(frame.data));
+        frame.needed = (fifo == 0u);
         if(frame.is_standard && !frame.is_remote)
         {
             /* These two only copy the message for a task that asked for it. */
@@ -481,27 +439,21 @@ static uint8_t ecu_can_drain_fifo(CAN_HandleTypeDef *hcan, uint32_t fifo,
     return received;
 }
 
-void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
+static void ecu_can_drain_fifo0(void)
+{
 	extern app_data_t app;
-	canbus_t *canbus = &app.board.canbus;
-
-    if((canbus->hcan == NULL) || (hcan != canbus->hcan))
-    {
-        return;
-    }
-
     const bool dwt_timing = stm32f767_cycle_counter_available();
     const uint32_t isr_start_cycles = dwt_timing ?
         stm32f767_cycle_counter_read() : 0u;
     const uint8_t received =
-        ecu_can_drain_fifo(hcan, CAN_RX_FIFO0, CANBUS_RX_ISR_BUDGET);
+        ecu_can_drain_fifo(0u, CANBUS_RX_ISR_BUDGET);
 
     if(app.can_rx_isr_callback_count != UINT32_MAX)
     {
         app.can_rx_isr_callback_count++;
     }
     if((received >= CANBUS_RX_ISR_BUDGET) &&
-       (HAL_CAN_GetRxFifoFillLevel(canbus->hcan, CAN_RX_FIFO0) != 0u) &&
+       can_waiting(0u) &&
        (app.can_rx_isr_budget_exhaust_count != UINT32_MAX))
     {
         app.can_rx_isr_budget_exhaust_count++;
@@ -518,116 +470,47 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
     }
 }
 
-/* Passive AMS detail only. A small per-entry budget keeps protected FIFO0
- * latency low: FIFO1 stays pending while non-empty and re-enters, while the
- * NVIC services the lower-numbered RX0 vector first at equal priority. */
-void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan)
-{
-    (void)ecu_can_drain_fifo(hcan, CAN_RX_FIFO1, CANBUS_RX1_ISR_BUDGET);
-}
-
-void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan)
+/* All four CAN interrupts: whichever comes first takes what there is. */
+static void can_irq(void)
 {
     extern app_data_t app;
+    canbus_t *canbus = &app.board.canbus;
+    const can_events_t events = can_events();
+    const uint8_t type = events.error ? can_error_type() : 0u;
+    const uint32_t error_code = canbus_error_code(&events, type);
+    const uint32_t report = canbus_events_isr(canbus, &events, error_code);
 
-    if((app.board.canbus.hcan == NULL) || (hcan != app.board.canbus.hcan))
-    {
-        return;
-    }
+    if((events.waiting & 1u) != 0u) ecu_can_drain_fifo0();
+    /* A small bound, so that the messages above never wait long for these. */
+    if((events.waiting & 2u) != 0u) (void)ecu_can_drain_fifo(1u, CANBUS_RX1_ISR_BUDGET);
+    if(error_code == 0u) return;
 
-    const uint32_t error_code = HAL_CAN_GetError(hcan);
     app.can_error_code = error_code;
-    /* For the log: HAL has one bit for each value of the chip's last error code. */
-    static const uint32_t type[] = {HAL_CAN_ERROR_STF, HAL_CAN_ERROR_FOR, HAL_CAN_ERROR_ACK,
-                                    HAL_CAN_ERROR_BR, HAL_CAN_ERROR_BD, HAL_CAN_ERROR_CRC};
-    for(uint32_t lec = 1u; lec <= 6u; lec++)
-    {
-        if((error_code & type[lec - 1u]) != 0u) can_errors_note(&app.can_errors, lec);
-    }
-    /* HAL accumulates ErrorCode until explicitly reset. Consume the current
-     * callback's vector now so a later RX-only callback cannot replay an old
-     * mailbox-terminal TX bit against a new pending command. */
-    (void)HAL_CAN_ResetError(hcan);
-    const uint32_t report = canbus_tx_error_isr(&app.board.canbus, error_code);
+    if(type != 0u) can_errors_note(&app.can_errors, type);
 
-    /* Hardware fault only for controller-level trouble: error passive,
-     * bus-off and HAL state/parameter/internal errors. Single error frames
-     * (stuff/form/ACK/bit/CRC LEC), error warning, and per-mailbox TX loss
-     * (ALST/TERR) are normal CAN events: with automatic retransmission off,
-     * the 0x0C0 command regularly loses arbitration to the CM200's lower-ID
-     * broadcasts, and each of those used to zero torque (and, before the
-     * fault-class split, cut CM200 power and Firmware_OK). Real link loss is
-     * still caught by AMS/CM200 frame staleness and the command TX-age
-     * check. RX FIFO overruns keep their own handling below. */
-    const uint32_t controller_fault_bits = HAL_CAN_ERROR_EPV |
-                                           HAL_CAN_ERROR_BOF |
-                                           HAL_CAN_ERROR_TIMEOUT |
-                                           HAL_CAN_ERROR_NOT_INITIALIZED |
-                                           HAL_CAN_ERROR_NOT_READY |
-                                           HAL_CAN_ERROR_NOT_STARTED |
-                                           HAL_CAN_ERROR_PARAM |
-                                           HAL_CAN_ERROR_INTERNAL;
-    if((report & controller_fault_bits) != 0u)
+    /* A hardware fault only for trouble of the controller: error passive and bus-off. Single
+     * bus errors, the warning and a lost message are normal on a CAN bus: with one try for each
+     * message, the 0x0C0 command regularly loses its turn to the lower ids of the CM200. Losing the
+     * AMS or the CM200 is caught by the age of their messages and of the last command. */
+    if((report & (CANBUS_ERROR_PASSIVE | CANBUS_ERROR_BUS_OFF)) != 0u)
     {
         app.canbus_hw_fault = true;
     }
-    else if(((report & ~(HAL_CAN_ERROR_RX_FOV0 | HAL_CAN_ERROR_RX_FOV1)) != 0u) &&
+    else if(((report & ~(CANBUS_ERROR_RX0_FULL | CANBUS_ERROR_RX1_FULL)) != 0u) &&
             (app.can_soft_error_count != UINT32_MAX))
     {
         app.can_soft_error_count++;
     }
-    if((error_code & HAL_CAN_ERROR_RX_FOV0) != 0u)
+    if((error_code & CANBUS_ERROR_RX0_FULL) != 0u)
     {
         app.can_rx_overrun_count++;
         ecu_can_note_rx0_fault();
     }
-    if(((error_code & HAL_CAN_ERROR_RX_FOV1) != 0u) &&
+    if(((error_code & CANBUS_ERROR_RX1_FULL) != 0u) &&
        (app.can_rx1_overrun_count != UINT32_MAX))
     {
         app.can_rx1_overrun_count++;
     }
-}
-
-void HAL_CAN_TxMailbox0CompleteCallback(CAN_HandleTypeDef *hcan)
-{
-    extern app_data_t app;
-    if(hcan == app.board.canbus.hcan)
-        canbus_tx_complete_isr(&app.board.canbus, CAN_TX_MAILBOX0);
-}
-
-void HAL_CAN_TxMailbox1CompleteCallback(CAN_HandleTypeDef *hcan)
-{
-    extern app_data_t app;
-    if(hcan == app.board.canbus.hcan)
-        canbus_tx_complete_isr(&app.board.canbus, CAN_TX_MAILBOX1);
-}
-
-void HAL_CAN_TxMailbox2CompleteCallback(CAN_HandleTypeDef *hcan)
-{
-    extern app_data_t app;
-    if(hcan == app.board.canbus.hcan)
-        canbus_tx_complete_isr(&app.board.canbus, CAN_TX_MAILBOX2);
-}
-
-void HAL_CAN_TxMailbox0AbortCallback(CAN_HandleTypeDef *hcan)
-{
-    extern app_data_t app;
-    if(hcan == app.board.canbus.hcan)
-        canbus_tx_abort_isr(&app.board.canbus, CAN_TX_MAILBOX0);
-}
-
-void HAL_CAN_TxMailbox1AbortCallback(CAN_HandleTypeDef *hcan)
-{
-    extern app_data_t app;
-    if(hcan == app.board.canbus.hcan)
-        canbus_tx_abort_isr(&app.board.canbus, CAN_TX_MAILBOX1);
-}
-
-void HAL_CAN_TxMailbox2AbortCallback(CAN_HandleTypeDef *hcan)
-{
-    extern app_data_t app;
-    if(hcan == app.board.canbus.hcan)
-        canbus_tx_abort_isr(&app.board.canbus, CAN_TX_MAILBOX2);
 }
 
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim) {

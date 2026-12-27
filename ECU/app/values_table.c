@@ -43,7 +43,7 @@ static uint32_t special(uint8_t which)
         case FAULTS: return ecu_fault_flags(&app, UINT32_MAX);
         case LIMIT_AGE: return limit_age();
         case DER_STARTS: return ecu_crash_run();
-        default: return der_board_value(&ecu_values, which, app.board.canbus.hcan->Instance->ESR);
+        default: return der_board_value(&ecu_values, which, can_bus_errors());
     }
 }
 

@@ -445,7 +445,7 @@ static void canbus_try_send_ams_feedback(app_data_t *data,
                                          canbus_t *canbus,
                                          uint32_t now_ms)
 {
-    if((data == NULL) || (canbus == NULL) || (canbus->hcan == NULL))
+    if((data == NULL) || (canbus == NULL))
     {
         return;
     }
@@ -455,15 +455,7 @@ static void canbus_try_send_ams_feedback(app_data_t *data,
         return;
     }
 
-    /* This is observability only. CM200 torque always gets the first TX
-     * opportunity in the task. If no mailbox is immediately free, defer the
-     * diagnostic frame rather than waiting or perturbing the torque path. */
-    if(HAL_CAN_GetTxMailboxesFreeLevel(canbus->hcan) == 0u)
-    {
-        sat_count_volatile(&canbus->feedback_tx_deferred_count);
-        return;
-    }
-
+    /* Observability only: it goes out in the gap after a torque command, or not at all. */
     ecu_data_logger_diag_t logger_diag;
     memset(&logger_diag, 0, sizeof(logger_diag));
     ecu_data_logger_get_diag(&logger_diag);
@@ -560,7 +552,7 @@ static void restart_can(app_data_t *data, canbus_t *canbus)
         data->rtd_rearm_required = true;
     }
     sat_count_volatile(&data->can_restart_count);
-    if(canbus_restart(canbus) && ecu_can_enable_interrupts())
+    if(canbus_start(canbus))
     {
         /* The first command that gets through clears canbus_hw_fault. */
         data->can_start_pending = false;
@@ -581,8 +573,7 @@ static void try_send_crash(canbus_t *canbus, uint32_t now_ms)
     bool is_new = false;
     if((part >= (CRASH_CALLS_PARTS + CRASH_FRAME_PARTS)) || (now_ms < ECU_CRASH_SEND_MS) ||
        ((uint32_t)(now_ms - sent_ms) < ECU_CRASH_FRAME_PERIOD_MS) ||
-       !ecu_crash_last(&crash, &is_new) || !is_new ||
-       (HAL_CAN_GetTxMailboxesFreeLevel(canbus->hcan) == 0u))
+       !ecu_crash_last(&crash, &is_new) || !is_new)
     {
         return;
     }
@@ -716,9 +707,9 @@ void canbus_task_fn(void *arg)
             taskENTER_CRITICAL();
             (void)last_check(data, &request, false, &check);
             encode_cm200_command(request.packet.data, transmitted_counter, check.torque_0p1nm);
-            uint32_t transmitted_mailbox = 0u;
+            uint32_t transmitted_tag = 0u;
             tx_status = canbus_transmit_ready_tracked(
-                canbus, &request.packet, &transmitted_mailbox);
+                canbus, &request.packet, &transmitted_tag);
             cm200_note_command_pending(&data->board.cm200, tx_status == HAL_OK,
                                        transmitted_counter, check.torque_0p1nm);
             taskEXIT_CRITICAL();
@@ -738,7 +729,7 @@ void canbus_task_fn(void *arg)
             if(tx_status == HAL_OK)
             {
                 tx_status = canbus_wait_tx_complete(
-                    canbus, transmitted_mailbox,
+                    canbus, transmitted_tag,
                     CANBUS_CM200_TX_COMPLETE_TIMEOUT_MS);
                 /* Known not sent: the same counter again, after another last check. */
                 for(uint32_t k = 0u; (k < ECU_CM200_COMMAND_RESENDS) &&
@@ -754,9 +745,9 @@ void canbus_task_fn(void *arg)
                     }
                     encode_cm200_command(request.packet.data, transmitted_counter,
                                          check.torque_0p1nm);
-                    transmitted_mailbox = 0u;
+                    transmitted_tag = 0u;
                     tx_status = canbus_transmit_ready_tracked(
-                        canbus, &request.packet, &transmitted_mailbox);
+                        canbus, &request.packet, &transmitted_tag);
                     if(ECU_MEASURED_CURRENT_LIMITER)
                     {
                         cm200_note_command_pending(&data->board.cm200, tx_status == HAL_OK,
@@ -769,7 +760,7 @@ void canbus_task_fn(void *arg)
                     }
                     sat_count_volatile(&canbus->tx_resend_count);
                     tx_status = canbus_wait_tx_complete(
-                        canbus, transmitted_mailbox,
+                        canbus, transmitted_tag,
                         CANBUS_CM200_TX_COMPLETE_TIMEOUT_MS);
                 }
             }
@@ -831,16 +822,12 @@ void canbus_task_fn(void *arg)
 
         lost_commands = 0u;
         data->canbus_tx_fault = false;
-        if(HAL_CAN_GetState(canbus->hcan) == HAL_CAN_STATE_LISTENING)
+        if(data->canbus_hw_fault)
         {
-            if(data->canbus_hw_fault)
-            {
-                data->can_recovery_count++;
-            }
-            (void)HAL_CAN_ResetError(canbus->hcan);
-            data->canbus_hw_fault = false;
-            data->can_error_code = HAL_CAN_ERROR_NONE;
+            data->can_recovery_count++;
         }
+        data->canbus_hw_fault = false;
+        data->can_error_code = 0u;
 
         /* The rest shares the gap up to the next command, most important first. */
         canbus_after_torque_open(canbus);

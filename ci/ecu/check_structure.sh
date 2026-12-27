@@ -62,20 +62,21 @@ done
 # pre-start notification activation in main.c.  The driver owns acceptance
 # filters/startup; app_create() owns the single checked notification activation.
 if grep -q "HAL_CAN_ConfigFilter" ECU/board/Core/Src/main.c; then
-  echo "main.c must not configure CAN filters; canbus_device_init() is the sole owner"
+  echo "main.c must not configure CAN filters; ECU/drivers/canbus.c is the sole owner"
   exit 1
 fi
 if grep -q "HAL_CAN_ActivateNotification" ECU/board/Core/Src/main.c; then
   echo "main.c must not activate CAN notifications before driver initialization"
   exit 1
 fi
-notification_count=$(grep -R --include='*.c' -c "HAL_CAN_ActivateNotification" ECU/app ECU/logic ECU/drivers platform ECU/board/Core/Src ECU/board/stm32f767.c | awk -F: '{sum += $2} END {print sum + 0}')
-if [[ "$notification_count" -ne 1 ]]; then
-  echo "Expected exactly one checked CAN notification activation, found $notification_count"
+# platform/can is the only driver of the CAN controller. ST's code only sets up its pins and
+# interrupt priorities, in the CubeMX files.
+if grep -rnE "HAL_CAN_[A-Z]|CAN1->" ECU/app ECU/logic ECU/drivers ECU/board/stm32f767.c ECU/board/Core/Src/stm32f7xx_it.c | grep -v ecu_reg_table.c; then
+  echo "Use platform/can/can.h for the CAN controller"
   exit 1
 fi
-if ! grep -q "HAL_CAN_ActivateNotification(app.board.canbus.hcan" ECU/app/app.c; then
-  echo "app_create() must own the checked post-start CAN notification activation"
+if ! grep -q "canbus_start(&app.board.canbus)" ECU/app/app.c; then
+  echo "app_create() must start CAN after the board is set up"
   exit 1
 fi
 
@@ -93,9 +94,7 @@ grep -q 'NVIC.CAN1_RX0_IRQn=true' ECU/board/DER26-ECU.ioc || { echo "CubeMX must
 grep -q 'NVIC.CAN1_RX1_IRQn=true' ECU/board/DER26-ECU.ioc || { echo "CubeMX must enable CAN1_RX1_IRQn"; exit 1; }
 grep -q 'NVIC.CAN1_SCE_IRQn=true' ECU/board/DER26-ECU.ioc || { echo "CubeMX must enable CAN1_SCE_IRQn"; exit 1; }
 
-for notification in CAN_IT_TX_MAILBOX_EMPTY CAN_IT_RX_FIFO0_MSG_PENDING CAN_IT_RX_FIFO0_OVERRUN CAN_IT_RX_FIFO1_MSG_PENDING CAN_IT_RX_FIFO1_OVERRUN CAN_IT_ERROR_WARNING CAN_IT_ERROR_PASSIVE CAN_IT_BUSOFF CAN_IT_LAST_ERROR_CODE CAN_IT_ERROR; do
-  grep -q "$notification" ECU/app/app.c || { echo "Missing CAN notification: $notification"; exit 1; }
-done
+grep -q "receive_events = 3u, .bus_off_events = true, .error_events = true" ECU/drivers/canbus.c || { echo "The ECU needs every CAN interrupt"; exit 1; }
 
 # This package is an explicit BENCH Validation target. Propulsion outputs are
 # source-inhibited by ECU_BUILD_PROFILE_BENCH while sensing, CAN, logging, CLI

@@ -10,7 +10,7 @@
  * 
  */
 
-#include "app/board.h"
+#include "app/app.h"
 #include "config/ecu_config.h"
 #include "main.h"
 #include <stddef.h>
@@ -44,7 +44,7 @@ void board_init(board_t *dev)
 	(void)pwm_start(&dev->cool_pump, &COOL_PUMP);
 	ams_init(&dev->ams);
 	cm200_init(&dev->cm200);
-	canbus_device_init(&dev->canbus, dev->stm32f767.hcan1, &dev->stm32f767.can1_txheader);
+	canbus_device_init(&dev->canbus, DER26_CAN_BITRATE_KBPS);
 	cli_device_init(&dev->cli, dev->stm32f767.huart3);
 	(void)pwm_start(&dev->ssa, &SSA);
 	board_accelerometer_init(dev);

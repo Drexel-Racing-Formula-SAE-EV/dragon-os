@@ -73,7 +73,7 @@ rtos_queue_t ecu_ams_link_queue(void) { return (rtos_queue_t){s_most, TEXT_RING 
 
 void ecu_ams_link_tx_poll(canbus_t *canbus)
 {
-    if((s_tx_index >= s_tx_count) || (canbus->link_pending != 0u))
+    if((s_tx_index >= s_tx_count) || canbus_waits_for(canbus, CANBUS_LINK))
     {
         return;
     }
