@@ -1,4 +1,4 @@
-/* can.h on the STM32F767: CAN1, by register (RM0410, chapter 40). */
+/* can.h on the STM32F767: CAN1, by register (RM0410, chapter 40). Author: Mahad Faisal* (2026) */
 #include "platform/can/can.h"
 #include "stm32f7xx.h"
 

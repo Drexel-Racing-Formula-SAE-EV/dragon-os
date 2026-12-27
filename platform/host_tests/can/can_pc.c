@@ -1,4 +1,5 @@
-/* The CAN controller on a PC, for tests: can.h and the other side of it, bus.h. */
+/* The CAN controller on a PC, for tests: can.h and the other side of it, bus.h.
+ * Author: Mahad Faisal* (2026) */
 #include <string.h>
 #include "bus.h"
 

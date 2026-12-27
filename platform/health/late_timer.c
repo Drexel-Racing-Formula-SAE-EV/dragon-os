@@ -1,4 +1,4 @@
-/* late_timer.c - see late_timer.h. */
+/* late_timer.c - see late_timer.h. Author: Mahad Faisal* (2026) */
 #include "platform/health/late_timer.h"
 
 #include <stddef.h>

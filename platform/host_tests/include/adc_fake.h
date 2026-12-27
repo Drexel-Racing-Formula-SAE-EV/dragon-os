@@ -1,4 +1,5 @@
-/* A converter for tests: every step can fail, and it writes down what was asked of it. */
+/* A converter for tests: every step can fail, and it writes down what was asked of it.
+ * Author: Mahad Faisal* (2026) */
 #ifndef ADC_FAKE_H
 #define ADC_FAKE_H
 #include <stdbool.h>

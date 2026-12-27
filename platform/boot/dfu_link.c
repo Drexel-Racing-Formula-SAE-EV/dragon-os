@@ -1,4 +1,4 @@
-/* dfu_link.c - see dfu_link.h. */
+/* dfu_link.c - see dfu_link.h. Author: Mahad Faisal* (2026) */
 #include "dfu_link.h"
 #include "dfu_shared.h"
 #include <string.h>

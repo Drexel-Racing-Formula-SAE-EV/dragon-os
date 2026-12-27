@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Mahad Faisal* (2026)
 """The messages between the AMS and the ECU, and from both for a logger: from can/messages.toml to the DBC, the list,
 the C code and the table of the PC tools.
 
@@ -71,7 +72,8 @@ def pages(f):
 
 
 def c_header(messages):
-    out = ["/* Written by Tools/can_messages.py from can/messages.toml. Do not change it here.", " *",
+    out = ["/* Written by Tools/can_messages.py from can/messages.toml. Do not change it here.",
+           " * Author: Mahad Faisal* (2026)", " *",
            " * One struct for each message, with the raw numbers of the message. _pack writes the",
            " * eight bytes, unused bits are 0. _unpack reads them and checks nothing.",
            " * A message with only its id has bytes that are no fields: see can/MESSAGES.md. */",
@@ -229,7 +231,7 @@ def values(can_id, data):
 
 
 def pc_table(messages):
-    out = ['"""Written by Tools/can_messages.py from can/messages.toml. Do not change it here."""', "",
+    out = ["# Author: Mahad Faisal* (2026)", '"""Written by Tools/can_messages.py from can/messages.toml. Do not change it here."""', "",
            "# id: name, the field that says the page, fields. A field: name, bits to the right of it in the 8 bytes,",
            "# bits, signed, scale, offset, unit, pages that have it (none: all).", "MESSAGES = {"]
     for name, m in messages.items():

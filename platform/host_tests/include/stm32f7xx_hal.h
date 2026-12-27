@@ -1,4 +1,5 @@
-/* The few parts of ST's driver that platform/hw uses, for tests on a PC. hal_fake.h plays them. */
+/* The few parts of ST's driver that platform/hw uses, for tests on a PC. hal_fake.h plays them.
+ * Author: Mahad Faisal* (2026) */
 #ifndef STM32F7XX_HAL_H
 #define STM32F7XX_HAL_H
 #include <stddef.h>

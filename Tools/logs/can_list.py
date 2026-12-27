@@ -1,3 +1,4 @@
+# Author: Mahad Faisal* (2026)
 """Written by Tools/can_messages.py from can/messages.toml. Do not change it here."""
 
 # id: name, the field that says the page, fields. A field: name, bits to the right of it in the 8 bytes,

@@ -1,3 +1,4 @@
+/* can_tx.c - see can_tx.h. Author: Mahad Faisal* (2026) */
 #include "platform/can/can_tx.h"
 
 #if defined(__arm__)

@@ -1,4 +1,5 @@
-/* watchdog_test.c - the order in which the watchdog's registers are written, both kinds of start. */
+/* watchdog_test.c - the order in which the watchdog's registers are written, both kinds of start.
+ * Author: Mahad Faisal* (2026) */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>

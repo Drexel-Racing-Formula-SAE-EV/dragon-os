@@ -1,4 +1,4 @@
-/* can_dfu_app.c - see can_dfu_app.h and platform/boot/dfu_shared.h. */
+/* can_dfu_app.c - see can_dfu_app.h and platform/boot/dfu_shared.h. Author: Mahad Faisal* (2026) */
 #include "app/update/can_dfu_app.h"
 #include "platform/health/task_wait.h"
 

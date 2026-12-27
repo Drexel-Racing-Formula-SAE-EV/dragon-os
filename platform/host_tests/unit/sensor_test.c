@@ -1,4 +1,5 @@
-/* platform/sensor/sensor.c: for every count the same value and state as the ECU code before it. */
+/* platform/sensor/sensor.c: for every count the same value and state as the ECU code before it.
+ * Author: Mahad Faisal* (2026) */
 #include <math.h>
 
 #include "adc_fake.h"

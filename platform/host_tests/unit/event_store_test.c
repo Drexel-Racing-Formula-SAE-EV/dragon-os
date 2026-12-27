@@ -1,4 +1,5 @@
-/* event_store_test.c - events in flash: power-off at every word, full, erase, lost and skipped events. */
+/* event_store_test.c - events in flash: power-off at every word, full, erase, lost and skipped events.
+ * Author: Mahad Faisal* (2026) */
 #include <stdio.h>
 #include <string.h>
 

@@ -1,6 +1,6 @@
 /* Who owns which mailbox. Every message that can_tx_send() takes gets exactly one final
  * result, also when the controller is started again. It keeps no queue, so a message cannot get
- * old here after its last check. Plain C, also runs on a PC. */
+ * old here after its last check. Plain C, also runs on a PC. Author: Mahad Faisal* (2026) */
 #ifndef PLATFORM_CAN_TX_H
 #define PLATFORM_CAN_TX_H
 

@@ -1,4 +1,5 @@
-/* Host tests: no timeline, a mutex is always free, and no processor time is measured. */
+/* Host tests: no timeline, a mutex is always free, and no processor time is measured.
+ * Author: Mahad Faisal* (2026) */
 #include "platform/health/lock_wait.h"
 #include "platform/health/task_cpu.h"
 #include "platform/health/task_wait.h"

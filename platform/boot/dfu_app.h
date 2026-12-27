@@ -4,6 +4,7 @@
  *
  * Each board decides itself when it is healthy and when a restart is allowed. Only in builds with
  * the bootloader: without it there is no image header to read.
+ * Author: Mahad Faisal* (2026)
  */
 #ifndef DFU_APP_H
 #define DFU_APP_H
