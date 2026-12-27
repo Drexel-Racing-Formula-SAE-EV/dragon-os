@@ -1100,9 +1100,9 @@ From the AMS, every 200 ms. Pages 0 to 3: cell chip of segment 1 to 4, page 4: p
 |  | 1.0 | valid | bit |  |
 | 4 | 1.1 | from_start | bit | supply and temp were only measured at the start |
 | 4 | 1.4 | reset_reason | u3 | chip_reset_t |
-|  | 2 | supply | u16 | mV, analog supply of the cell chip, 3.3 V of the processor |
+|  | 2 | supply | i16 | mV, analog supply of the cell chip, 3.3 V of the processor |
 |  | 4 | temp | i16 | 0.1 C |
-| 0 to 3 | 6 | digital_supply | u16 | mV |
+| 0 to 3 | 6 | digital_supply | i16 | mV |
 | 4 | 6 | dips | u16 | below about 2.9 V since the start |
 
 ## 0x6C7 log_noise_spectrum

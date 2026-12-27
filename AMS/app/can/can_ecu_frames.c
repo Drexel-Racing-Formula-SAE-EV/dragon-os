@@ -231,18 +231,10 @@ static HAL_StatusTypeDef send_ams_packet(canbus_device_t *canbus,
                                          uint16_t word1,
                                          uint16_t word2)
 {
-    uint8_t can_data[8] = {0};
-
-    can_data[0] = TO_MSB16(packet);
-    can_data[1] = TO_LSB16(packet);
-    can_data[2] = TO_MSB16(word0);
-    can_data[3] = TO_LSB16(word0);
-    can_data[4] = TO_MSB16(word1);
-    can_data[5] = TO_LSB16(word1);
-    can_data[6] = TO_MSB16(word2);
-    can_data[7] = TO_LSB16(word2);
-
-    return canbus_send(canbus, CAN_ID_STD, CAN_ID_LOG_OLD_PAGES, can_data);
+    HAL_StatusTypeDef ret = HAL_OK;
+    SEND_LOG(ret, canbus, CAN_ID_LOG_OLD_PAGES, log_old_pages,
+        .number = packet, .word_0 = word0, .word_1 = word1, .word_2 = word2);
+    return ret;
 }
 
 static uint16_t cell_mv_for_ecu(const app_data_t *data, uint8_t seg, uint8_t cell)

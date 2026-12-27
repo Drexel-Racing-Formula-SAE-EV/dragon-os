@@ -1,5 +1,6 @@
 /* run_stats.c - see run_stats.h. */
 #include "platform/log/run_stats.h"
+#include "can/generated/ams_ecu_messages.h"
 #include "platform/lib/num.h"
 
 void can_errors_note(can_errors_t *e, uint32_t lec)
@@ -30,14 +31,15 @@ uint16_t run_stats_10us(uint32_t cycles, uint32_t cycles_per_ms)
 
 void run_stats_task_encode(const run_task_t *t, uint8_t d[8])
 {
-    d[0] = t->task;
-    d[1] = t->fpu;
-    d[2] = (uint8_t)(t->cpu_permille >> 8u);
-    d[3] = (uint8_t)t->cpu_permille;
-    d[4] = (uint8_t)(t->longest_10us >> 8u);
-    d[5] = (uint8_t)t->longest_10us;
-    d[6] = (uint8_t)(t->stack_free >> 8u);
-    d[7] = (uint8_t)t->stack_free;
+    const can_log_task_t m = {
+        .task = t->task,
+        .not_a_number = (t->fpu & 1u) != 0u,
+        .divided_by_0 = (t->fpu & 2u) != 0u,
+        .too_large = (t->fpu & 4u) != 0u,
+        .processor_time = t->cpu_permille,
+        .longest = t->longest_10us,
+        .stack_free = t->stack_free };
+    can_log_task_pack(&m, d);
 }
 
 static uint8_t since(uint32_t now, uint32_t last)
@@ -49,14 +51,16 @@ static uint8_t since(uint32_t now, uint32_t last)
 void can_errors_encode(const can_errors_t *now, const can_errors_t *last, uint8_t transmit,
                        uint8_t receive, uint8_t sequence, uint8_t d[8])
 {
-    d[0] = sequence;
-    d[1] = since(now->stuff, last->stuff);
-    d[2] = since(now->form, last->form);
-    d[3] = since(now->ack, last->ack);
-    d[4] = since(now->bit, last->bit);
-    d[5] = since(now->crc, last->crc);
-    d[6] = transmit;
-    d[7] = receive;
+    const can_log_can_errors_t m = {
+        .sequence = sequence,
+        .stuff = since(now->stuff, last->stuff),
+        .form = since(now->form, last->form),
+        .acknowledge = since(now->ack, last->ack),
+        .bit = since(now->bit, last->bit),
+        .crc = since(now->crc, last->crc),
+        .transmit_count = transmit,
+        .receive_count = receive };
+    can_log_can_errors_pack(&m, d);
 }
 
 uint32_t rtos_pair(uint32_t high, uint32_t low)
@@ -66,13 +70,35 @@ uint32_t rtos_pair(uint32_t high, uint32_t low)
 
 void rtos_page_encode(rtos_page_t kind, uint8_t which, uint32_t a, uint32_t b, uint32_t c, uint8_t d[8])
 {
-    const uint32_t number[3] = {a, b, c};
-    d[0] = (uint8_t)kind;
-    d[1] = which;
-    for(uint32_t i = 0u; i < 3u; i++)
+    can_log_waits_t m = { .about = (uint8_t)kind, .number = which };
+    switch(kind)
     {
-        const uint32_t n = (number[i] > UINT16_MAX) ? UINT16_MAX : number[i];
-        d[2u + (2u * i)] = (uint8_t)(n >> 8u);
-        d[3u + (2u * i)] = (uint8_t)n;
+    case RTOS_TASK:
+        m.late = sat_u16(a);
+        m.skipped = sat_u16(b);
+        m.longest_cycle = sat_u16(c);
+        break;
+    case RTOS_INTERRUPTS:
+        m.processor_time = sat_u16(a);
+        m.longest = sat_u16(b);
+        m.per_second = sat_u16(c);
+        break;
+    case RTOS_LOCK:             /* b and c: rtos_pair() */
+        m.longest_wait = sat_u16(a);
+        m.waited = (uint8_t)(b >> 8u);
+        m.held = (uint8_t)b;
+        m.waits = (uint8_t)(c >> 8u);
+        m.time_outs = (uint8_t)c;
+        break;
+    case RTOS_QUEUE:
+        m.most_used = sat_u16(a);
+        m.size = sat_u16(b);
+        m.lost = sat_u16(c);
+        break;
+    case RTOS_INTERRUPTS_OFF:
+        m.longest_off = sat_u16(a);
+        m.code = (b << 16u) | (c & 0xFFFFu);
+        break;
     }
+    can_log_waits_pack(&m, d);
 }

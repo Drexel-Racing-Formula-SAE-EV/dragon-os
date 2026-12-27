@@ -74,6 +74,7 @@ typedef struct
     int16_t supply_mv;          /* cell chip: analog, processor: 3.3 V */
     int16_t digital_mv;         /* cell chip only */
     int16_t temp_deci_c;
+    bool from_start;            /* processor only: measured at the start, not now */
     uint8_t dips;               /* processor only, stops at 255 */
     uint8_t reset_reason;       /* processor only, chip_reset_t */
 } ams_supply_t;

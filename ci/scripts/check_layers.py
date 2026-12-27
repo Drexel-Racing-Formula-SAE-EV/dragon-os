@@ -4,7 +4,7 @@
     check_layers.py AMS|ECU|platform
 
 Each layer may include itself and the layers listed for it in ALLOWED.
-A board may use platform/ and can/generated/. Those two may use nothing of a board.
+A board and platform/log/ may use can/generated/, a board also platform/. Those two may use nothing of a board.
 logic/, platform/lib/ and platform/log/ must also stay free of ST, FreeRTOS and
 CubeMX headers, so they run on a PC.
 Known exceptions are in ci/<board>/layer_exceptions.txt. The list may only
@@ -24,7 +24,7 @@ ALLOWED = {
     "config": set(),
     "platform": {"chip"} | PURE,
     "platform/lib": set(),
-    "platform/log": {"platform/lib"},
+    "platform/log": {"platform/lib", "can/generated"},
     "can/generated": set(),
 }
 CHIP = re.compile(

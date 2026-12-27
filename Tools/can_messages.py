@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""The messages between the AMS and the ECU, and from both for a logger: from can/messages.toml to the DBC, the list
-and the C code.
+"""The messages between the AMS and the ECU, and from both for a logger: from can/messages.toml to the DBC, the list,
+the C code and the table of the PC tools.
 
-  can_messages.py          write can/ams_ecu.dbc, can/MESSAGES.md and can/generated/ams_ecu_messages.h
+  can_messages.py          write can/ams_ecu.dbc, can/MESSAGES.md, can/generated/ams_ecu_messages.h and
+                           Tools/logs/can_list.py
   can_messages.py check    fail if one of them is not up to date
 """
 import json
+import re
 import sys
 import tomllib
 import zlib
@@ -48,8 +50,13 @@ def checksum():
     """Of the list without its comments. Two programs with the same number read the messages the same way."""
     listed = tomllib.loads((ROOT / "can/messages.toml").read_text(encoding="utf-8"))
     for message in listed.values():
-        message.pop("codec", None)
+        message.pop("id_only", None)
     return zlib.crc32(json.dumps(listed, sort_keys=True).encode())
+
+
+def member(field):
+    """Its name in C, where a few words are taken."""
+    return f"{field}_" if field in ("short", "long", "int", "float", "double", "char", "default", "switch", "static", "register") else field
 
 
 def text(f):
@@ -67,7 +74,7 @@ def c_header(messages):
     out = ["/* Written by Tools/can_messages.py from can/messages.toml. Do not change it here.", " *",
            " * One struct for each message, with the raw numbers of the message. _pack writes the",
            " * eight bytes, unused bits are 0. _unpack reads them and checks nothing.",
-           " * A message with only its id is for a log: its fields are in can/MESSAGES.md. */",
+           " * A message with only its id has bytes that are no fields: see can/MESSAGES.md. */",
            "#ifndef AMS_ECU_MESSAGES_H", "#define AMS_ECU_MESSAGES_H", "", "#include <stdbool.h>", "#include <stdint.h>", "",
            "/* The same number: the other board knows the same messages */", f"#define CAN_MESSAGES_HASH 0x{checksum():08X}u", "",
            "/* CRC-8 SAE J1850 over the id and bytes 0 to 6 */",
@@ -80,7 +87,7 @@ def c_header(messages):
         kind = m.get("same_fields_as", name)
         out += ["", f"/* 0x{m['id']:X}, from the {m['from']}" + (f", every {m['every_ms']} ms" if "every_ms" in m else "")
                 + (f": {m['note']}" if "note" in m else "") + " */", f"#define CAN_ID_{name.upper()} 0x{m['id']:X}u"]
-        if m.get("id_only") and not m.get("codec"):
+        if m.get("id_only"):
             continue
         if kind != name:
             out += [f"typedef can_{kind}_t can_{name}_t;"]
@@ -92,11 +99,11 @@ def c_header(messages):
                 width = 32 if f["bits"] == 24 else max(f["bits"], 8)
                 c = "bool" if f["bits"] == 1 else ("int" if f["type"][0] == "i" else "uint") + f"{width}_t"
                 note = text(f)
-                out.append(f"    {c} {field};".ljust(38) + (f"/* {note} */" if note else ""))
+                out.append(f"    {c} {member(field)};".ljust(38) + (f"/* {note} */" if note else ""))
             out += [f"}} can_{name}_t;"]
         pack, unpack = [[] for _ in range(8)], []
         for field, f in m["fields"].items():
-            b, bit, n = f["byte"], f["bit"], f["bits"]
+            b, bit, n, field = f["byte"], f["bit"], f["bits"], member(field)
             if f["type"] == "crc":
                 continue
             start = len(unpack)
@@ -191,11 +198,56 @@ def listing(messages):
     return "\n".join(out)
 
 
+PC_READER = '''
+
+def read(can_id, data):
+    """Field to raw number, only the fields of the page that the message has. Empty: not in the list."""
+    _, selector, fields = MESSAGES.get(can_id, ("", None, ()))
+    whole, out, page = int.from_bytes(data[:8].ljust(8, b"\\0"), "big"), {}, None
+    # The selector first: it says which of the others this message has.
+    for name, right, bits, signed, _, _, _, pages in sorted(fields, key=lambda f: f[0] != selector):
+        if pages and page not in pages:
+            continue
+        raw = whole >> right & (1 << bits) - 1
+        out[name] = raw - (1 << bits) if signed and raw >> bits - 1 else raw
+        if name == selector:
+            page = raw
+    return out
+
+
+def values(can_id, data):
+    """<board>/<message>/<field>_<unit> to the number in that unit, the names of the Pi page too."""
+    raw = read(can_id, data)
+    out = {}
+    for name, _, bits, signed, scale, offset, unit, _ in MESSAGES[can_id][2] if raw else ():
+        if name not in raw or (signed and bits == 16 and raw[name] == -0x8000):
+            continue        # another page, or not known
+        real = raw[name] if (scale, offset) == (1, 0) else float(f"{raw[name] * scale + offset:.9g}")
+        out[f"{MESSAGES[can_id][0]}/{name}" + (f"_{unit}" if unit else "")] = real
+    return out
+'''
+
+
+def pc_table(messages):
+    out = ['"""Written by Tools/can_messages.py from can/messages.toml. Do not change it here."""', "",
+           "# id: name, the field that says the page, fields. A field: name, bits to the right of it in the 8 bytes,",
+           "# bits, signed, scale, offset, unit, pages that have it (none: all).", "MESSAGES = {"]
+    for name, m in messages.items():
+        out.append(f'    0x{m["id"]:X}: ("{m["from"].lower()}/{name}", {json.dumps(m["page"]) if "page" in m else None}, (')
+        for field, f in m["fields"].items():
+            right = 64 - 8 * f["byte"] - f["bits"] if f["bits"] >= 8 else 56 - 8 * f["byte"] + f["bit"]
+            unit = re.sub(r"\W+", "", f.get("unit", "").replace("%", "pct"))
+            out.append(f'        ("{field}", {right}, {f["bits"]}, {f["type"][0] == "i"}, {f.get("scale", 1)}, {f.get("offset", 0)}, "{unit}", {tuple(f["pages"])}),')
+        out.append("    )),")
+    return "\n".join([*out, "}"]) + "\n" + PC_READER
+
+
 def main():
     messages = load()
     old = 0
     for path, new in ((ROOT / "can/ams_ecu.dbc", dbc(messages)), (ROOT / "can/MESSAGES.md", listing(messages)),
-                      (ROOT / "can/generated/ams_ecu_messages.h", c_header(messages))):
+                      (ROOT / "can/generated/ams_ecu_messages.h", c_header(messages)),
+                      (ROOT / "Tools/logs/can_list.py", pc_table(messages))):
         if sys.argv[1:] != ["check"]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(new, encoding="utf-8", newline="\n")

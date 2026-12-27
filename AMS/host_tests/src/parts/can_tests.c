@@ -72,8 +72,8 @@ static void test_can_telemetry_pacing_and_snapshot(void)
             if((tx_log[frame].stdid == CAN_ID_LOG_CELLS) ||
                (tx_log[frame].stdid == CAN_ID_LOG_TEMPS))
             {
-                CHECK(ams_logger_phase_from_tag(tx_log[frame].data[0]) == phase);
-                CHECK(ams_logger_seq5_from_tag(tx_log[frame].data[0]) == (7u & 0x1Fu));
+                CHECK((tx_log[frame].data[0] & 0x07u) == phase);
+                CHECK((tx_log[frame].data[0] >> 3u) == 7u);
             }
         }
 
@@ -350,8 +350,8 @@ static void test_logger_can_contract_packets(void){
     CHECK(tx_log[0].ide == CAN_ID_STD && tx_log[0].stdid == CAN_ID_LOG_HEARTBEAT);
     CHECK(tx_log[0].data[0] == AMS_LOGGER_PROTOCOL_VERSION);
     CHECK(tx_log[0].data[2] == STATE_DISCARGE);
-    CHECK((tx_log[0].data[3] & (1u << AMS_LOGGER_HEARTBEAT_FLAG_BMS_OK)) != 0u);
-    CHECK((tx_log[0].data[4] & (1u << AMS_LOGGER_VALID_FLAG_CURRENT_VALID)) != 0u);
+    CHECK((tx_log[0].data[3] & 0x01u) != 0u);
+    CHECK((tx_log[0].data[4] & 0x02u) != 0u);
     CHECK(word_at(0,3) == 12u);
 
     CHECK(tx_log[1].stdid == CAN_ID_LOG_FAULT_REASONS);
@@ -384,11 +384,11 @@ static void test_logger_can_contract_packets(void){
     CHECK(tx_log[14].data[4] == AMS_PANIC_ERROR_HANDLER);
     CHECK(tx_log[14].data[5] == 2u);
     CHECK(tx_log[14].data[6] == 9u);
-    CHECK((tx_log[14].data[7] & (1u << AMS_LOGGER_SAFETY_FLAG_BMS_STATE)) != 0u);
+    CHECK((tx_log[14].data[7] & 0x08u) != 0u);
 
     CHECK(tx_log[15].stdid == CAN_ID_LOG_WATCHDOG);
-    CHECK((tx_log[15].data[0] & (1u << AMS_LOGGER_WATCHDOG_FLAG_RUNTIME_ENABLED)) != 0u);
-    CHECK((tx_log[15].data[0] & (1u << AMS_LOGGER_WATCHDOG_FLAG_HW_STARTED)) != 0u);
+    CHECK((tx_log[15].data[0] & 0x01u) != 0u);
+    CHECK((tx_log[15].data[0] & 0x02u) != 0u);
     CHECK(tx_log[15].data[1] == AMS_WATCHDOG_BLOCK_HARD_FAULT);
     CHECK(word_at(15,1) == 42u);
     CHECK(word_at(15,2) == 3u);
@@ -399,10 +399,10 @@ static void test_logger_can_contract_packets(void){
     CHECK(tx_log[16].data[3] == 5u);
     CHECK(tx_log[16].data[4] == 6u);
     CHECK(tx_log[16].data[5] == HAL_BUSY);
-    CHECK((tx_log[16].data[6] & (1u << AMS_LOGGER_ADBMS_DIAG_FLAG_DIAG_FAULT)) != 0u);
-    CHECK((tx_log[16].data[6] & (1u << AMS_LOGGER_ADBMS_DIAG_FLAG_CONFIG_FAULT)) != 0u);
-    CHECK((tx_log[16].data[6] & (1u << AMS_LOGGER_ADBMS_DIAG_FLAG_SCAN_ACTIVE)) != 0u);
-    CHECK((tx_log[16].data[6] & (1u << AMS_LOGGER_ADBMS_DIAG_FLAG_BALANCE_WRITE_FAULT)) != 0u);
+    CHECK((tx_log[16].data[6] & 0x01u) != 0u);
+    CHECK((tx_log[16].data[6] & 0x02u) != 0u);
+    CHECK((tx_log[16].data[6] & 0x10u) != 0u);
+    CHECK((tx_log[16].data[6] & 0x40u) != 0u);
     CHECK((tx_log[16].data[7] & 0x07u) == 0x07u);
 
     CHECK(tx_log[17].stdid == CAN_ID_LOG_CURRENT_ADC);
@@ -410,10 +410,10 @@ static void test_logger_can_contract_packets(void){
     CHECK(word_at(17,1) == 0x0123u);
     CHECK(tx_log[17].data[4] == CURRENT_SENSOR_RANGE_800A);
     CHECK(tx_log[17].data[5] == CURRENT_SENSOR_REASON_SENSOR_SATURATION);
-    CHECK((tx_log[17].data[6] & (1u << AMS_LOGGER_CURRENT_ADC_FLAG_HIGH_FRESH)) != 0u);
-    CHECK((tx_log[17].data[6] & (1u << AMS_LOGGER_CURRENT_ADC_FLAG_LOW_FRESH)) != 0u);
-    CHECK((tx_log[17].data[6] & (1u << AMS_LOGGER_CURRENT_ADC_FLAG_LAST_READ_OK)) != 0u);
-    CHECK((tx_log[17].data[6] & (1u << AMS_LOGGER_CURRENT_ADC_FLAG_CURRENT_VALID)) != 0u);
+    CHECK((tx_log[17].data[6] & 0x01u) != 0u);
+    CHECK((tx_log[17].data[6] & 0x02u) != 0u);
+    CHECK((tx_log[17].data[6] & 0x04u) != 0u);
+    CHECK((tx_log[17].data[6] & 0x08u) != 0u);
 
     CHECK(tx_log[18].stdid == CAN_ID_LOG_CHARGER_DETAIL);
     CHECK((int16_t)word_at(18,0) == -42);

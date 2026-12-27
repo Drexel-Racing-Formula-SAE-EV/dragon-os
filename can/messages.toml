@@ -233,7 +233,7 @@ rms           = { at = "6", type = "u16", scale = 0.1, unit = "A", note = "of th
 # ---- Only from an ECU built with ECU_PI_BROADCAST=1, for the logger. Nothing uses them. ----
 
 # What the AMS sends for a log or a display. Nothing in the car acts on it.
-# The C code only has the ids of these: id_only. app/can/can_log_*.c fills the bytes.
+# id_only: the C code only has the id, for bytes that are no fields.
 # page    the field that says what the other bytes are, and on = the pages that have a field.
 
 [log_heartbeat]
@@ -241,7 +241,6 @@ id = 0x690
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_heartbeat.fields]
 version               = { at = "0", type = "u8", note = "4" }
 sequence              = { at = "1", type = "u8", note = "of the snapshot, as in 0x6AD" }
@@ -277,7 +276,6 @@ id = 0x691
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_fault_reasons.fields]
 voltage         = { at = "0", type = "u8", note = "voltage_fault_reason_t" }
 voltage_latched = { at = "1", type = "u8", note = "voltage_fault_reason_t" }
@@ -293,7 +291,6 @@ id = 0x692
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_pack.fields]
 pack_voltage = { at = "0", type = "u16", scale = 0.1, unit = "V" }
 pack_current = { at = "2", type = "i16", scale = 0.1, unit = "A", note = "discharge is positive" }
@@ -305,7 +302,6 @@ id = 0x693
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_temp.fields]
 max_temp         = { at = "0", type = "i16", scale = 0.1, unit = "C" }
 min_temp         = { at = "2", type = "i16", scale = 0.1, unit = "C" }
@@ -323,7 +319,6 @@ id = 0x694
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_voltage_health.fields]
 max_cell_segment = { at = "0", type = "u8" }
 max_cell_index   = { at = "1", type = "u8" }
@@ -339,7 +334,6 @@ id = 0x695
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_temp_health.fields]
 max_temp_segment = { at = "0", type = "u8" }
 max_temp_index   = { at = "1", type = "u8" }
@@ -355,7 +349,6 @@ id = 0x696
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_charger.fields]
 target_voltage     = { at = "0", type = "u16", scale = 0.1, unit = "V" }
 target_current     = { at = "2", type = "u16", scale = 0.1, unit = "A" }
@@ -375,7 +368,6 @@ id = 0x697
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_current.fields]
 pack_current  = { at = "0", type = "i16", scale = 0.1, unit = "A" }
 range         = { at = "2", type = "u8", note = "current_sensor_range_t" }
@@ -389,7 +381,6 @@ id = 0x698
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_cell_chips.fields]
 status        = { at = "0", type = "u8", note = "HAL_StatusTypeDef" }
 transfer      = { at = "1", type = "u8", note = "HAL_StatusTypeDef" }
@@ -403,7 +394,6 @@ id = 0x699
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_cell_chip_counts.fields]
 errors         = { at = "0", type = "u16" }
 counter_errors = { at = "2", type = "u16" }
@@ -415,7 +405,6 @@ id = 0x69A
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "ADBMS2950"
 [log_pack_monitor.fields]
 status       = { at = "0", type = "u8", note = "HAL_StatusTypeDef" }
@@ -431,7 +420,6 @@ id = 0x69B
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "one bit for each AMS_HEARTBEAT_*"
 [log_tasks.fields]
 stopped            = { at = "0", type = "u16" }
@@ -446,7 +434,6 @@ id = 0x69C
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_can.fields]
 error_code    = { at = "0", type = "u32", note = "HAL_CAN_ERROR_* bits" }
 bus_offs      = { at = "4", type = "u8" }
@@ -460,7 +447,6 @@ id = 0x69D
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_safety.fields]
 reset_flags        = { at = "0", type = "u32", note = "RCC_CSR" }
 last_panic         = { at = "4", type = "u8", note = "ams_panic_reason_t" }
@@ -479,7 +465,6 @@ id = 0x69E
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_watchdog.fields]
 enabled         = { at = "0.0" }
 started         = { at = "0.1" }
@@ -494,7 +479,6 @@ id = 0x69F
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_cell_chip_checks.fields]
 scans               = { at = "0", type = "u16" }
 status_checks       = { at = "2", type = "u8" }
@@ -523,7 +507,6 @@ id = 0x6A0
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "three cells, each group once every 500 ms, 0xFFFF or 0 when not valid"
 [log_cells.fields]
 segment    = { at = "0.0", type = "u3", note = "from 0" }
@@ -538,7 +521,6 @@ id = 0x6A1
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "three thermistors, each group once every 500 ms, -32768 when not valid"
 [log_temps.fields]
 segment      = { at = "0.0", type = "u3", note = "from 0" }
@@ -553,7 +535,6 @@ id = 0x6A2
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "one bit for each cell of a segment"
 [log_cell_masks.fields]
 segment  = { at = "0.0", type = "u3", note = "from 0" }
@@ -567,7 +548,6 @@ id = 0x6A3
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "one bit for each thermistor of a segment"
 [log_temp_masks.fields]
 segment  = { at = "0.0", type = "u3", note = "from 0" }
@@ -580,7 +560,6 @@ id = 0x6A4
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "one bit for each thermistor of a segment"
 [log_temp_bad_masks.fields]
 segment  = { at = "0.0", type = "u3", note = "from 0" }
@@ -593,7 +572,6 @@ id = 0x6A5
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_cell_checksums.fields]
 segment      = { at = "0.0", type = "u3", note = "from 0" }
 sequence     = { at = "0.3", type = "u5", note = "as in 0x6A0" }
@@ -605,7 +583,6 @@ id = 0x6A6
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_current_adc.fields]
 count_800a      = { at = "0", type = "u16", note = "converter counts" }
 count_50a       = { at = "2", type = "u16", note = "converter counts" }
@@ -624,7 +601,6 @@ id = 0x6A7
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_charger_detail.fields]
 current         = { at = "0", type = "i16", scale = 0.1, unit = "A" }
 disable_reasons = { at = "2", type = "u16", note = "bits" }
@@ -638,7 +614,6 @@ id = 0x6A8
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_temp_checks.fields]
 filtered_max     = { at = "0", type = "i16", scale = 0.1, unit = "C" }
 max_rate         = { at = "2", type = "i16", scale = 0.1, unit = "C/s" }
@@ -660,7 +635,6 @@ id = 0x6A9
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "one bit for each thermistor of a segment"
 [log_temp_open_short.fields]
 segment     = { at = "0.0", type = "u3", note = "from 0" }
@@ -675,7 +649,6 @@ id = 0x6AA
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "one bit for each thermistor of a segment"
 [log_temp_jump_rise.fields]
 segment         = { at = "0.0", type = "u3", note = "from 0" }
@@ -690,7 +663,6 @@ id = 0x6AB
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "one bit for each cell of a segment"
 [log_cell_jump_stuck.fields]
 segment     = { at = "0.0", type = "u3", note = "from 0" }
@@ -707,7 +679,6 @@ id = 0x6AC
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_rtos_memory.fields]
 heap_free      = { at = "0", type = "u16", scale = 16, unit = "bytes" }
 heap_least     = { at = "2", type = "u16", scale = 16, unit = "bytes" }
@@ -726,7 +697,6 @@ id = 0x6AD
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "comes before the frames of each segment"
 [log_snapshot.fields]
 version              = { at = "0", type = "u8", note = "2" }
@@ -740,7 +710,6 @@ id = 0x6AE
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "ADBMS2950, only a build with it. -32768 or 65535 when not valid"
 [log_pack_monitor_sample.fields]
 current_1 = { at = "0", type = "i16", scale = 0.01, unit = "A" }
@@ -753,7 +722,6 @@ id = 0x6AF
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "ADBMS2950, only a build with it"
 [log_pack_monitor_health.fields]
 initialized   = { at = "0.0" }
@@ -775,7 +743,6 @@ id = 0x6B0
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "ADBMS2950, only a build with it"
 [log_pack_monitor_raw.fields]
 current_1   = { at = "0", type = "i32", note = "converter counts" }
@@ -787,7 +754,6 @@ calibration = { at = "7", type = "u8" }
 id = 0x6B1
 from = "AMS"
 to = "LOGGER"
-id_only = true
 note = "the telemetry of 2025, only with AMS_ENABLE_LEGACY_CAN_TELEMETRY, never in the car"
 [log_old_pages.fields]
 number = { at = "0", type = "u16", note = "what the three words are, see app/can/can_ecu_frames.c" }
@@ -800,7 +766,6 @@ id = 0x6B2
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 note = "the segment that sets the limit"
 [log_estimator.fields]
 segment       = { at = "0", type = "u8", note = "from 0" }
@@ -821,7 +786,6 @@ id = 0x6B3
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_can_send.fields]
 late_protected      = { at = "0", type = "u16" }
 replaced_detail     = { at = "2", type = "u16" }
@@ -839,7 +803,6 @@ id = 0x6B4
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 [log_estimator_voltage.fields]
 segment         = { at = "0", type = "u8", note = "from 0" }
 raw_valid       = { at = "1.0" }
@@ -855,7 +818,6 @@ id = 0x6B5
 from = "AMS"
 to = "LOGGER"
 every_ms = 100
-id_only = true
 note = "0x6B5 to 0x6C0 only with AMS_ENABLE_TUNING_CAN"
 [log_ekf_state.fields]
 segment  = { at = "0", type = "u8", note = "from 0" }
@@ -869,7 +831,6 @@ id = 0x6B6
 from = "AMS"
 to = "LOGGER"
 every_ms = 100
-id_only = true
 [log_ekf_model.fields]
 segment    = { at = "0", type = "u8", note = "from 0" }
 sequence   = { at = "1", type = "u8" }
@@ -882,7 +843,6 @@ id = 0x6B7
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 page = "page"
 [log_ekf_covariance.fields]
 segment            = { at = "0", type = "u8", note = "from 0" }
@@ -906,7 +866,6 @@ id = 0x6B8
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 page = "page"
 [log_ekf_soh.fields]
 segment         = { at = "0", type = "u8", note = "from 0" }
@@ -927,7 +886,6 @@ id = 0x6B9
 from = "AMS"
 to = "LOGGER"
 every_ms = 500
-id_only = true
 page = "page"
 [log_ekf_inputs.fields]
 segment              = { at = "0", type = "u8", note = "from 0" }
@@ -954,7 +912,6 @@ id = 0x6BA
 from = "AMS"
 to = "LOGGER"
 every_ms = 200
-id_only = true
 note = "0x6BA to 0x6BC, 0x6BE and 0x6C0: horizon 0 to 3 is 0.1, 1, 10 and 30 s"
 [log_limit_discharge.fields]
 horizon        = { at = "0", type = "u8" }
@@ -968,7 +925,6 @@ id = 0x6BB
 from = "AMS"
 to = "LOGGER"
 every_ms = 200
-id_only = true
 same_fields_as = "log_limit_discharge"
 
 [log_limit_binding]
@@ -976,7 +932,6 @@ id = 0x6BC
 from = "AMS"
 to = "LOGGER"
 every_ms = 200
-id_only = true
 page = "page"
 [log_limit_binding.fields]
 horizon            = { at = "0.0", type = "u4" }
@@ -997,7 +952,6 @@ id = 0x6BD
 from = "AMS"
 to = "LOGGER"
 every_ms = 200
-id_only = true
 page = "page"
 [log_fuse.fields]
 page               = { at = "0", type = "u8" }
@@ -1020,7 +974,6 @@ id = 0x6BE
 from = "AMS"
 to = "LOGGER"
 every_ms = 200
-id_only = true
 [log_fuse_limit.fields]
 horizon         = { at = "0", type = "u8" }
 valid           = { at = "1.0" }
@@ -1035,7 +988,6 @@ id = 0x6BF
 from = "AMS"
 to = "LOGGER"
 every_ms = 100
-id_only = true
 page = "page"
 note = "pages 128 to 131: first charge estimate of segment 1 to 4, every 1000 ms"
 [log_tuning.fields]
@@ -1058,7 +1010,6 @@ id = 0x6C0
 from = "AMS"
 to = "LOGGER"
 every_ms = 200
-id_only = true
 [log_limit_reasons.fields]
 horizon      = { at = "0", type = "u8" }
 sequence     = { at = "1", type = "u8" }
@@ -1070,8 +1021,6 @@ id = 0x6C1
 from = "AMS"
 to = "LOGGER"
 every_ms = 1000
-id_only = true
-codec = true
 note = "0xFF where a value is not valid"
 [log_cell_info.fields]
 resets_valid     = { at = "0.0", note = "for the two counts" }
@@ -1093,8 +1042,6 @@ id = 0x6C2
 from = "AMS"
 to = "LOGGER"
 every_ms = 1000
-id_only = true
-codec = true
 note = "the last cell chip that reset by itself. Also at once after an event"
 [log_chip_reset.fields]
 sequence         = { at = "0", type = "u8" }
@@ -1111,7 +1058,6 @@ id = 0x6C3
 from = "AMS"
 to = "LOGGER"
 every_ms = 1000
-id_only = true
 note = "what blocks BMS_OK and lowers the limit. Also when it changes, at most every 100 ms"
 [log_blockers.fields]
 bms_ok       = { at = "0.0" }
@@ -1131,7 +1077,6 @@ id = 0x6C4
 from = "AMS"
 to = "LOGGER"
 every_ms = 1000
-id_only = true
 note = "counts since the last frame"
 [log_noise.fields]
 bus_offs         = { at = "0.0", type = "u4" }
@@ -1149,7 +1094,6 @@ brownout_level   = { at = "7.5", type = "u3", note = "0 not known, 1 off, 2 to 4
 id = 0x6C5
 from = "AMS"
 to = "LOGGER"
-id_only = true
 page = "part"
 note = "the last crash, three times after each start"
 [log_crash.fields]
@@ -1177,7 +1121,6 @@ id = 0x6C6
 from = "AMS"
 to = "LOGGER"
 every_ms = 200
-id_only = true
 page = "page"
 note = "pages 0 to 3: cell chip of segment 1 to 4, page 4: processor"
 [log_supply.fields]
@@ -1186,9 +1129,9 @@ sequence        = { at = "0.4", type = "u4" }
 valid           = { at = "1.0" }
 from_start      = { at = "1.1", note = "supply and temp were only measured at the start", on = 4 }
 reset_reason    = { at = "1.4", type = "u3", note = "chip_reset_t", on = 4 }
-supply          = { at = "2", type = "u16", unit = "mV", note = "analog supply of the cell chip, 3.3 V of the processor" }
+supply          = { at = "2", type = "i16", unit = "mV", note = "analog supply of the cell chip, 3.3 V of the processor" }
 temp            = { at = "4", type = "i16", scale = 0.1, unit = "C" }
-digital_supply  = { at = "6", type = "u16", unit = "mV", on = [0, 1, 2, 3] }
+digital_supply  = { at = "6", type = "i16", unit = "mV", on = [0, 1, 2, 3] }
 dips            = { at = "6", type = "u16", note = "below about 2.9 V since the start", on = 4 }
 
 [log_noise_spectrum]
@@ -1196,7 +1139,6 @@ id = 0x6C7
 from = "AMS"
 to = "LOGGER"
 every_ms = 250
-id_only = true
 page = "part"
 note = "only with AMS_CURRENT_STREAM. Parts 0 to 2: the largest peaks from 100 Hz to 50 kHz, part 3: bands"
 [log_noise_spectrum.fields]
@@ -1221,7 +1163,6 @@ id = 0x6C8
 from = "AMS"
 to = "LOGGER"
 every_ms = 100
-id_only = true
 note = "one task each time"
 [log_task.fields]
 task           = { at = "0", type = "u8", note = "0 error, 1 current, 2 cell chips, 3 CAN, 4 estimator, 5 fan, 6 IMD, 7 AIR, 8 command line, 9 idle, 10 interrupts" }
@@ -1237,7 +1178,6 @@ id = 0x6C9
 from = "AMS"
 to = "LOGGER"
 every_ms = 1000
-id_only = true
 note = "since the last frame"
 [log_can_errors.fields]
 sequence       = { at = "0", type = "u8" }
@@ -1254,7 +1194,6 @@ id = 0x6CA
 from = "AMS"
 to = "LOGGER"
 every_ms = 100
-id_only = true
 page = "about"
 note = "a page each time. Counts from the start"
 [log_waits.fields]
@@ -1290,8 +1229,6 @@ frame = { at = "0", type = "u8", note = "0: a header, else 7 bytes of readings f
 [ecu_feedback]
 id = 0x6F0
 from = "ECU"
-id_only = true
-codec = true
 note = "what the ECU received from the AMS"
 [ecu_feedback.fields]
 version           = { at = "0", type = "u8", note = "1" }

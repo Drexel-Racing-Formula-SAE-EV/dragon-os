@@ -238,14 +238,14 @@ void canbus_send_supply(canbus_device_t *canbus, const app_data_t *data, uint32_
         const chip_supply_t own = chip_supply_get();
         cpu = (ams_supply_t){ .valid = own.valid, .supply_mv = (int16_t)own.supply_mv,
             .temp_deci_c = own.temp_deci_c,
+#if AMS_CURRENT_STREAM
+            /* The converter is busy since the start: so old are the voltage and temperature. */
+            .from_start = current_stream_running(),
+#endif
             .dips = (uint8_t)((own.dips > 255u) ? 255u : own.dips),
             .reset_reason = (uint8_t)chip_reset_reason((uint8_t)(ams_safety_reset_flags() >> 24u)) };
     }
     ams_supply_encode((page < AMS_NOISE_CHIPS) ? &chip[page] : &cpu, page, sequence, payload);
-#if AMS_CURRENT_STREAM
-    /* The converter is busy since the start: so old are the voltage and temperature. */
-    if((page >= AMS_NOISE_CHIPS) && current_stream_running()) payload[1] |= 2u;
-#endif
     if(canbus_tx_aux(canbus, CAN_ID_LOG_SUPPLY, payload))
     {
         sent = now;
