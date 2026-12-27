@@ -11,6 +11,7 @@ As of 2026-12-27. Nothing in this repository has run on a board yet. Until the c
 - ECU fault rig against tag `platform-base`: 298 runs in each of 10 builds, every inverter message the same
 - Release builds of all 6 presets and the ECU bench build
 - Structure and layer checks
+- With the generated logger messages, fault timer, watchdog, events in flash and stack check: all of the above again, the memory checkers and analyzers. Both rigs gave the same output, 3 AMS and 6 ECU builds. They don't cover the flash writes or the ECU cooling task
 - One FreeRTOS folder and `ci/scripts/build_common.sh`: the images of all 6 presets, of the default ECU build, the ECU build with the contained logger and an AMS bench build are byte for byte the same as before, with commit, time, source hash and the FreeRTOS path in texts held equal
 
 ## Not tested yet
