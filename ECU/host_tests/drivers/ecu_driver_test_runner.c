@@ -2,6 +2,9 @@
 
 #include "board/sensors.h"
 #include "drivers/canbus.h"
+#include "platform/host_tests/can/bus.h"
+#include "platform/boot/dfu_shared.h"
+#include "drivers/ams_link/ams.h"
 #include "logic/cooling/cooling_control.h"
 #include "app/cli.h"
 #include "drivers/outputs/dashboard.h"
@@ -17,29 +20,43 @@
 
 static int failures;
 
+/* The CAN interrupt, as in stm32f7xx_it.c. Returns the errors that count. */
+static uint32_t can_isr(canbus_t *bus)
+{
+    const can_events_t events = can_events();
+    const uint32_t code = canbus_error_code(&events, events.error ? can_error_type() : 0u);
+    return canbus_events_isr(bus, &events, code);
+}
+static uint32_t can_end(canbus_t *bus, bus_end_t how)
+{
+    bus_end(0u, how);
+    return can_isr(bus);
+}
+static uint32_t can_newest_id(void)
+{
+    can_frame_t f;
+    bus_mailbox(0u, &f);
+    return f.id;
+}
+static void can_begin(canbus_t *bus)
+{
+    host_hal_reset();
+    bus_reset();
+    memset(bus, 0, sizeof(*bus));
+    canbus_device_init(bus, 1000u);
+}
+
 static canbus_t *g_delay_outcome_bus;
-static uint32_t g_delay_outcome_mailbox;
 static uint32_t g_delay_hook_calls;
 static uint32_t g_delay_hook_fire_at;
-static bool g_delay_hook_complete;
 
-static void delayed_can_outcome_hook(void)
+/* The message gets onto the bus in one of the osDelay() of the wait. */
+static void sent_while_waiting(void)
 {
-    g_delay_hook_calls++;
-    if((g_delay_outcome_bus != NULL) &&
-       (g_delay_hook_calls >= g_delay_hook_fire_at))
+    if(++g_delay_hook_calls >= g_delay_hook_fire_at)
     {
-        if(g_delay_hook_complete)
-        {
-            canbus_tx_complete_isr(g_delay_outcome_bus,
-                                   g_delay_outcome_mailbox);
-        }
-        else
-        {
-            canbus_tx_abort_isr(g_delay_outcome_bus,
-                                g_delay_outcome_mailbox);
-        }
         host_hal.delay_hook = NULL;
+        (void)can_end(g_delay_outcome_bus, BUS_SENT);
     }
 }
 
@@ -310,67 +327,39 @@ static void test_mpu6050_contract(void)
     EXPECT_EQ_I32(mpu6050_init(&mpu, &cfg, &i2c), HAL_ERROR);
 }
 
+/* Which FIFO a data message with this id goes to, -1: none. */
+static int can_fifo_of(uint32_t id, bool ext, bool remote)
+{
+    can_frame_t f = {.id = id, .dlc = 8u, .ext = ext, .remote = remote}, got;
+    bus_frame(&f);
+    const int fifo = can_receive(0u, &got) ? 0 : can_receive(1u, &got) ? 1 : -1;
+    if(fifo >= 0) EXPECT_EQ_U32(got.id, id);
+    return fifo;
+}
+
 static void test_canbus_contract(void)
 {
-    CAN_HandleTypeDef hcan = {0};
-    CAN_TxHeaderTypeDef header;
     canbus_t bus;
-    memset(&bus, 0xA5, sizeof(bus));
-    memset(&header, 0xA5, sizeof(header));
-    canbus_device_init(&bus, &hcan, &header);
+    can_begin(&bus);
+    EXPECT_FALSE(bus.started);
+    EXPECT_TRUE(canbus_start(&bus));
     EXPECT_TRUE(bus.started);
     EXPECT_TRUE(bus.filters_configured);
-    EXPECT_EQ_U32(host_hal.can_filter_count, 9u);
-    EXPECT_EQ_U32(host_hal.can_start_calls, 1u);
-    EXPECT_EQ_U32(header.IDE, CAN_ID_STD);
-    EXPECT_EQ_U32(header.RTR, CAN_RTR_DATA);
-    EXPECT_EQ_U32(header.DLC, 8u);
-    for(size_t i=0; i<host_hal.can_filter_count; i++)
+
+    /* Every id there is: what torque depends on in FIFO0, details in FIFO1, nothing else. */
+    static const uint16_t needed[] = {
+        0x680u, 0x681u, 0x682u, 0x683u, 0x684u, 0x685u, 0x686u, 0x687u, 0x689u, 0x68Au, 0x68Bu, 0x68Cu,
+        0x0A0u, 0x0A1u, 0x0A2u, 0x0A5u, 0x0A6u, 0x0A7u, 0x0AAu, 0x0ABu, 0x0ACu, 0x0AEu, 0x0B1u };
+    for(uint32_t id = 0u; id < 0x800u; id++)
     {
-        const CAN_FilterTypeDef *f = &host_hal.can_filters[i];
-        EXPECT_TRUE(f->FilterIdHigh != 0u);
-        if(i < 7u)
-        {
-            /* Protected exact-ID list: FIFO0, 0x680..0x68B or CM200 only. */
-            EXPECT_EQ_U32(f->FilterMode, CAN_FILTERMODE_IDLIST);
-            EXPECT_EQ_U32(f->FilterScale, CAN_FILTERSCALE_16BIT);
-            EXPECT_EQ_U32(f->FilterFIFOAssignment, CAN_RX_FIFO0);
-            EXPECT_TRUE(f->FilterIdLow != 0u);
-            EXPECT_TRUE(f->FilterMaskIdHigh != 0u);
-            EXPECT_TRUE(f->FilterMaskIdLow != 0u);
-            const uint32_t slots[4] = {f->FilterIdHigh, f->FilterIdLow,
-                                       f->FilterMaskIdHigh, f->FilterMaskIdLow};
-            for(size_t s = 0u; s < 4u; s++)
-            {
-                const uint32_t id = slots[s] >> 5u;
-                EXPECT_TRUE(((id >= 0x680u) && (id <= 0x68Cu)) ||
-                            ((id >= 0x0A0u) && (id <= 0x0B1u)));
-            }
-        }
-        else if(i == 8u)
-        {
-            /* 0x0A8 and 0x0AD for the raw log and 0x7D0 of a laptop: FIFO1. */
-            EXPECT_EQ_U32(f->FilterMode, CAN_FILTERMODE_IDLIST);
-            EXPECT_EQ_U32(f->FilterScale, CAN_FILTERSCALE_16BIT);
-            EXPECT_EQ_U32(f->FilterFIFOAssignment, CAN_RX_FIFO1);
-            EXPECT_EQ_U32(f->FilterIdHigh, 0x0A8u << 5u);
-            EXPECT_EQ_U32(f->FilterIdLow, 0x0ADu << 5u);
-            EXPECT_EQ_U32(f->FilterMaskIdHigh, 0x7D0u << 5u);
-            EXPECT_EQ_U32(f->FilterMaskIdLow, 0x7D0u << 5u);
-        }
-        else
-        {
-            /* Passive AMS detail range: 16-bit mask so the exact list wins
-             * priority for 0x680..0x68B; routed to FIFO1. */
-            EXPECT_EQ_U32(f->FilterMode, CAN_FILTERMODE_IDMASK);
-            EXPECT_EQ_U32(f->FilterScale, CAN_FILTERSCALE_16BIT);
-            EXPECT_EQ_U32(f->FilterFIFOAssignment, CAN_RX_FIFO1);
-            EXPECT_EQ_U32(f->FilterIdHigh, (0x680u << 5u));
-            EXPECT_EQ_U32(f->FilterIdLow, (0x680u << 5u));
-            EXPECT_EQ_U32(f->FilterMaskIdHigh, ((0x780u << 5u) | 0x18u));
-            EXPECT_EQ_U32(f->FilterMaskIdLow, ((0x780u << 5u) | 0x18u));
-        }
-        EXPECT_EQ_U32(f->FilterBank, i);
+        int expected = (((id & 0x780u) == 0x680u) || (id == 0x0A8u) || (id == 0x0ADu) || (id == 0x7D0u)) ? 1 : -1;
+        for(size_t i = 0u; i < sizeof(needed) / sizeof(needed[0]); i++) if(id == needed[i]) expected = 0;
+        const int fifo = can_fifo_of(id, false, false);
+        if(fifo != expected) printf("id 0x%03lX:\n", (unsigned long)id);
+        EXPECT_EQ_I32(fifo, expected);
+        EXPECT_EQ_I32(can_fifo_of(id, false, true), -1);
+        EXPECT_EQ_I32(can_fifo_of(id, true, false), -1);
+        EXPECT_EQ_I32(can_fifo_of(id << 18u, true, false), -1);
     }
 
     canbus_tx_request_t r1;
@@ -389,51 +378,47 @@ static void test_canbus_contract(void)
     EXPECT_EQ_I32(canbus_queue_tx(&bus, &r1), HAL_BUSY);
     EXPECT_EQ_U32(bus.tx_dropped_count, 1u);
 
-    host_hal.can_free_level = 1u;
     EXPECT_EQ_I32(canbus_wait_tx_ready(&bus, 10u), HAL_OK);
-    host_hal.can_free_level = 0u;
+    canbus_packet_t p = {.id=0x456u, .data={0,1,2,3,4,5,6,7}};
+    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &p), HAL_OK);
+    can_frame_t loaded;
+    bus_mailbox(0u, &loaded);
+    EXPECT_EQ_U32(loaded.id, 0x456u);
+    EXPECT_EQ_U32(loaded.dlc, 8u);
+    EXPECT_FALSE(loaded.ext || loaded.remote);
+    EXPECT_TRUE(memcmp(loaded.data, p.data, 8u) == 0);
+
+    /* One message at a time, also when the chip is done with it but the interrupt has not run:
+     * otherwise nobody could say which command a result belongs to. */
     host_hal.tick = UINT32_MAX - 2u;
     host_hal.tick_step = 1u;
+    uint32_t tag = 0u;
     EXPECT_EQ_I32(canbus_wait_tx_ready(&bus, 4u), HAL_TIMEOUT);
     EXPECT_TRUE(host_hal.yield_calls > 0u);
-
-    canbus_packet_t p = {.id=0x456u, .data={0,1,2,3,4,5,6,7}};
-    host_hal.can_free_level = 0u;
-    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &p), HAL_BUSY);
-    host_hal.can_free_level = 1u;
-    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &p), HAL_OK);
-    EXPECT_EQ_U32(host_hal.can_add_calls, 1u);
-    EXPECT_EQ_U32(host_hal.can_last_header.StdId, 0x456u);
-    EXPECT_TRUE(memcmp(host_hal.can_last_payload, p.data, 8u) == 0);
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX0);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, CAN_TX_MAILBOX0, 2u), HAL_OK);
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_BUSY);
+    bus_end(0u, BUS_SENT);
+    EXPECT_EQ_I32(canbus_wait_tx_ready(&bus, 4u), HAL_TIMEOUT);
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_BUSY);
+    EXPECT_EQ_U32(tag, 0u);
+    EXPECT_EQ_U32(bus_wants(), 0u);
+    EXPECT_EQ_U32(can_isr(&bus), 0u);
     EXPECT_EQ_U32(bus.tx_complete_count, 1u);
+    EXPECT_EQ_I32(canbus_wait_tx_ready(&bus, 4u), HAL_OK);
 
-    /* A software-owned mailbox must block *before* HAL enqueue.  Otherwise
-     * bxCAN can become free while the completion IRQ is masked and HAL may
-     * reuse that mailbox, putting an ambiguously-owned frame on the wire. */
-    bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX1;
-    uint32_t add_calls_before = host_hal.can_add_calls;
-    uint32_t abort_calls_before = host_hal.can_abort_calls;
-    uint32_t mailbox = 0u;
-    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &mailbox), HAL_BUSY);
-    EXPECT_EQ_U32(host_hal.can_add_calls, add_calls_before);
-    EXPECT_EQ_U32(host_hal.can_abort_calls, abort_calls_before);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, CAN_TX_MAILBOX1);
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX1);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, CAN_TX_MAILBOX1, 1u), HAL_OK);
-
-    mailbox = 0u;
-    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &mailbox), HAL_OK);
-    EXPECT_EQ_U32(mailbox, CAN_TX_MAILBOX0);
-    canbus_tx_abort_isr(&bus, mailbox);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, mailbox, 2u), HAL_ERROR);
+    /* A result belongs to one command. */
+    uint32_t next = 0u;
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_OK);
+    (void)can_end(&bus, BUS_SENT);
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &next), HAL_OK);
+    EXPECT_TRUE((tag != 0u) && (next != 0u) && (next != tag));
+    EXPECT_EQ_U32(can_end(&bus, BUS_FAILED), 0x1000u);
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, next, 2u), HAL_ERROR);
     EXPECT_EQ_U32(bus.tx_abort_count, 1u);
 
-    host_hal_reset();
-    host_hal.can_filter_fail_index = 3;
-    memset(&bus, 0, sizeof(bus));
-    canbus_device_init(&bus, &hcan, &header);
+    /* a rate the clock cannot make */
+    can_begin(&bus);
+    bus.kbps = 700u;
+    EXPECT_FALSE(canbus_start(&bus));
     EXPECT_FALSE(bus.started);
     EXPECT_FALSE(bus.filters_configured);
 }
@@ -442,27 +427,24 @@ static void test_canbus_contract(void)
  * lost message does. */
 static void test_can_after_torque(void)
 {
-    CAN_HandleTypeDef hcan = {0};
-    CAN_TxHeaderTypeDef header = {0};
     canbus_t bus;
-    host_hal_reset();
-    memset(&bus, 0, sizeof(bus));
-    canbus_device_init(&bus, &hcan, &header);
+    can_begin(&bus);
+    EXPECT_TRUE(canbus_start(&bus));
     canbus_packet_t p[9];
     host_hal.tick_step = 0u;
     for(uint32_t i = 0u; i < 9u; i++) p[i] = (canbus_packet_t){.id = 0x700u + i, .data = {(uint8_t)i}};
 
     /* closed: nothing goes out */
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], true), HAL_BUSY);
-    EXPECT_EQ_U32(host_hal.can_add_calls, 0u);
+    EXPECT_EQ_U32(bus_wants(), 0u);
 
     /* as built: one message for each torque command */
     canbus_after_torque_open(&bus);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], false), HAL_OK);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[1], false), HAL_BUSY);
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX0);
+    (void)can_end(&bus, BUS_SENT);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[1], false), HAL_BUSY);
-    EXPECT_EQ_U32(host_hal.can_add_calls, 1u);
+    EXPECT_EQ_U32(bus_wants(), 0u);
     canbus_after_torque_close(&bus);
     EXPECT_EQ_U32(bus.after.dropped, 0u);
 
@@ -472,213 +454,208 @@ static void test_can_after_torque(void)
     for(uint32_t i = 0u; i < CANBUS_AFTER_TORQUE_MAX; i++)
         EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[i], i != 1u), HAL_OK);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[8], true), HAL_BUSY);
-    EXPECT_EQ_U32(host_hal.can_add_calls, 2u);
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX0);
-    EXPECT_EQ_U32(host_hal.can_last_header.StdId, 0x701u);
+    EXPECT_EQ_U32(can_newest_id(), 0x700u);
+    (void)can_end(&bus, BUS_SENT);
+    EXPECT_EQ_U32(can_newest_id(), 0x701u);
+    EXPECT_EQ_U32(bus_wants(), 1u);
     EXPECT_EQ_U32(bus.after.quiet_sent, 1u);
 
     /* a lost one: counted as a CAN error only when it is not quiet, and the next goes out */
-    EXPECT_EQ_U32(canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_ALST0), HAL_CAN_ERROR_TX_ALST0);
-    EXPECT_EQ_U32(host_hal.can_last_header.StdId, 0x702u);
-    EXPECT_EQ_U32(host_hal.can_last_payload[0], 2u);
-    EXPECT_EQ_U32(canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_ALST0), 0u);
+    EXPECT_EQ_U32(can_end(&bus, BUS_LOST), 0x800u);
+    EXPECT_EQ_U32(can_newest_id(), 0x702u);
+    EXPECT_EQ_U32(can_end(&bus, BUS_LOST), 0u);
     EXPECT_EQ_U32(bus.after.quiet_lost, 1u);
-    EXPECT_EQ_U32(host_hal.can_last_header.StdId, 0x703u);
+    EXPECT_EQ_U32(can_newest_id(), 0x703u);
 
     /* the next torque command: the rest is dropped, the one in the chip finishes first */
     canbus_after_torque_close(&bus);
     EXPECT_EQ_U32(bus.after.dropped, 3u);
     canbus_packet_t torque = {.id = 0x0C0u};
-    uint32_t mailbox = 0u;
-    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &torque, &mailbox), HAL_BUSY);
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX0);
-    EXPECT_EQ_U32(host_hal.can_last_header.StdId, 0x703u);
-    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &torque, &mailbox), HAL_OK);
-    canbus_tx_complete_isr(&bus, mailbox);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, mailbox, 1u), HAL_OK);
+    uint32_t tag = 0u;
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &torque, &tag), HAL_BUSY);
+    (void)can_end(&bus, BUS_SENT);
+    EXPECT_EQ_U32(bus_wants(), 0u);
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &torque, &tag), HAL_OK);
+    (void)can_end(&bus, BUS_SENT);
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, tag, 1u), HAL_OK);
 
     /* any other error stops the gap: a bad bus gets no more messages than it must */
     canbus_after_torque_open(&bus);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], true), HAL_OK);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[1], true), HAL_OK);
-    const uint32_t adds = host_hal.can_add_calls;
-    EXPECT_EQ_U32(canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_TERR0), HAL_CAN_ERROR_TX_TERR0);
-    EXPECT_EQ_U32(host_hal.can_add_calls, adds);
+    EXPECT_EQ_U32(can_end(&bus, BUS_FAILED), 0x1000u);
+    EXPECT_EQ_U32(bus_wants(), 0u);
     canbus_after_torque_close(&bus);
     EXPECT_EQ_U32(bus.after.dropped, 4u);
+    canbus_after_torque_open(&bus);
+    EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], true), HAL_OK);
+    EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[1], true), HAL_OK);
+    bus_errors(3u, 8u, 0u);
+    EXPECT_EQ_U32(can_end(&bus, BUS_LOST), 0x20u);
+    EXPECT_EQ_U32(bus_wants(), 0u);
+    canbus_after_torque_close(&bus);
+
+    /* quiet ones wait while the chip counts many errors, the others do not */
+    canbus_after_torque_open(&bus);
+    bus_errors(3u, 96u, 0u);
+    (void)can_isr(&bus);
+    EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], true), HAL_BUSY);
+    EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[1], false), HAL_OK);
+    (void)can_end(&bus, BUS_SENT);
+    bus_errors(0u, 0u, 0u);
+    (void)can_isr(&bus);
+    canbus_after_torque_close(&bus);
 
     /* late in the gap nothing more is loaded: the next torque command can come at any time */
     canbus_after_torque_open(&bus);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], true), HAL_OK);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[1], true), HAL_OK);
     host_hal.tick += CANBUS_AFTER_TORQUE_MS;
-    const uint32_t late = host_hal.can_add_calls;
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX0);
+    (void)can_end(&bus, BUS_SENT);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[2], true), HAL_BUSY);
-    EXPECT_EQ_U32(host_hal.can_add_calls, late);
+    EXPECT_EQ_U32(bus_wants(), 0u);
 
     /* a restart empties it */
     canbus_after_torque_open(&bus);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], true), HAL_OK);
-    EXPECT_TRUE(canbus_restart(&bus));
+    EXPECT_TRUE(canbus_start(&bus));
     EXPECT_FALSE(bus.after.open);
+    EXPECT_EQ_U32(bus_wants(), 0u);
     EXPECT_EQ_I32(canbus_send_after_torque(&bus, &p[0], true), HAL_BUSY);
 }
 
-static void test_can_tx_error_ownership_contract(void)
+/* Who hears about which result, and what counts as an error. */
+static void test_can_results_and_errors(void)
 {
-    CAN_HandleTypeDef hcan = {0};
-    CAN_TxHeaderTypeDef header = {0};
     canbus_t bus;
-    memset(&bus, 0, sizeof(bus));
-    canbus_device_init(&bus, &hcan, &header);
-    EXPECT_TRUE(bus.started);
+    can_begin(&bus);
+    EXPECT_TRUE(canbus_start(&bus));
+    host_hal.tick_step = 0u;
+    const canbus_packet_t feedback = {.id = AMS_ECU_DIAG_FEEDBACK_CAN_ID}, link = {.id = DFU_CAN_ID_CLI_IN};
+    const canbus_packet_t p = {.id = 0x0C0u};
+    uint32_t tag = 0u;
 
-    /* Diagnostic arbitration may be deferred. Controller errors must survive. */
-    bus.feedback_pending = bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX1;
-    EXPECT_EQ_U32(canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_ALST1), 0u);
+    /* The feedback may lose its turn. Errors of the controller still count. */
+    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &feedback), HAL_OK);
+    EXPECT_EQ_U32(can_end(&bus, BUS_LOST), 0u);
     EXPECT_EQ_U32(bus.feedback_failed, 1u);
-    EXPECT_EQ_U32(bus.tx_abort_mailbox_mask, 0u);
-    bus.feedback_pending = bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX1;
-    EXPECT_EQ_U32(canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_ALST1 |
-                                     HAL_CAN_ERROR_BOF), HAL_CAN_ERROR_BOF);
-    EXPECT_EQ_U32(bus.feedback_failed, 2u);
-    bus.feedback_pending = bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX1;
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX1);
-    EXPECT_EQ_U32(bus.feedback_completed, 1u);
-    EXPECT_EQ_U32(bus.tx_complete_mailbox_mask, 0u);
-    EXPECT_EQ_U32(bus.feedback_pending, 0u);
-
-    /* RX-only and protocol-warning errors must not retire a live TX token. */
-    bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX0;
-    canbus_tx_error_isr(&bus, HAL_CAN_ERROR_RX_FOV0 | HAL_CAN_ERROR_EWG |
-                              HAL_CAN_ERROR_ACK);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, CAN_TX_MAILBOX0);
-    EXPECT_EQ_U32(bus.tx_abort_mailbox_mask, 0u);
-    EXPECT_EQ_U32(bus.tx_complete_mailbox_mask, 0u);
     EXPECT_EQ_U32(bus.tx_abort_count, 0u);
-    EXPECT_EQ_U32(host_hal.can_abort_calls, 0u);
+    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &feedback), HAL_OK);
+    bus_errors(3u, 128u, 0u);
+    EXPECT_EQ_U32(can_end(&bus, BUS_LOST), CANBUS_ERROR_WARNING | CANBUS_ERROR_PASSIVE | CANBUS_ERROR_TYPE(3u));
+    EXPECT_EQ_U32(bus.feedback_failed, 2u);
+    bus_errors(0u, 0u, 0u);
+    (void)can_isr(&bus);
+    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &feedback), HAL_OK);
+    (void)can_end(&bus, BUS_SENT);
+    EXPECT_EQ_U32(bus.feedback_completed, 1u);
+    EXPECT_EQ_U32(bus.tx_complete_count, 0u);
 
-    /* HAL does not emit AbortCallback for ALST/TERR; that error callback is
-     * the terminal outcome for exactly the reported mailbox. */
-    canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_TERR0);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, 0u);
-    EXPECT_EQ_U32(bus.tx_abort_mailbox_mask, CAN_TX_MAILBOX0);
+    /* The command line of the AMS sends the next piece only after link_sent. */
+    EXPECT_FALSE(canbus_waits_for(&bus, CANBUS_LINK));
+    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &link), HAL_OK);
+    EXPECT_TRUE(canbus_waits_for(&bus, CANBUS_LINK));
+    EXPECT_FALSE(canbus_waits_for(&bus, CANBUS_FEEDBACK));
+    EXPECT_EQ_U32(can_end(&bus, BUS_LOST), 0x800u);
+    EXPECT_FALSE(bus.link_sent || canbus_waits_for(&bus, CANBUS_LINK));
+    EXPECT_EQ_I32(canbus_transmit_ready(&bus, &link), HAL_OK);
+    (void)can_end(&bus, BUS_SENT);
+    EXPECT_TRUE(bus.link_sent);
+
+    /* The code in the log: the same bits as with ST's driver. */
+    for(uint8_t type = 1u; type <= 6u; type++)
+    {
+        bus_errors(type, 0u, 0u);
+        const can_events_t e = can_events();
+        EXPECT_EQ_U32(canbus_error_code(&e, can_error_type()), 4u << type);
+    }
+    const can_events_t all = {.lost = 5u, .failed = 2u, .overrun = 3u};
+    EXPECT_EQ_U32(canbus_error_code(&all, 0u), HAL_CAN_ERROR_TX_ALST0 | HAL_CAN_ERROR_TX_ALST2 |
+                  HAL_CAN_ERROR_TX_TERR1 | HAL_CAN_ERROR_RX_FOV0 | HAL_CAN_ERROR_RX_FOV1);
+
+    /* A bus error or a full FIFO leaves a waiting message alone. */
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_OK);
+    const can_frame_t status = {.id = 0x680u, .dlc = 8u};
+    for(uint32_t i = 0u; i < 4u; i++) bus_frame(&status);
+    bus_errors(3u, 96u, 0u);
+    EXPECT_EQ_U32(can_isr(&bus), CANBUS_ERROR_RX0_FULL | CANBUS_ERROR_WARNING | CANBUS_ERROR_TYPE(3u));
+    EXPECT_EQ_U32(bus_wants(), 1u);
+    EXPECT_EQ_U32(bus.tx_abort_count, 0u);
+    EXPECT_EQ_U32(can_end(&bus, BUS_FAILED), 0x1000u);
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, tag, 1u), HAL_ERROR);
     EXPECT_EQ_U32(bus.tx_abort_count, 1u);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, CAN_TX_MAILBOX0, 1u), HAL_ERROR);
-    EXPECT_EQ_U32(bus.tx_abort_mailbox_mask, 0u);
 
-    /* Fatal controller errors request an exact hardware abort while keeping
-     * software ownership until hardware reports the real outcome. */
-    bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX0 | CAN_TX_MAILBOX2;
-    host_hal.can_abort_calls = 0u;
-    host_hal.can_last_abort_mailbox = 0u;
-    canbus_tx_error_isr(&bus, HAL_CAN_ERROR_BOF);
-    EXPECT_EQ_U32(host_hal.can_abort_calls, 1u);
-    EXPECT_EQ_U32(host_hal.can_last_abort_mailbox,
-                  CAN_TX_MAILBOX0 | CAN_TX_MAILBOX2);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask,
-                  CAN_TX_MAILBOX0 | CAN_TX_MAILBOX2);
-    EXPECT_EQ_U32(bus.tx_abort_mailbox_mask, 0u);
+    /* Bus-off cancels what waits, but a message that is already on the wire can still be sent. */
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_OK);
+    bus_off(true);
+    EXPECT_TRUE((can_isr(&bus) & CANBUS_ERROR_BUS_OFF) != 0u);
+    EXPECT_EQ_U32(bus_wants(), 0u);
+    EXPECT_EQ_U32(can_isr(&bus), 0u);
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, tag, 1u), HAL_ERROR);
+    bus_off(false);
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_OK);
+    bus_talking(0u);
+    bus_off(true);
+    (void)can_isr(&bus);
+    EXPECT_EQ_U32(can_tx_waiting(), 1u);
+    (void)can_end(&bus, BUS_SENT);
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, tag, 1u), HAL_OK);
+}
 
-    /* A late TXOK after the abort request is authoritative. */
-    canbus_tx_complete_isr(&bus, CAN_TX_MAILBOX0);
-    canbus_tx_abort_isr(&bus, CAN_TX_MAILBOX2);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, 0u);
-    EXPECT_EQ_U32(bus.tx_complete_mailbox_mask, CAN_TX_MAILBOX0);
-    EXPECT_EQ_U32(bus.tx_abort_mailbox_mask, CAN_TX_MAILBOX2);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, CAN_TX_MAILBOX0, 1u), HAL_OK);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, CAN_TX_MAILBOX2, 1u), HAL_ERROR);
+/* The wait for the result of a torque command. */
+static void test_can_late_result(void)
+{
+    canbus_t bus;
+    const canbus_packet_t p = {.id = 0x0C0u, .data = {1,2,3,4,5,6,7,8}};
+    uint32_t tag = 0u;
 
-    /* If a mailbox-terminal error and BOF share one IRQ, retire the failed
-     * mailbox first and abort only the requests that remain pending. */
-    bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX0 | CAN_TX_MAILBOX1 |
-                                  CAN_TX_MAILBOX2;
-    host_hal.can_abort_calls = 0u;
-    host_hal.can_last_abort_mailbox = 0u;
-    canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_ALST1 | HAL_CAN_ERROR_BOF);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask,
-                  CAN_TX_MAILBOX0 | CAN_TX_MAILBOX2);
-    EXPECT_TRUE((bus.tx_abort_mailbox_mask & CAN_TX_MAILBOX1) != 0u);
-    EXPECT_EQ_U32(host_hal.can_abort_calls, 1u);
-    EXPECT_EQ_U32(host_hal.can_last_abort_mailbox,
-                  CAN_TX_MAILBOX0 | CAN_TX_MAILBOX2);
-
-    /* A stale error bit for another mailbox cannot steal current ownership. */
-    bus.tx_pending_mailbox_mask = CAN_TX_MAILBOX0;
-    bus.tx_abort_mailbox_mask = 0u;
-    uint32_t unexpected_before = bus.tx_unexpected_callback_count;
-    canbus_tx_error_isr(&bus, HAL_CAN_ERROR_TX_TERR2);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, CAN_TX_MAILBOX0);
-    EXPECT_EQ_U32(bus.tx_abort_mailbox_mask, 0u);
-    EXPECT_EQ_U32(bus.tx_unexpected_callback_count, unexpected_before + 1u);
-
-    /* An abort API failure must not fabricate completion/abort ownership. */
-    host_hal.can_abort_status = HAL_ERROR;
-    host_hal.can_abort_calls = 0u;
-    canbus_tx_error_isr(&bus, HAL_CAN_ERROR_INTERNAL);
-    EXPECT_EQ_U32(host_hal.can_abort_calls, 1u);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, CAN_TX_MAILBOX0);
-
-    /* Timeout is the highest-risk ownership window.  First prove that a TXOK
-     * arriving just after the primary deadline is reconciled as transmitted,
-     * so the caller can advance the inverter rolling counter correctly. */
-    host_hal_reset();
-    memset(&bus, 0, sizeof(bus));
-    canbus_device_init(&bus, &hcan, &header);
-    canbus_packet_t p = {.id = 0x0C0u, .data = {1,2,3,4,5,6,7,8}};
-    uint32_t mailbox = 0u;
-    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &mailbox), HAL_OK);
-    EXPECT_EQ_U32(mailbox, CAN_TX_MAILBOX0);
+    /* Too late, but sent while it is cancelled: the inverter has seen it. */
+    can_begin(&bus);
+    EXPECT_TRUE(canbus_start(&bus));
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_OK);
+    bus_talking(0u);
     g_delay_outcome_bus = &bus;
-    g_delay_outcome_mailbox = mailbox;
     g_delay_hook_calls = 0u;
-    g_delay_hook_fire_at = 3u; /* first delay inside abort-reconcile window */
-    g_delay_hook_complete = true;
+    g_delay_hook_fire_at = 3u; /* the first delay after the time-out */
     host_hal.tick_step = 0u; /* advance only through osDelay for deterministic hook timing */
-    host_hal.delay_hook = delayed_can_outcome_hook;
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, mailbox, 2u), HAL_OK);
+    host_hal.delay_hook = sent_while_waiting;
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, tag, 2u), HAL_OK);
     EXPECT_EQ_U32(bus.tx_complete_timeout_count, 1u);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, 0u);
-    EXPECT_EQ_U32(host_hal.can_abort_calls, 1u);
+    EXPECT_EQ_U32(can_tx_waiting(), 0u);
 
-    /* With no terminal callback, the wait stays bounded but the physical
-     * outcome is unknowable.  This is a one-way safety latch: even a terminal
-     * callback that arrives after the caller returned cannot safely recover,
-     * because the CM200 rolling counter was deliberately not committed. */
-    host_hal_reset();
-    memset(&bus, 0, sizeof(bus));
-    canbus_device_init(&bus, &hcan, &header);
-    mailbox = 0u;
-    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &mailbox), HAL_OK);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, mailbox, 2u), HAL_TIMEOUT);
-    EXPECT_TRUE((bus.tx_pending_mailbox_mask & mailbox) != 0u);
-    EXPECT_TRUE(bus.tx_outcome_uncertain_latched);
-    uint32_t add_before_retry = host_hal.can_add_calls;
-    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, NULL), HAL_ERROR);
-    EXPECT_EQ_U32(host_hal.can_add_calls, add_before_retry);
-
-    /* A late abort proves the hardware token is gone, but it is intentionally
-     * too late to undo the caller-level uncertainty decision. */
-    canbus_tx_abort_isr(&bus, mailbox);
-    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, mailbox, 1u), HAL_ERROR);
+    /* No result at all: nobody knows if the inverter got it, so nothing more is sent, also
+     * when the result comes later. */
+    can_begin(&bus);
+    EXPECT_TRUE(canbus_start(&bus));
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, &tag), HAL_OK);
+    bus_talking(0u);
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, tag, 2u), HAL_TIMEOUT);
+    EXPECT_EQ_U32(can_tx_waiting(), 1u);
     EXPECT_TRUE(bus.tx_outcome_uncertain_latched);
     EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, NULL), HAL_ERROR);
-    EXPECT_EQ_U32(host_hal.can_add_calls, add_before_retry);
+    EXPECT_EQ_I32(canbus_wait_tx_ready(&bus, 2u), HAL_ERROR);
+    (void)can_end(&bus, BUS_LOST);
+    EXPECT_EQ_I32(canbus_wait_tx_complete(&bus, tag, 1u), HAL_ERROR);
+    EXPECT_TRUE(bus.tx_outcome_uncertain_latched);
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, NULL), HAL_ERROR);
+    EXPECT_EQ_U32(bus_wants(), 0u);
 
-    /* A restart is the only way out. While the bus is still busy it fails
+    /* A start is the only way out. While the bus is still busy it fails
      * closed and can be tried again. */
-    host_hal.can_start_status = HAL_ERROR;
-    EXPECT_FALSE(canbus_restart(&bus));
+    bus_blocked(true);
+    EXPECT_FALSE(canbus_start(&bus));
     EXPECT_FALSE(bus.started);
     EXPECT_TRUE(bus.tx_outcome_uncertain_latched);
-    host_hal.can_start_status = HAL_OK;
-    EXPECT_TRUE(canbus_restart(&bus));
+    bus_blocked(false);
+    EXPECT_TRUE(canbus_start(&bus));
     EXPECT_TRUE(bus.started);
-    EXPECT_EQ_U32(host_hal.can_init_calls, 2u);
-    EXPECT_EQ_U32(host_hal.can_filter_count, 9u);
-    EXPECT_EQ_U32(bus.tx_pending_mailbox_mask, 0u);
     EXPECT_FALSE(bus.tx_outcome_uncertain_latched);
+    EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, NULL), HAL_OK);
+
+    /* With a message in the chip: it is gone, and its owner gets no result. */
+    EXPECT_TRUE(canbus_start(&bus));
+    EXPECT_EQ_U32(bus_wants(), 0u);
+    EXPECT_EQ_U32(can_tx_waiting(), 0u);
     EXPECT_EQ_I32(canbus_transmit_ready_tracked(&bus, &p, NULL), HAL_OK);
 }
 
@@ -827,7 +804,8 @@ int main(void)
     run_test("MPU6050 contract", test_mpu6050_contract);
     run_test("CAN bus contract", test_canbus_contract);
     run_test("CAN after a torque command", test_can_after_torque);
-    run_test("CAN TX error ownership", test_can_tx_error_ownership_contract);
+    run_test("CAN results and errors", test_can_results_and_errors);
+    run_test("CAN late result", test_can_late_result);
     run_test("cooling conversions/pump/fault contract", test_cooling_control_contract);
     run_test("cooling absent temp/pressure sensors", test_cooling_absent_sensors_contract);
     run_test("sensor table contract", test_sensor_contract);
