@@ -12,6 +12,7 @@
 
 #include "drivers/ams_link/ams.h"
 #include "can/generated/ams_ecu_messages.h"
+#include "platform/lib/num.h"
 
 typedef struct
 {
@@ -42,30 +43,6 @@ static uint32_t u32_be(const uint8_t *data)
 static bool bit_is_set(uint8_t value, uint8_t bit)
 {
     return ((value & (uint8_t)(1u << bit)) != 0u);
-}
-
-static void sat_inc_u32(uint32_t *value)
-{
-    if((value != NULL) && (*value != UINT32_MAX))
-    {
-        (*value)++;
-    }
-}
-
-static void sat_add_u32(uint32_t *value, uint32_t add)
-{
-    if(value == NULL)
-    {
-        return;
-    }
-    if(UINT32_MAX - *value < add)
-    {
-        *value = UINT32_MAX;
-    }
-    else
-    {
-        *value += add;
-    }
 }
 
 static uint8_t popcount8(uint8_t value)
@@ -139,12 +116,12 @@ static void logger_finalize_fragment_tracking(ams_t *dev)
     }
 
     uint32_t phase_gaps = popcount8(missing_phases);
-    sat_add_u32(&dev->logger_phase_gap_count, phase_gaps);
-    sat_add_u32(&dev->logger_cell_fragment_gap_count, missing_cells);
-    sat_add_u32(&dev->logger_temp_fragment_gap_count, missing_temps);
+    sat_count_add(&dev->logger_phase_gap_count, phase_gaps);
+    sat_count_add(&dev->logger_cell_fragment_gap_count, missing_cells);
+    sat_count_add(&dev->logger_temp_fragment_gap_count, missing_temps);
     if((phase_gaps != 0u) || (missing_cells != 0u) || (missing_temps != 0u))
     {
-        sat_inc_u32(&dev->logger_incomplete_snapshot_count);
+        sat_count(&dev->logger_incomplete_snapshot_count);
         dev->logger_snapshot_complete = false;
     }
     else
@@ -177,7 +154,7 @@ static bool logger_note_fragment_sequence(ams_t *dev, uint8_t seq5)
         return true;
     }
 
-    sat_inc_u32(&dev->logger_out_of_order_count);
+    sat_count(&dev->logger_out_of_order_count);
     return false;
 }
 
@@ -605,10 +582,7 @@ static bool ams_parse_compact_electrical_frame(ams_t *dev, const uint8_t *data, 
         dev->last_good_current_tick = now_ms;
         dev->good_current_seen = true;
     }
-    if(dev->compact_electrical_sequence != UINT32_MAX)
-    {
-        dev->compact_electrical_sequence++;
-    }
+    sat_count(&dev->compact_electrical_sequence);
     mark_rx(dev, now_ms);
     refresh_compact_stale_flag(dev);
     return true;
@@ -719,10 +693,7 @@ static bool ams_parse_current_diag_frame(ams_t *dev,
            (dev->current_quality == 2u) ||
            (dev->current_quality == 3u)) &&
           (dev->current_boundary == 1u)));
-    if(dev->current_diag_rx_count != UINT32_MAX)
-    {
-        dev->current_diag_rx_count++;
-    }
+    sat_count(&dev->current_diag_rx_count);
     dev->last_current_diag_rx_tick = now_ms;
     mark_rx(dev, now_ms);
     return true;
@@ -749,7 +720,7 @@ static bool ams_parse_logger_frame(ams_t *dev,
 
     dev->logger_last_id = (uint16_t)std_id;
     dev->logger_last_rx_tick = now_ms;
-    if(dev->logger_rx_count != UINT32_MAX) dev->logger_rx_count++;
+    sat_count(&dev->logger_rx_count);
 
     switch(std_id)
     {
@@ -818,7 +789,7 @@ static bool ams_parse_logger_frame(ams_t *dev,
                                       old_sequence);
             if((delta != 0u) && (delta < 128u) && (delta > 1u))
             {
-                sat_add_u32(&dev->logger_snapshot_gap_count,
+                sat_count_add(&dev->logger_snapshot_gap_count,
                             (uint32_t)(delta - 1u));
             }
         }
@@ -833,7 +804,7 @@ static bool ams_parse_logger_frame(ams_t *dev,
                 const uint8_t bit = (uint8_t)(1u << data[2]);
                 if((dev->logger_phase_seen_mask & bit) != 0u)
                 {
-                    sat_inc_u32(&dev->logger_duplicate_fragment_count);
+                    sat_count(&dev->logger_duplicate_fragment_count);
                 }
                 dev->logger_phase_seen_mask |= bit;
                 logger_recompute_complete(dev);
@@ -852,7 +823,7 @@ static bool ams_parse_logger_frame(ams_t *dev,
             const uint8_t bit = (uint8_t)(1u << fragment);
             if((dev->logger_cell_fragment_mask[phase] & bit) != 0u)
             {
-                sat_inc_u32(&dev->logger_duplicate_fragment_count);
+                sat_count(&dev->logger_duplicate_fragment_count);
             }
             dev->logger_cell_fragment_mask[phase] |= bit;
             logger_recompute_complete(dev);
@@ -870,7 +841,7 @@ static bool ams_parse_logger_frame(ams_t *dev,
             const uint8_t bit = (uint8_t)(1u << fragment);
             if((dev->logger_temp_fragment_mask[phase] & bit) != 0u)
             {
-                sat_inc_u32(&dev->logger_duplicate_fragment_count);
+                sat_count(&dev->logger_duplicate_fragment_count);
             }
             dev->logger_temp_fragment_mask[phase] |= bit;
             logger_recompute_complete(dev);

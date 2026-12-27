@@ -1,5 +1,6 @@
 /* fault_snapshot.c - see fault_snapshot.h. Author: Mahad Faisal* (2026) */
 #include "logic/current/fault_snapshot.h"
+#include "platform/lib/bytes.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -152,12 +153,6 @@ static uint8_t data_byte(uint32_t i)
 
 static uint32_t data_bytes(void) { return RAW_BYTES + (wave_used * 4u); }
 
-static void put_u16(uint8_t *to, uint16_t v)
-{
-    to[0] = (uint8_t)(v >> 8u);
-    to[1] = (uint8_t)v;
-}
-
 bool fault_snapshot_frame(uint8_t payload[8])
 {
     if(!is_sending()) return false;
@@ -170,15 +165,15 @@ bool fault_snapshot_frame(uint8_t payload[8])
         {
             payload[2] = reasons;
             payload[3] = missed_before;
-            put_u16(&payload[4], (uint16_t)wave_used);
+            put_be16(&payload[4], (uint16_t)wave_used);
             payload[6] = lag;
             payload[7] = VERSION;
         }
         else
         {
-            put_u16(&payload[2], zero_16th[0]);
-            put_u16(&payload[4], zero_16th[1]);
-            put_u16(&payload[6], scale_ua);
+            put_be16(&payload[2], zero_16th[0]);
+            put_be16(&payload[4], zero_16th[1]);
+            put_be16(&payload[6], scale_ua);
         }
         return true;
     }

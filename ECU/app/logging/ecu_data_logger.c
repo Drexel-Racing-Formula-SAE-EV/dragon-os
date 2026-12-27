@@ -25,6 +25,7 @@
 #include "platform/health/task_wait.h"
 #include "platform/health/timeline.h"
 #include "task.h"
+#include "platform/lib/num.h"
 #if ECU_LOGGER_CONTAINED
 #include "semphr.h"
 #endif
@@ -177,14 +178,6 @@ static const app_data_t *logger_app;
 static void flush_raw_locked(void);
 static bool set_request(logger_request_t request);
 
-static void saturating_increment_u32(uint32_t *value)
-{
-    if((value != NULL) && (*value != UINT32_MAX))
-    {
-        (*value)++;
-    }
-}
-
 static void compiler_barrier(void)
 {
 #if defined(__arm__) || defined(__thumb__)
@@ -206,7 +199,7 @@ static bool write_bytes(FIL *file, const void *data, UINT len)
     FRESULT r = f_write(file, data, len, &written);
     if((r != FR_OK) || (written != len))
     {
-        saturating_increment_u32(&g_logger.diag.write_errors);
+        sat_count(&g_logger.diag.write_errors);
         g_logger.diag.last_error = (r == FR_OK) ? FR_DISK_ERR : (uint32_t)r;
         g_logger.file_failed = true;
         return false;
@@ -343,13 +336,13 @@ static bool logger_sync_locked(void)
     FRESULT r3 = f_sync(&g_logger.event_file);
     if((r1 != FR_OK) || (r2 != FR_OK) || (r3 != FR_OK))
     {
-        saturating_increment_u32(&g_logger.diag.write_errors);
+        sat_count(&g_logger.diag.write_errors);
         g_logger.diag.last_error = (uint32_t)((r1 != FR_OK) ? r1 :
                                   ((r2 != FR_OK) ? r2 : r3));
         g_logger.file_failed = true;
         return false;
     }
-    saturating_increment_u32(&g_logger.diag.sync_count);
+    sat_count(&g_logger.diag.sync_count);
     g_logger.diag.last_sync_tick = HAL_GetTick();
     g_logger.diag.last_good_tick = g_logger.diag.last_sync_tick;
     return true;
@@ -580,7 +573,7 @@ static bool stop_session(void)
 
     if(!sdcard_service_lock(3000u))
     {
-        saturating_increment_u32(&g_logger.diag.write_errors);
+        sat_count(&g_logger.diag.write_errors);
         g_logger.diag.last_error = FR_TIMEOUT;
         return false;
     }
@@ -966,7 +959,7 @@ static void logger_task_fn(void *arg)
         {
             g_logger.reopen = true;
             g_logger.last_retry_tick = HAL_GetTick();
-            saturating_increment_u32(&g_logger.diag.auto_stop_count);
+            sat_count(&g_logger.diag.auto_stop_count);
         }
 
         g_logger.diag.raw_dropped = raw_ring.dropped;

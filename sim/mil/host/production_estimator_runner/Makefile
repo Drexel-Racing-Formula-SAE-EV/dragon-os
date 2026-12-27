@@ -5,7 +5,7 @@ BIN := $(BUILD_DIR)/production_estimator_runner
 CC ?= gcc
 CFLAGS := -std=c11 -O2 -g -Wall -Wextra -Werror -pedantic \
 	-D_POSIX_C_SOURCE=200809L -DAMS_BUILD_PROFILE=6 \
-	-I$(AMS_ROOT)
+	-I$(AMS_ROOT) -I$(AMS_ROOT)/..
 SRC := main.c \
 	$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c \
 	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c

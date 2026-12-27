@@ -4,50 +4,24 @@
  */
 
 #include "logic/faults/ams_safety_internal.h"
+#include "platform/lib/crc.h"
 
 #include <string.h>
 
 ams_fault_log_t g_fault_log AMS_NOINIT;
 
-static uint32_t ams_fault_log_crc32_byte(uint32_t crc, uint8_t value)
-{
-    crc ^= value;
-    for(uint32_t bit = 0u; bit < 8u; bit++)
-    {
-        uint32_t mask = 0u - (crc & 1u);
-        crc = (crc >> 1u) ^ (0xEDB88320u & mask);
-    }
-    return crc;
-}
-
-static uint32_t ams_fault_log_crc32_u16(uint32_t crc, uint16_t value)
-{
-    crc = ams_fault_log_crc32_byte(crc, (uint8_t)(value & 0xFFu));
-    return ams_fault_log_crc32_byte(crc, (uint8_t)(value >> 8u));
-}
-
-static uint32_t ams_fault_log_crc32_u32(uint32_t crc, uint32_t value)
-{
-    for(uint32_t shift = 0u; shift < 32u; shift += 8u)
-    {
-        crc = ams_fault_log_crc32_byte(crc,
-                                       (uint8_t)((value >> shift) & 0xFFu));
-    }
-    return crc;
-}
-
 static uint32_t ams_fault_log_entry_crc(const ams_fault_log_entry_t *entry)
 {
-    uint32_t crc = UINT32_MAX;
+    uint32_t crc = 0u;
 
-    crc = ams_fault_log_crc32_u32(crc, entry->boot_sequence);
-    crc = ams_fault_log_crc32_u32(crc, entry->sequence);
-    crc = ams_fault_log_crc32_u32(crc, entry->tick);
-    crc = ams_fault_log_crc32_u16(crc, entry->event);
-    crc = ams_fault_log_crc32_u16(crc, entry->reason);
-    crc = ams_fault_log_crc32_u32(crc, entry->arg0);
-    crc = ams_fault_log_crc32_u32(crc, entry->arg1);
-    return ~crc;
+    crc = crc32_u32(crc, entry->boot_sequence);
+    crc = crc32_u32(crc, entry->sequence);
+    crc = crc32_u32(crc, entry->tick);
+    crc = crc32_u16(crc, entry->event);
+    crc = crc32_u16(crc, entry->reason);
+    crc = crc32_u32(crc, entry->arg0);
+    crc = crc32_u32(crc, entry->arg1);
+    return crc;
 }
 
 static bool ams_fault_log_entry_valid(const ams_fault_log_entry_t *entry)

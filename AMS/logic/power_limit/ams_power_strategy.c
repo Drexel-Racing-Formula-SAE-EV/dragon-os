@@ -3,23 +3,11 @@
 #include "config/ams_build_profile.h"
 
 #include "logic/power_limit/ams_power_can.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-
-static float clampf_local(float value, float lower, float upper)
-{
-    if(value < lower)
-    {
-        return lower;
-    }
-    if(value > upper)
-    {
-        return upper;
-    }
-    return value;
-}
 
 static bool valid_profile(uint8_t profile)
 {
@@ -81,10 +69,7 @@ bool ams_mission_request_ingest(ams_mission_request_state_t *state,
     {
         state->valid = 0u;
         state->good_streak = 0u;
-        if(state->rejected_count != UINT32_MAX)
-        {
-            state->rejected_count++;
-        }
+        sat_count(&state->rejected_count);
         return false;
     }
 
@@ -107,10 +92,7 @@ bool ams_mission_request_ingest(ams_mission_request_state_t *state,
     state->stationary_confirmed =
         ((payload[2] & AMS_MISSION_REQUEST_FLAG_STATIONARY) != 0u) ? 1u : 0u;
     state->valid = (state->good_streak >= 2u) ? 1u : 0u;
-    if(state->accepted_count != UINT32_MAX)
-    {
-        state->accepted_count++;
-    }
+    sat_count(&state->accepted_count);
     return state->valid != 0u;
 }
 
@@ -258,10 +240,7 @@ bool ams_power_strategy_update(ams_power_strategy_state_t *state,
 
     *limited_result = *hard_result;
     memset(strategy_result, 0, sizeof(*strategy_result));
-    if(state->update_count != UINT32_MAX)
-    {
-        state->update_count++;
-    }
+    sat_count(&state->update_count);
 
     /* The estimate itself, not its lower bound: the bound is 5 to 9 points lower
      * after start-up, and the latch does not clear. */
@@ -406,7 +385,7 @@ bool ams_power_strategy_update(ams_power_strategy_state_t *state,
         (strategy_result->estimated_self_heat_w > 1.0f) ?
         energy_j / strategy_result->estimated_self_heat_w : INFINITY;
     strategy_result->resistance_bootstrap_progress_pct =
-        (uint8_t)clampf_local((float)input->resistance_confidence_pct,
+        (uint8_t)clampf((float)input->resistance_confidence_pct,
                               0.0f, 100.0f);
     if(input->resistance_confidence_pct <
        cfg->resistance_confidence_required_pct)

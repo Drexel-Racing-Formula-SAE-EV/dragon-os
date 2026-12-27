@@ -10,6 +10,7 @@
 #include "platform/health/late_timer.h"
 #include "platform/health/timeline.h"
 #include "main.h"
+#include "platform/lib/crc.h"
 
 #define CRASH_MAGIC 0x45435232u
 
@@ -38,21 +39,6 @@ static crash_record_t last;
 static crash_calls_t last_calls;
 static bool last_is_new;
 
-static uint32_t crc32(const void *data, size_t length)
-{
-    const uint8_t *p = (const uint8_t *)data;
-    uint32_t crc = UINT32_MAX;
-    while(length-- != 0u)
-    {
-        crc ^= *p++;
-        for(uint32_t bit = 0u; bit < 8u; bit++)
-        {
-            crc = (crc >> 1u) ^ (0xEDB88320u & (0u - (crc & 1u)));
-        }
-    }
-    return ~crc;
-}
-
 /* The D-cache is on: a reset would lose what only the cache holds. */
 static void keep(void)
 {
@@ -64,9 +50,9 @@ void ecu_crash_start(uint32_t reset_cause, const crash_flash_t *flash)
 {
     const bool cold = (reset_cause & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF)) != 0u;
     const bool run_ok = (ram.magic == CRASH_MAGIC) &&
-        (ram.run_check == crc32(&ram, offsetof(crash_ram_t, run_check)));
+        (ram.run_check == crc32_zlib(0u, &ram, offsetof(crash_ram_t, run_check)));
     const bool record_ok = run_ok && (ram.record.kind == (uint8_t)CRASH_PANIC) &&
-        (ram.record_check == crc32(&ram.record, sizeof(ram.record)));
+        (ram.record_check == crc32_zlib(0u, &ram.record, sizeof(ram.record)));
 
     /* Each fault gets its own handler and its own reason, as on the AMS. */
     SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk;
@@ -132,7 +118,7 @@ void ecu_crash_alive(uint32_t stuck_tasks, bool startup_fault, uint32_t now_ms)
     ram.alive_ms = now_ms;
     ram.stuck_tasks = stuck_tasks;
     ram.startup_fault = startup_fault ? 1u : 0u;
-    ram.run_check = crc32(&ram, offsetof(crash_ram_t, run_check));
+    ram.run_check = crc32_zlib(0u, &ram, offsetof(crash_ram_t, run_check));
     keep();
 }
 
@@ -198,7 +184,7 @@ static void stop(ecu_crash_reason_t reason, uint32_t pc, uint32_t lr, uint32_t d
     {
         r->task[i] = task[i];
     }
-    ram.record_check = crc32(r, sizeof(*r));
+    ram.record_check = crc32_zlib(0u, r, sizeof(*r));
     const bool reset = crash_may_reset(&ram.times, r->uptime_ms);
     ram.calls.crc = ~ram.calls.crc;
     (void)timeline_freeze(TIMELINE_CRASH, (uint8_t)reason);

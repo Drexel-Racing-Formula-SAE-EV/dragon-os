@@ -1,5 +1,6 @@
 /* See ecu_characterization_limiter.h. ECU_MEASURED_CURRENT_LIMITER builds only. */
 #include "logic/torque/ecu_characterization_limiter.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <string.h>
@@ -9,10 +10,7 @@ static void latch(ecu_char_limiter_t *lim, ecu_char_fault_t reason, uint32_t now
     if(!lim->fault_latched)
     {
         lim->fault_reason = reason;
-        if(lim->trip_count != UINT32_MAX)
-        {
-            lim->trip_count++;
-        }
+        sat_count(&lim->trip_count);
     }
     lim->fault_latched = true;
     lim->fault_tick_ms = now_ms;
@@ -226,10 +224,7 @@ bool ecu_char_limiter_update(ecu_char_limiter_t *lim,
         if(torque_active && !lim->data_lost)
         {
             lim->data_lost = true;
-            if(lim->lost_count != UINT32_MAX)
-            {
-                lim->lost_count++;
-            }
+            sat_count(&lim->lost_count);
         }
         /* Torque selection already returns zero without fresh data. */
         if(!short_cut)
@@ -305,10 +300,7 @@ bool ecu_char_limiter_update(ecu_char_limiter_t *lim,
             lim->torque_limit_nm =
                 at_most(lim->torque_limit_nm, fabsf(in->committed_torque_nm)) -
                 (ECU_CHAR_LIMIT_RATE_OVER_NM_S * (float)period_ms * 0.001f);
-            if(lim->backoff_count != UINT32_MAX)
-            {
-                lim->backoff_count++;
-            }
+            sat_count(&lim->backoff_count);
         }
     }
 

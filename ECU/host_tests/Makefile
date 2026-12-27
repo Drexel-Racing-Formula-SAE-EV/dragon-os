@@ -10,7 +10,8 @@ CFLAGS_COMMON := -std=c11 -g -O0 -Wall -Wextra -Werror -Wno-unused-parameter \
 	-I$(ECU_ROOT) -I$(ECU_ROOT)/.. \
 	-I$(ECU_ROOT)/board/Core/Inc
 
-LDLIBS := -lm
+PLATFORM_LIB := $(ECU_ROOT)/../platform/lib/crc.c # every test may use it
+LDLIBS := $(PLATFORM_LIB) -lm
 # Bound Clang path exploration so analyzer runtime is deterministic in CI.
 CLANG_ANALYZE_FLAGS := --analyze -Xanalyzer -analyzer-output=text \
 	-Xanalyzer -analyzer-config -Xanalyzer max-nodes=50000

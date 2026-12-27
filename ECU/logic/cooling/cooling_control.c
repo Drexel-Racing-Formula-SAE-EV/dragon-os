@@ -4,6 +4,7 @@
  */
 #include "logic/cooling/cooling_control.h"
 #include "config/ecu_config.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -11,13 +12,6 @@
 #define ECU_BV2000_PULSES_PER_LITER     750.0f
 #define ECU_BV2000_MIN_LPM              2.0f
 #define ECU_BV2000_MAX_LPM              35.0f
-
-static float clampf_local(float value, float low, float high)
-{
-    if(value < low) return low;
-    if(value > high) return high;
-    return value;
-}
 
 float ecu_coolant_flow_bv2000_from_hz(float frequency_hz, bool input_valid,
                                       bool *valid)
@@ -144,7 +138,7 @@ ecu_coolant_pump_command_t ecu_coolant_pump_command(float requested_pct,
     }
     else
     {
-        requested_pct = clampf_local(requested_pct, 0.0f, 100.0f);
+        requested_pct = clampf(requested_pct, 0.0f, 100.0f);
         command.requested_pct = requested_pct;
         command.pump_s_duty_pct = 12.0f + (0.81f * requested_pct);
         command.mcu_gate_duty_pct = 100.0f - command.pump_s_duty_pct;

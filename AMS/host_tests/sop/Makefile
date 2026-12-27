@@ -4,7 +4,7 @@ CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror \
 	-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast \
 	-DSTM32F767xx -DUSE_HAL_DRIVER -DAMS_HOST_TEST=1 \
 	-I$(AMS_ROOT)/host_tests/include \
-	-I$(AMS_ROOT) \
+	-I$(AMS_ROOT) -I$(AMS_ROOT)/.. \
 	-I$(AMS_ROOT)/board/Core/Inc \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
@@ -18,6 +18,7 @@ POWER_CORE_SRC := \
 	$(AMS_ROOT)/logic/power_limit/ams_power_state.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_can.c \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
+	$(AMS_ROOT)/../platform/lib/crc.c \
 	$(AMS_ROOT)/logic/estimator/ams_estimator_lut.c
 SRC := sop_test.c $(POWER_CORE_SRC)
 REDUCED_STORE := -include reduced_measurement_store.h

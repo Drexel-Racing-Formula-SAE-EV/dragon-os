@@ -10,6 +10,7 @@
 
 #include "config/ams_diag_budget.h"
 #include "app/tasks/adbms_task_internal.h"
+#include "platform/lib/num.h"
 
 #define ADBMS_STATUS_DIAG_PERIOD_MS            1000u
 #define ADBMS_CONFIG_DIAG_PERIOD_MS            6000u
@@ -266,10 +267,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
          * a policy fault such as CSxFLT.  The application status-transport
          * result must not conflate that with a failed Status A-E transaction. */
         data->adbms_last_diag_status = transport_ok ? CELL_OK : status;
-		if(data->adbms_status_diag_count != UINT32_MAX)
-		{
-			data->adbms_status_diag_count++;
-		}
+		sat_count(&data->adbms_status_diag_count);
 		data->adbms_status_fault = adbms_diag_confirm(&status_fail_streak, status_fault,
 		    data->adbms_status_last_valid_tick) ||
 		    !acc->delay_timer_ready || !acc->smb_transport_ready;
@@ -339,10 +337,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             now, data->adbms_config_next_due_tick, ADBMS_CONFIG_DIAG_PERIOD_MS);
         taskENTER_CRITICAL();
         data->adbms_last_diag_status = status;
-        if(data->adbms_config_diag_count != UINT32_MAX)
-        {
-            data->adbms_config_diag_count++;
-        }
+        sat_count(&data->adbms_config_diag_count);
         bool config_rewrite = false;
         const bool config_failed = ((status != CELL_OK) ||
                                     ((health != NULL) &&
@@ -413,10 +408,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
         {
             data->adbms_c_last_valid_tick = restore_tick;
         }
-        if(data->adbms_open_wire_diag_count != UINT32_MAX)
-        {
-            data->adbms_open_wire_diag_count++;
-        }
+        sat_count(&data->adbms_open_wire_diag_count);
         for(uint8_t ic = 0u; ic < (uint8_t)smb->num_ics; ic++)
         {
             data->adbms_sense_path_open_mask[ic] = ow.cell_fault_mask[ic];
@@ -467,7 +459,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             if(!ams_diag_admit(now, data->adbms_diag_scan_start,
                 AMS_ADBMS_TASK_PERIOD_MS, cost, data->adbms_aux2_next_due_tick,
                 500u, &forced)) {
-                if(data->adbms_diag_deferred[0] != UINT32_MAX) data->adbms_diag_deferred[0]++;
+                sat_count(&data->adbms_diag_deferred[0]);
                 goto try_therm_diag;
             }
             if(forced && data->adbms_diag_forced[0] != UINT32_MAX) data->adbms_diag_forced[0]++;
@@ -492,10 +484,7 @@ void adbms_task_run_periodic_diagnostics(app_data_t *data, bool after_acquisitio
             /* One delayed retry for incomplete transport, then rotate fairly.
              * A completed test reporting disagreement is not retried as a bus error. */
             ams_diag_advance(completed, &data->adbms_diag_retry[0], &data->adbms_aux2_next_sensor);
-            if(data->adbms_aux2_diag_count != UINT32_MAX)
-            {
-                data->adbms_aux2_diag_count++;
-            }
+            sat_count(&data->adbms_aux2_diag_count);
             if((aux2_status != CELL_OK) &&
                (data->adbms_aux2_diag_fail_count != UINT32_MAX))
             {
@@ -543,7 +532,7 @@ try_therm_diag:
             if(compact) cost=compact_cost;
             if(!ams_diag_admit(now, data->adbms_diag_scan_start,
                 AMS_ADBMS_TASK_PERIOD_MS, cost, due, 2000u, &forced)) {
-                if(data->adbms_diag_deferred[1] != UINT32_MAX) data->adbms_diag_deferred[1]++;
+                sat_count(&data->adbms_diag_deferred[1]);
                 goto publish_diagnostic_fault;
             }
             if(forced && data->adbms_diag_forced[1] != UINT32_MAX) data->adbms_diag_forced[1]++;
@@ -573,10 +562,7 @@ try_therm_diag:
             }
             data->adbms_therm_ow_last_tick = now;
             ams_diag_advance(completed, &data->adbms_diag_retry[1], &data->adbms_therm_ow_next_sensor);
-            if(data->adbms_therm_ow_diag_count != UINT32_MAX)
-            {
-                data->adbms_therm_ow_diag_count++;
-            }
+            sat_count(&data->adbms_therm_ow_diag_count);
             if((therm_ow_status != CELL_OK) &&
                (data->adbms_therm_ow_diag_fail_count != UINT32_MAX))
             {

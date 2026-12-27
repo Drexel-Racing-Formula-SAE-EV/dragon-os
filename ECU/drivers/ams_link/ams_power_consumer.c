@@ -1,5 +1,6 @@
 #include "drivers/ams_link/ams_power_consumer.h"
 #include "config/ecu_config.h"
+#include "platform/lib/crc.h"
 
 #include <string.h>
 
@@ -44,27 +45,7 @@ static bool segment_nibble_valid(uint8_t segment)
 
 uint8_t der26_power_crc8(uint16_t can_id, const uint8_t payload[7])
 {
-    if(payload == NULL)
-    {
-        return 0u;
-    }
-
-    uint8_t bytes[9];
-    bytes[0] = (uint8_t)(can_id >> 8u);
-    bytes[1] = (uint8_t)can_id;
-    memcpy(&bytes[2], payload, 7u);
-    uint8_t crc = 0xFFu;
-    for(uint8_t index = 0u; index < sizeof(bytes); index++)
-    {
-        crc ^= bytes[index];
-        for(uint8_t bit = 0u; bit < 8u; bit++)
-        {
-            crc = ((crc & 0x80u) != 0u) ?
-                (uint8_t)((crc << 1u) ^ 0x1Du) :
-                (uint8_t)(crc << 1u);
-        }
-    }
-    return (uint8_t)(crc ^ 0xFFu);
+    return (payload == NULL) ? 0u : crc8_j1850_frame(can_id, payload, 7u);
 }
 
 bool der26_mission_request_encode(uint8_t profile,

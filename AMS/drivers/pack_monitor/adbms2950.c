@@ -9,6 +9,7 @@
 #include "drivers/pack_monitor/adbms2950.h"
 #include "drivers/cell_monitor/ams_spi6_board.h"
 #include "drivers/cell_monitor/adbms_shared.h"
+#include "platform/lib/num.h"
 #include <stddef.h>
 #include <string.h>
 #include <math.h>
@@ -156,7 +157,6 @@ static HAL_StatusTypeDef adbms2950_wrcfga_checked(adbms2950_driver_t *dev);
 static HAL_StatusTypeDef adbms2950_wrcfgb_checked(adbms2950_driver_t *dev);
 static void adbms2950_force_dividers_off_best_effort(adbms2950_driver_t *dev);
 static bool adbms2950_topology_valid(const adbms2950_driver_t *dev);
-static void adbms2950_sat_inc_u32(uint32_t *value);
 static int32_t adbms2950_sign_extend_24(uint32_t raw);
 static HAL_StatusTypeDef adbms2950_delay_long_checked(adbms2950_driver_t *dev,
                                                        uint32_t microseconds);
@@ -351,14 +351,14 @@ static void adbms2950_note_observed_counter(adbms2950_driver_t *dev,
 	{
 		dev->spi_debug.unexpected_counter_reset_mask |= bit;
 		dev->spi_debug.sticky_unexpected_counter_reset_mask |= bit;
-		adbms2950_sat_inc_u32(&dev->health.unexpected_counter_reset_count);
+		sat_count(&dev->health.unexpected_counter_reset_count);
 	}
 	if(dev->spi_debug.expected_cmd_counter[current_ic] != observed_counter)
 	{
 		dev->spi_debug.cmd_counter_mismatch_mask |= bit;
 		dev->spi_debug.sticky_cmd_counter_mismatch_mask |= bit;
-		adbms2950_sat_inc_u32(&dev->spi_debug.cmd_counter_error_count);
-		adbms2950_sat_inc_u32(&dev->health.counter_mismatch_count);
+		sat_count(&dev->spi_debug.cmd_counter_error_count);
+		sat_count(&dev->health.counter_mismatch_count);
 		dev->spi_debug.expected_cmd_counter[current_ic] = observed_counter;
 	}
 	else
@@ -641,14 +641,6 @@ static bool adbms2950_topology_valid(const adbms2950_driver_t *dev)
 	       (dev->cs_pin[dev->string] != 0u);
 }
 
-static void adbms2950_sat_inc_u32(uint32_t *value)
-{
-	if((value != NULL) && (*value != UINT32_MAX))
-	{
-		(*value)++;
-	}
-}
-
 static int32_t adbms2950_sign_extend_24(uint32_t raw)
 {
 	raw &= 0x00FFFFFFu;
@@ -848,7 +840,7 @@ static void adbms2950_invalidate_sample(adbms2950_driver_t *dev,
 	if(status != HAL_OK) dev->bridge_ready = false;
 	if(count_error)
 	{
-		adbms2950_sat_inc_u32(&dev->health.sample_error_count);
+		sat_count(&dev->health.sample_error_count);
 	}
 }
 
@@ -1573,7 +1565,7 @@ static HAL_StatusTypeDef adbms2950_rd48_checked(adbms2950_driver_t* dev,
 	  if(dev->ics[current_ic].rx_pec_error)
 	  {
 		integrity_ok = false;
-		adbms2950_sat_inc_u32(&dev->health.pec_error_count);
+		sat_count(&dev->health.pec_error_count);
 	  }
 	  adbms2950_note_observed_counter(dev, current_ic, cmd_counter,
 	                                  !dev->ics[current_ic].rx_pec_error);
@@ -1954,7 +1946,7 @@ HAL_StatusTypeDef adbms2950_read_flag(adbms2950_driver_t *dev)
     memcpy(e->raw, buf, 6u);
     dev->fault_history_next = (uint8_t)((dev->fault_history_next + 1u) % ADBMS2950_FAULT_HISTORY);
     if(dev->fault_history_count < ADBMS2950_FAULT_HISTORY) dev->fault_history_count++;
-    adbms2950_sat_inc_u32(&dev->fault_history_total);
+    sat_count(&dev->fault_history_total);
   }
 	dev->health.fault_mask = faults;
 	dev->health.flag_valid = true;
@@ -2040,7 +2032,7 @@ HAL_StatusTypeDef adbms2950_verify_refup(adbms2950_driver_t *dev)
 			}
 		}
 	}
-	adbms2950_sat_inc_u32(&dev->health.refup_failure_count);
+	sat_count(&dev->health.refup_failure_count);
 	adbms2950_set_failure(dev, ADBMS2950_STAGE_REFUP,
 	                      (status == HAL_OK) ? ADBMS2950_REASON_REFUP_TIMEOUT :
 	                      ADBMS2950_REASON_TRANSPORT,
@@ -2081,7 +2073,7 @@ HAL_StatusTypeDef adbms2950_read_core_snapshot(adbms2950_driver_t *dev,
 			{
 				status = HAL_ERROR;
 				counter_epoch_mismatch = true;
-				adbms2950_sat_inc_u32(&dev->health.counter_mismatch_count);
+				sat_count(&dev->health.counter_mismatch_count);
 				break;
 			}
 		}
@@ -2162,14 +2154,14 @@ HAL_StatusTypeDef adbms2950_recover(adbms2950_driver_t *dev,
 	dev->health.recovery_failure_count = saved_failures;
 	if(status == HAL_OK)
 	{
-		adbms2950_sat_inc_u32(&dev->health.recovery_count);
+		sat_count(&dev->health.recovery_count);
 		dev->health.last_stage = ADBMS2950_STAGE_RECOVERY;
 		dev->health.last_reason = ADBMS2950_REASON_NONE;
 		dev->health.last_status = HAL_OK;
 	}
 	else
 	{
-		adbms2950_sat_inc_u32(&dev->health.recovery_failure_count);
+		sat_count(&dev->health.recovery_failure_count);
 		adbms2950_set_failure(dev, ADBMS2950_STAGE_RECOVERY,
 		                      ADBMS2950_REASON_RESTORE, status);
 	}
@@ -2195,7 +2187,7 @@ HAL_StatusTypeDef adbms2950_read_primary_sample(adbms2950_driver_t *dev,
 	{
 		return HAL_ERROR;
 	}
-	adbms2950_sat_inc_u32(&dev->health.primary_attempt);
+	sat_count(&dev->health.primary_attempt);
 	dev->health.primary_attempt_ms = now_ms;
 	dev->health.primary_packet_checked = false;
 	dev->health.primary_flag_checked = false;
@@ -2310,7 +2302,7 @@ HAL_StatusTypeDef adbms2950_read_primary_sample(adbms2950_driver_t *dev,
 	   ((status_counter != sample_counter) ||
 	    (status_counter != flag_counter)))
 	{
-		adbms2950_sat_inc_u32(&dev->health.counter_mismatch_count);
+		sat_count(&dev->health.counter_mismatch_count);
 		adbms2950_set_failure(dev, ADBMS2950_STAGE_SAMPLE,
 		                      ADBMS2950_REASON_COMMAND_COUNTER, HAL_ERROR);
 		status = HAL_ERROR;
@@ -2365,7 +2357,7 @@ HAL_StatusTypeDef adbms2950_read_primary_sample(adbms2950_driver_t *dev,
 	}
 	if(!dev->health.counter_advanced)
 	{
-		adbms2950_sat_inc_u32(&dev->health.counter_stall_count);
+		sat_count(&dev->health.counter_stall_count);
 		adbms2950_set_failure(dev, ADBMS2950_STAGE_SAMPLE,
 		                      ADBMS2950_REASON_CONVERSION_STALL, HAL_ERROR);
 		adbms2950_invalidate_sample(dev, HAL_ERROR, true);
@@ -2405,7 +2397,7 @@ HAL_StatusTypeDef adbms2950_read_primary_sample(adbms2950_driver_t *dev,
 	dev->health.last_stage = ADBMS2950_STAGE_SAMPLE;
 	dev->health.last_reason = ADBMS2950_REASON_NONE;
 	dev->health.last_status = HAL_OK;
-	adbms2950_sat_inc_u32(&dev->health.sample_count);
+	sat_count(&dev->health.sample_count);
 	return HAL_OK;
 }
 
@@ -2546,14 +2538,14 @@ HAL_StatusTypeDef adbms2950_read_redundant_sample(adbms2950_driver_t *dev,
 	   ((status_counter != i_counter) || (status_counter != vb_counter) ||
 	    (status_counter != flag_counter)))
 	{
-		adbms2950_sat_inc_u32(&dev->health.counter_mismatch_count);
+		sat_count(&dev->health.counter_mismatch_count);
 		adbms2950_set_failure(dev, ADBMS2950_STAGE_REDUNDANT_SAMPLE,
 		                      ADBMS2950_REASON_COMMAND_COUNTER, HAL_ERROR);
 		status = HAL_ERROR;
 	}
 	if((status == HAL_OK) && (dev->health.i1_conversion_count == 0u))
 	{
-		adbms2950_sat_inc_u32(&dev->health.counter_stall_count);
+		sat_count(&dev->health.counter_stall_count);
 		adbms2950_set_failure(dev, ADBMS2950_STAGE_REDUNDANT_SAMPLE,
 		                      ADBMS2950_REASON_CONVERSION_STALL, HAL_ERROR);
 		status = HAL_ERROR;
@@ -3103,7 +3095,7 @@ HAL_StatusTypeDef adbms2950_us_delay(adbms2950_driver_t* dev, uint16_t microseco
 		if(spins >= max_spins)
 		{
 			dev->delay_last_status = HAL_TIMEOUT;
-			adbms2950_sat_inc_u32(&dev->delay_timeout_count);
+			sat_count(&dev->delay_timeout_count);
 			return HAL_TIMEOUT;
 		}
 	}

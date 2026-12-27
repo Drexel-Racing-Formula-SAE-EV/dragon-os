@@ -11,6 +11,7 @@
  */
 
 #include "app/can/can_frames_internal.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 
@@ -55,14 +56,6 @@ HAL_StatusTypeDef canbus_send(canbus_device_t *canbus,
     }
 #endif
     return canbus_tx_build_append(canbus, ide, id, payload);
-}
-
-void canbus_saturating_increment(uint32_t *value)
-{
-    if((value != NULL) && (*value != UINT32_MAX))
-    {
-        (*value)++;
-    }
 }
 
 uint16_t sat_u16_scaled(float x, float scale)
@@ -110,9 +103,9 @@ void canbus_record_tx_class(uint32_t *attempt_count,
                             uint32_t *failure_count,
                             HAL_StatusTypeDef status)
 {
-    canbus_saturating_increment(attempt_count);
+    sat_count(attempt_count);
     if(status != HAL_OK)
     {
-        canbus_saturating_increment(failure_count);
+        sat_count(failure_count);
     }
 }

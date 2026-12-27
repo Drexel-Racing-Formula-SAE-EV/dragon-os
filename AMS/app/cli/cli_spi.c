@@ -14,6 +14,7 @@
 #include "config/ams_diag_budget.h"
 #include "drivers/cell_monitor/ams_spi6_transport.h"
 #include "drivers/cell_monitor/ams_spi_session.h"
+#include "platform/lib/num.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -1226,10 +1227,7 @@ static int spi_owc(int argc, char *argv[])
     data->adbms_open_wire_last_path = ow.path;
     data->adbms_open_wire_restore_fault = !ow.restored_normal_c_image;
     data->adbms_last_diag_status = probe_status;
-    if(data->adbms_open_wire_diag_count != UINT32_MAX)
-    {
-        data->adbms_open_wire_diag_count++;
-    }
+    sat_count(&data->adbms_open_wire_diag_count);
     for(uint8_t ic = 0u; ic < (uint8_t)smb->num_ics; ic++)
     {
         data->adbms_sense_path_open_mask[ic] = ow.cell_fault_mask[ic];

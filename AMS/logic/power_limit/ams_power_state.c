@@ -1,4 +1,5 @@
 #include "logic/power_limit/ams_power_state.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <string.h>
@@ -15,11 +16,6 @@
     (AMS_SOP_REASON_MEASUREMENT_INVALID | AMS_SOP_REASON_MEASUREMENT_STALE | \
      AMS_SOP_REASON_ESTIMATOR_INVALID | \
      (AMS_TEST_RELAXED ? AMS_SOP_REASON_CURRENT_UNCALIBRATED : 0u)) /* no current reading */
-
-static uint32_t saturating_increment(uint32_t value)
-{
-    return (value == UINT32_MAX) ? UINT32_MAX : value + 1u;
-}
 
 static uint32_t next_generation(uint32_t generation)
 {
@@ -89,19 +85,6 @@ static void snapshot_effective_max_ages(
         max_cell_age_ms[segment] = cell_max;
         max_temperature_age_ms[segment] = temp_max;
     }
-}
-
-static float clampf_local(float value, float lower, float upper)
-{
-    if(value < lower)
-    {
-        return lower;
-    }
-    if(value > upper)
-    {
-        return upper;
-    }
-    return value;
 }
 
 static bool estimator_has_segment_topology(const ams_estimator_t *estimator)
@@ -527,7 +510,7 @@ static float minimum_segment_soc_lower(const ams_sop_input_t *input,
     {
         const float sigma = sqrtf(fmaxf(0.0f,
             input->segment[segment].p_soc));
-        const float lower = clampf_local(
+        const float lower = clampf(
             input->segment[segment].soc - cfg->sigma_multiplier * sigma,
             0.0f, 1.0f);
         if(lower < minimum)
@@ -546,7 +529,7 @@ static float maximum_segment_soc_upper(const ams_sop_input_t *input,
     {
         const float sigma = sqrtf(fmaxf(0.0f,
             input->segment[segment].p_soc));
-        const float upper = clampf_local(
+        const float upper = clampf(
             input->segment[segment].soc + cfg->sigma_multiplier * sigma,
             0.0f, 1.0f);
         if(upper > maximum)
@@ -674,7 +657,7 @@ void ams_power_state_invalidate(ams_power_state_t *state,
     state->limit_held = 0u;
     state->backup_active = 0u;
     state->last_update_tick = now_ms;
-    state->invalid_count = saturating_increment(state->invalid_count);
+    state->invalid_count = sat_add_u32(state->invalid_count, 1u);
     refresh_can_snapshot(state);
 }
 
@@ -789,7 +772,7 @@ static bool hold_last_limit(ams_power_state_t *state,
         }
     }
     state->limit_held = 1u;
-    state->hold_count = saturating_increment(state->hold_count);
+    state->hold_count = sat_add_u32(state->hold_count, 1u);
     return true;
 }
 
@@ -853,7 +836,7 @@ static bool solve_power_limit(ams_power_state_t *state,
         return false;
     }
 
-    state->update_count = saturating_increment(state->update_count);
+    state->update_count = sat_add_u32(state->update_count, 1u);
     state->last_update_tick = now_ms;
     update_fuse_heat(state, measurement, policy);
 
@@ -946,7 +929,7 @@ static bool solve_power_limit(ams_power_state_t *state,
             ams_power_state_invalidate(state, now_ms,
                                        AMS_SOP_REASON_NUMERIC);
             state->numeric_failure_count =
-                saturating_increment(state->numeric_failure_count);
+                sat_add_u32(state->numeric_failure_count, 1u);
             return false;
         }
         if(policy->mission_request_valid == 0u)
@@ -956,7 +939,7 @@ static bool solve_power_limit(ams_power_state_t *state,
         }
         state->published_result = state->strategy_limited_result;
         state->limit_held = 0u;
-        state->valid_count = saturating_increment(state->valid_count);
+        state->valid_count = sat_add_u32(state->valid_count, 1u);
         state->last_valid_tick = now_ms;
         refresh_can_snapshot(state);
         return true;
@@ -967,11 +950,11 @@ static bool solve_power_limit(ams_power_state_t *state,
         state->published_result = state->raw_result;
         state->limit_held = 0u;
     }
-    state->invalid_count = saturating_increment(state->invalid_count);
+    state->invalid_count = sat_add_u32(state->invalid_count, 1u);
     if(status == AMS_SOP_NUMERIC_FAILURE)
     {
         state->numeric_failure_count =
-            saturating_increment(state->numeric_failure_count);
+            sat_add_u32(state->numeric_failure_count, 1u);
     }
     refresh_can_snapshot(state);
     return false;

@@ -7,6 +7,7 @@
 *   datasheet: https://www.benderinc.com/products/ground-fault-monitoring-ungrounded/isometer-ir155-03-04-series/
 */
 #include "drivers/imd.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 
@@ -105,10 +106,7 @@ void imd_capture_event(imd_t *dev, uint32_t now)
     dev->captured_high_count =
         HAL_TIM_ReadCapturedValue(dev->htim, dev->high_channel);
     dev->last_capture_tick = now;
-    if(dev->capture_count != UINT32_MAX)
-    {
-        dev->capture_count++;
-    }
+    sat_count_volatile(&dev->capture_count);
     dev->capture_seen = true;
     imd_memory_barrier();
     dev->capture_sequence = sequence + 2u;

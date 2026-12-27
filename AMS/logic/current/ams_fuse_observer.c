@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "config/ams_build_profile.h"
+#include "platform/lib/num.h"
 
 /* Rounded centerline readings of the EAC14-80 current-versus-time curve in
  * Eaton ELX1308, January 2026, page 4.  The chart itself spans 0.01 s to
@@ -47,26 +48,13 @@ static const fuse_curve_point_t EAC14_80_TYPICAL_CURVE[] = {
     ((uint32_t)(sizeof(EAC14_80_TYPICAL_CURVE) / \
                 sizeof(EAC14_80_TYPICAL_CURVE[0])))
 
-static float clampf_local(float value, float lower, float upper)
-{
-    if(value < lower)
-    {
-        return lower;
-    }
-    if(value > upper)
-    {
-        return upper;
-    }
-    return value;
-}
-
 static float interpolate(float x, float x0, float y0, float x1, float y1)
 {
     if(x1 <= x0)
     {
         return y0;
     }
-    const float fraction = clampf_local((x - x0) / (x1 - x0), 0.0f, 1.0f);
+    const float fraction = clampf((x - x0) / (x1 - x0), 0.0f, 1.0f);
     return y0 + fraction * (y1 - y0);
 }
 
@@ -81,7 +69,7 @@ static float log_log_interpolate(float x,
     {
         return y0;
     }
-    const float f = clampf_local((logf(x) - logf(x0)) /
+    const float f = clampf((logf(x) - logf(x0)) /
                                  (logf(x1) - logf(x0)), 0.0f, 1.0f);
     return expf(logf(y0) + f * (logf(y1) - logf(y0)));
 }
@@ -219,7 +207,7 @@ float ams_fuse_temperature_derating(float fuse_temperature_c,
             }
         }
     }
-    return clampf_local(derating, minimum_derating, 1.0f);
+    return clampf(derating, minimum_derating, 1.0f);
 }
 
 float ams_fuse_typical_melt_time_s(const ams_fuse_observer_config_t *cfg,
@@ -314,7 +302,7 @@ static float curve_source_rate_per_s(const ams_fuse_observer_config_t *cfg,
         return 0.0f;
     }
 
-    const float usable = clampf_local(
+    const float usable = clampf(
         typical * cfg->curve_time_fraction,
         cfg->minimum_curve_time_s,
         cfg->maximum_curve_time_s);
@@ -448,18 +436,12 @@ bool ams_fuse_observer_update(ams_fuse_observer_t *observer,
         (input->current_polarity_validated != 0u);
     if(!valid)
     {
-        if(observer->invalid_count != UINT32_MAX)
-        {
-            observer->invalid_count++;
-        }
+        sat_count(&observer->invalid_count);
         return false;
     }
 
     result->reason_flags = AMS_FUSE_REASON_NONE;
-    if(observer->update_count != UINT32_MAX)
-    {
-        observer->update_count++;
-    }
+    sat_count(&observer->update_count);
 
     result->effective_current_a = fabsf(input->pack_current_a) +
                                   input->current_uncertainty_a;
@@ -516,7 +498,7 @@ bool ams_fuse_observer_update(ams_fuse_observer_t *observer,
     observer->thermal_utilization += step_fraction *
         (source_rate * cfg->cooling_time_constant_s -
          observer->thermal_utilization);
-    observer->thermal_utilization = clampf_local(
+    observer->thermal_utilization = clampf(
         observer->thermal_utilization, 0.0f,
         cfg->maximum_state_multiple);
 

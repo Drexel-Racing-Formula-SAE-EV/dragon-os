@@ -7,6 +7,7 @@
 
 #include "app/app.h"
 #include "logic/faults/watchdog_hw.h"
+#include "platform/lib/num.h"
 
 bool g_watchdog_hw_started;
 bool g_watchdog_runtime_enabled;
@@ -163,10 +164,7 @@ void ams_safety_watchdog_task_update(app_data_t *data)
         if(g_watchdog_hw_started)
         {
             watchdog_feed_hw();
-            if(data->watchdog_feed_count != UINT32_MAX)
-            {
-                data->watchdog_feed_count++;
-            }
+            sat_count(&data->watchdog_feed_count);
             data->watchdog_last_feed_tick = now;
             data->watchdog_last_block_reason = (uint32_t)reason;
             return;
@@ -185,10 +183,7 @@ void ams_safety_watchdog_task_update(app_data_t *data)
     if((reason != AMS_WATCHDOG_BLOCK_NOT_ENABLED) &&
        (reason != AMS_WATCHDOG_BLOCK_STARTUP_GRACE))
     {
-        if(data->watchdog_block_count != UINT32_MAX)
-        {
-            data->watchdog_block_count++;
-        }
+        sat_count(&data->watchdog_block_count);
         if(data->watchdog_last_logged_block_reason != (uint32_t)reason)
         {
             data->watchdog_last_logged_block_reason = (uint32_t)reason;

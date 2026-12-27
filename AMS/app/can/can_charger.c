@@ -11,6 +11,7 @@
  */
 
 #include "app/can/can_frames_internal.h"
+#include "platform/lib/num.h"
 
 static uint16_t charger_disable_reasons(const app_data_t *data, bool charger_hw_fault)
 {
@@ -231,7 +232,7 @@ HAL_StatusTypeDef canbus_run_periodic_charger_command(
         ccs->tx_fail = true;
         ccs->last_tx_status = status;
         ccs->disable_reason_mask |= CHARGER_DISABLE_REASON_TX_FAIL;
-        canbus_saturating_increment(&ccs->tx_fail_count);
+        sat_count(&ccs->tx_fail_count);
         data->charger_fault = true;
         const bool was_high = data->bms_state;
         set_bms(false);

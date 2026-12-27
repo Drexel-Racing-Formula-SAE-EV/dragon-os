@@ -10,6 +10,7 @@
 
 #include "logic/cells/accumulator_internal.h"
 #include "logic/cells/thermistor_model.h"
+#include "platform/lib/num.h"
 #include <math.h>
 #include <string.h>
 
@@ -782,7 +783,7 @@ void accumulator_update_temp_stats_at(accumulator_t *dev, uint32_t now_ms)
     {
         dev->temp_last_sweep_span_ms = now - dev->temp_sweep_start_tick;
         dev->temp_last_sweep_tick = now;
-        if(dev->temp_sweep_count != UINT32_MAX) dev->temp_sweep_count++;
+        sat_count(&dev->temp_sweep_count);
         memset(dev->temp_sweep_seen_mask, 0, sizeof(dev->temp_sweep_seen_mask));
         dev->temp_sweep_started = false;
     }

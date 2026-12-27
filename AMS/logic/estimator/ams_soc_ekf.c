@@ -9,6 +9,7 @@
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/cells/ams_cell_observation.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <string.h>
@@ -43,20 +44,6 @@
 #define AMS_EKF_R0_MIN_OHM  0.005f
 #define AMS_EKF_R0_MAX_OHM  0.100f          /* A cell at -10 C is about 0.060 */
 
-static void saturating_increment(uint32_t *value);
-
-static float clampf_local(float x, float lo, float hi)
-{
-    if (x < lo)
-    {
-        return lo;
-    }
-    if (x > hi)
-    {
-        return hi;
-    }
-    return x;
-}
 
 static float sqrf_local(float x)
 {
@@ -65,12 +52,12 @@ static float sqrf_local(float x)
 
 static float temperature_edge_fraction(float temp_c)
 {
-    const float t = clampf_local(temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+    const float t = clampf(temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     if(t <= 25.0f)
     {
-        return clampf_local((25.0f - t) / 20.0f, 0.0f, 1.0f);
+        return clampf((25.0f - t) / 20.0f, 0.0f, 1.0f);
     }
-    return clampf_local((t - 25.0f) / 15.0f, 0.0f, 1.0f);
+    return clampf((t - 25.0f) / 15.0f, 0.0f, 1.0f);
 }
 
 static float interpolate_edge_value(float temp_c,
@@ -141,7 +128,7 @@ static void covariance_limit_pair(float *cov, float var_a, float var_b)
         *cov = 0.0f;
         return;
     }
-    *cov = clampf_local(*cov, -bound, bound);
+    *cov = clampf(*cov, -bound, bound);
 }
 
 static bool covariance_positive_semidefinite(float p[3][3])
@@ -249,7 +236,7 @@ static bool covariance_sanitize(ams_ekf_instance_t *ekf,
 
     if(repaired)
     {
-        saturating_increment(&ekf->covariance_repair_count);
+        sat_count(&ekf->covariance_repair_count);
     }
     return true;
 }
@@ -327,22 +314,6 @@ static bool covariance_joseph_update(float prior[3][3],
 static bool finite3(float a, float b, float c)
 {
     return (isfinite(a) && isfinite(b) && isfinite(c));
-}
-
-static void saturating_increment(uint32_t *value)
-{
-    if((value != NULL) && (*value != UINT32_MAX))
-    {
-        (*value)++;
-    }
-}
-
-static void saturating_increment_u8(uint8_t *value)
-{
-    if((value != NULL) && (*value != UINT8_MAX))
-    {
-        (*value)++;
-    }
 }
 
 static void acquisition_window_clear(ams_ekf_acquisition_t *acq,
@@ -478,7 +449,7 @@ static bool soc_from_ocv(float ocv_cell_V, float temp_c, float *soc)
         return false;
     }
 
-    const float t = clampf_local(temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+    const float t = clampf(temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     const float v0 = ams_p42a_ocv_v(0.0f, t);
     const float v1 = ams_p42a_ocv_v(1.0f, t);
     if(!isfinite(v0) || !isfinite(v1))
@@ -514,7 +485,7 @@ static bool soc_from_ocv(float ocv_cell_V, float temp_c, float *soc)
         }
     }
 
-    *soc = clampf_local(0.5f * (lo + hi), 0.0f, 1.0f);
+    *soc = clampf(0.5f * (lo + hi), 0.0f, 1.0f);
     return true;
 }
 
@@ -784,7 +755,7 @@ void ams_ekf_init(ams_ekf_instance_t *ekf, const ams_ekf_config_t *cfg)
     }
 
     ekf->cfg = *cfg;
-    ekf->soc = clampf_local(cfg->soc_init, 0.0f, 1.0f);
+    ekf->soc = clampf(cfg->soc_init, 0.0f, 1.0f);
     ekf->vp1_V = 0.0f;
     ekf->vp2_V = 0.0f;
     ekf->r0_ohm = cfg->r0_init_ohm;
@@ -793,7 +764,7 @@ void ams_ekf_init(ams_ekf_instance_t *ekf, const ams_ekf_config_t *cfg)
         ekf->r0_ohm = ams_p42a_r0_ohm(ekf->soc, 25.0f);
     }
     ekf->r0_lut_ohm = ams_p42a_r0_ohm(ekf->soc, 25.0f);
-    ekf->r0_ohm = clampf_local(ekf->r0_ohm, AMS_EKF_R0_MIN_OHM, AMS_EKF_R0_MAX_OHM);
+    ekf->r0_ohm = clampf(ekf->r0_ohm, AMS_EKF_R0_MIN_OHM, AMS_EKF_R0_MAX_OHM);
 
     ekf->t_core_C = 25.0f;
     ekf->p_soc = AMS_EKF_P0_SOC;
@@ -926,13 +897,13 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     if(dt_clamped)
     {
         ekf->fault_flags |= AMS_EKF_FAULT_DT_CLAMPED;
-        saturating_increment(&ekf->dt_clamp_count);
+        sat_count(&ekf->dt_clamp_count);
     }
 
     /* Start from the measured temperature, not from 25 C. */
     if(!prediction_only && (ekf->step_count == 0u))
     {
-        ekf->t_core_C = clampf_local(t_surf_C, -10.0f, 60.0f);
+        ekf->t_core_C = clampf(t_surf_C, -10.0f, 60.0f);
     }
     if(ekf->t_core_C < AMS_P42A_TEMP_MIN_C)
     {
@@ -942,21 +913,21 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     {
         ekf->model_domain_flags |= AMS_EKF_MODEL_DOMAIN_TEMP_HIGH;
     }
-    float t_lut_C = clampf_local(ekf->t_core_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+    float t_lut_C = clampf(ekf->t_core_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     /* Confidence floors must react to the temperature we actually measure
      * at this epoch. The core observer can lag a cold/hot pack, so using
      * t_core here would suppress the very edge uncertainty inflation intended
      * to cover that model mismatch. */
     const float uncertainty_temp_C = prediction_only ? t_lut_C :
-        clampf_local(t_surf_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
-    float soc0 = clampf_local(ekf->soc, 0.0f, 1.0f);
+        clampf(t_surf_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+    float soc0 = clampf(ekf->soc, 0.0f, 1.0f);
     float i_cell_A = interval_current_A / ekf->cfg.parallel_cell_count;
 
     /* The learned resistance follows the table as temperature and SoC move. */
     const float r0_lut = ams_p42a_r0_ohm(soc0, t_lut_C);
     if(ekf->r0_lut_ohm > 0.0f)
     {
-        ekf->r0_ohm = clampf_local(ekf->r0_ohm * (r0_lut / ekf->r0_lut_ohm),
+        ekf->r0_ohm = clampf(ekf->r0_ohm * (r0_lut / ekf->r0_lut_ohm),
                                    AMS_EKF_R0_MIN_OHM, AMS_EKF_R0_MAX_OHM);
     }
     ekf->r0_lut_ohm = r0_lut;
@@ -965,7 +936,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
 
     float q_nom_inv = 1.0f / (3600.0f * ekf->cfg.cell_capacity_Ah);
     float soc_p = soc0 - (q_nom_inv * i_cell_A * dt);
-    soc_p = clampf_local(soc_p, 0.0f, 1.0f);
+    soc_p = clampf(soc_p, 0.0f, 1.0f);
 
     float vp1_p = ekf->vp1_V + ((inv_c1 * i_cell_A) + (neg_inv_tau1 * ekf->vp1_V)) * dt;
     float vp2_p = ekf->vp2_V + ((AMS_EKF_INV_C2 * i_cell_A) - (AMS_EKF_INV_TAU2 * ekf->vp2_V)) * dt;
@@ -989,7 +960,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     if(acquisition_constrained && !prediction_only)
     {
         allow_r0_update = false;
-        saturating_increment(&ekf->acquisition.dynamic_step_count);
+        sat_count(&ekf->acquisition.dynamic_step_count);
     }
     /* While the resistance is not being learned, its uncertainty stays. */
     if(allow_r0_update)
@@ -1010,7 +981,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
         ekf->vp1_V = vp1_p;
         ekf->vp2_V = vp2_p;
         covariance_store(ekf, p_pred);
-        ekf->p_r0 = clampf_local(ekf->p_r0, 1.0e-14f, AMS_EKF_P_R0_MAX);
+        ekf->p_r0 = clampf(ekf->p_r0, 1.0e-14f, AMS_EKF_P_R0_MAX);
         ekf->fault_flags |= AMS_EKF_FAULT_BAD_INPUT;
         ekf->valid = 0u;
         return true;
@@ -1045,8 +1016,8 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
         p_pred[1][2] = p_pred[2][1] = 0.0f;
     }
 
-    float s_hi = clampf_local(soc_p + AMS_EKF_DSOC, 0.0f, 1.0f);
-    float s_lo = clampf_local(soc_p - AMS_EKF_DSOC, 0.0f, 1.0f);
+    float s_hi = clampf(soc_p + AMS_EKF_DSOC, 0.0f, 1.0f);
+    float s_lo = clampf(soc_p - AMS_EKF_DSOC, 0.0f, 1.0f);
     float d_ocv = (ams_p42a_ocv_v(s_hi, t_lut_C) - ams_p42a_ocv_v(s_lo, t_lut_C)) /
                   ((s_hi - s_lo) + 1.0e-10f);
 
@@ -1115,12 +1086,12 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     }
     else
     {
-        saturating_increment_u8(&ekf->rest_reject_count);
+        sat_count_u8(&ekf->rest_reject_count);
     }
     if(innovation_rejected)
     {
         ekf->fault_flags |= AMS_EKF_FAULT_INNOVATION_REJECT;
-        saturating_increment(&ekf->innovation_reject_count);
+        sat_count(&ekf->innovation_reject_count);
         if(allow_r0_update && (r0_result != NULL))
         {
             *r0_result = AMS_EKF_R0_UPDATE_REJECT_INNOVATION;
@@ -1155,7 +1126,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
                 float a_r0 = 1.0f - (k_r0 * h_r0);
                 ekf->p_r0 = (a_r0 * a_r0 * ekf->p_r0) +
                             (k_r0 * k_r0 * r_meas);
-                ekf->r0_ohm = clampf_local(r0_candidate,
+                ekf->r0_ohm = clampf(r0_candidate,
                                            AMS_EKF_R0_MIN_OHM,
                                            AMS_EKF_R0_MAX_OHM);
                 if(ekf->r0_ohm != r0_candidate)
@@ -1179,10 +1150,10 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
         {
             const float k_soc = p_pred[0][0] * h_soc * inv_s;
             float raw_soc_step = k_soc * innovation;
-            float soc_step = clampf_local(raw_soc_step,
+            float soc_step = clampf(raw_soc_step,
                                           -AMS_EKF_ACQ_DYNAMIC_MAX_SOC_STEP,
                                            AMS_EKF_ACQ_DYNAMIC_MAX_SOC_STEP);
-            ekf->soc = clampf_local(soc_p + soc_step, 0.0f, 1.0f);
+            ekf->soc = clampf(soc_p + soc_step, 0.0f, 1.0f);
             ekf->vp1_V = vp1_p;
             ekf->vp2_V = vp2_p;
 
@@ -1207,7 +1178,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
                 return false;
             }
             covariance_store(ekf, p_post);
-            saturating_increment(&ekf->acquisition.dynamic_update_count);
+            sat_count(&ekf->acquisition.dynamic_update_count);
         }
         else
         {
@@ -1219,7 +1190,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
                              (p_pred[row][2] * h[2])) * inv_s;
             }
 
-            ekf->soc = clampf_local(soc_p + (gain[0] * innovation),
+            ekf->soc = clampf(soc_p + (gain[0] * innovation),
                                      0.0f, 1.0f);
             ekf->vp1_V = vp1_p + (gain[1] * innovation);
             ekf->vp2_V = vp2_p + (gain[2] * innovation);
@@ -1264,7 +1235,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     float q_cs = (ekf->t_core_C - t_surf_C) * AMS_EKF_INV_RCS;
     ekf->t_core_C += (q_gen - q_cs) * AMS_EKF_INV_CC * dt;
     float core_before_clamp = ekf->t_core_C;
-    ekf->t_core_C = clampf_local(ekf->t_core_C, -10.0f, 60.0f);
+    ekf->t_core_C = clampf(ekf->t_core_C, -10.0f, 60.0f);
     if(ekf->t_core_C != core_before_clamp)
     {
         ekf->model_domain_flags |= AMS_EKF_MODEL_DOMAIN_CORE_CLAMP;
@@ -1276,7 +1247,7 @@ static bool ams_ekf_step_impl(ams_ekf_instance_t *ekf,
     ekf->last_voltage_sample_current_A = voltage_sample_current_A;
     ekf->last_v_meas_V = v_meas_V;
     ekf->last_t_surf_C = t_surf_C;
-    saturating_increment(&ekf->step_count);
+    sat_count(&ekf->step_count);
     ekf->valid = 1U;
 
     return true;
@@ -1393,7 +1364,7 @@ void ams_ekf_acquisition_observe(ams_ekf_instance_t *ekf,
         if(!measurement_valid || !current_trusted || !values_finite ||
            (current_abs_A > AMS_EKF_ACQ_CURRENT_ABORT_A))
         {
-            saturating_increment_u8(&acq->reject_count);
+            sat_count_u8(&acq->reject_count);
             acquisition_window_clear(
                 acq, AMS_EKF_ACQ_REASON_RELAXATION_INTERRUPTED_RETRY);
         }
@@ -1404,7 +1375,7 @@ void ams_ekf_acquisition_observe(ams_ekf_instance_t *ekf,
     {
         if(acq->state == AMS_EKF_ACQ_COLLECTING)
         {
-            saturating_increment_u8(&acq->reject_count);
+            sat_count_u8(&acq->reject_count);
         }
         acquisition_window_clear(
             acq, AMS_EKF_ACQ_REASON_WAITING_FOR_LOW_CURRENT);
@@ -1429,7 +1400,7 @@ void ams_ekf_acquisition_observe(ams_ekf_instance_t *ekf,
     }
     else if(current_abs_A > AMS_EKF_ACQ_CURRENT_ABORT_A)
     {
-        saturating_increment_u8(&acq->reject_count);
+        sat_count_u8(&acq->reject_count);
         acquisition_window_clear(
             acq, AMS_EKF_ACQ_REASON_RELAXATION_INTERRUPTED_RETRY);
         return;
@@ -1459,7 +1430,7 @@ void ams_ekf_acquisition_observe(ams_ekf_instance_t *ekf,
         acquisition_build_candidate(ekf);
     if(acq->candidate_ready == 0u)
     {
-        saturating_increment_u8(&acq->reject_count);
+        sat_count_u8(&acq->reject_count);
         acquisition_window_clear(acq, result);
     }
 }
@@ -1542,10 +1513,10 @@ static void acquisition_apply_anchor(ams_ekf_instance_t *ekf,
 
     ams_ekf_acquisition_t *acq = &ekf->acquisition;
     float correction = acq->candidate_soc - ekf->soc;
-    correction = clampf_local(correction,
+    correction = clampf(correction,
                               -AMS_EKF_ACQ_MAX_SOC_CORRECTION,
                                AMS_EKF_ACQ_MAX_SOC_CORRECTION);
-    ekf->soc = clampf_local(ekf->soc + correction, 0.0f, 1.0f);
+    ekf->soc = clampf(ekf->soc + correction, 0.0f, 1.0f);
     ekf->vp1_V = acq->candidate_vp1_finish_V;
     ekf->vp2_V = acq->candidate_vp2_finish_V;
 
@@ -1559,9 +1530,9 @@ static void acquisition_apply_anchor(ams_ekf_instance_t *ekf,
                  AMS_EKF_ACQ_VP2_SIGMA_INIT_V;
     ekf->p_r0 = AMS_EKF_P0_R0;
 
-    const float t_lut = clampf_local(ekf->t_core_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+    const float t_lut = clampf(ekf->t_core_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
     ekf->r0_lut_ohm = ams_p42a_r0_ohm(ekf->soc, t_lut);
-    ekf->r0_ohm = clampf_local(ekf->r0_lut_ohm,
+    ekf->r0_ohm = clampf(ekf->r0_lut_ohm,
                                AMS_EKF_R0_MIN_OHM,
                                AMS_EKF_R0_MAX_OHM);
     ekf->r_meas_V2 = measurement_r_init_v2(
@@ -1576,7 +1547,7 @@ static void acquisition_apply_anchor(ams_ekf_instance_t *ekf,
     acq->reason = AMS_EKF_ACQ_REASON_FIXED_BASIS_ANCHOR;
     acq->candidate_ready = 0u;
     acq->consensus_soc = consensus_soc;
-    saturating_increment(&acq->anchor_count);
+    sat_count(&acq->anchor_count);
 }
 
 void ams_estimator_acquisition_resolve(ams_estimator_t *est)
@@ -1653,47 +1624,47 @@ static void resistance_soh_count_reasons(ams_resistance_soh_t *soh,
 {
     if((flags & AMS_SOH_REJECT_EPOCH) != 0u)
     {
-        saturating_increment(&soh->reject_epoch_count);
+        sat_count(&soh->reject_epoch_count);
     }
     if((flags & AMS_SOH_REJECT_CURRENT_CALIBRATION) != 0u)
     {
-        saturating_increment(&soh->reject_current_calibration_count);
+        sat_count(&soh->reject_current_calibration_count);
     }
     if((flags & AMS_SOH_REJECT_LOW_CURRENT) != 0u)
     {
-        saturating_increment(&soh->reject_low_current_count);
+        sat_count(&soh->reject_low_current_count);
     }
     if((flags & AMS_SOH_REJECT_LOW_CURRENT_STEP) != 0u)
     {
-        saturating_increment(&soh->reject_low_current_step_count);
+        sat_count(&soh->reject_low_current_step_count);
     }
     if((flags & AMS_SOH_REJECT_BALANCE_RECOVERY) != 0u)
     {
-        saturating_increment(&soh->reject_balance_recovery_count);
+        sat_count(&soh->reject_balance_recovery_count);
     }
     if((flags & AMS_SOH_REJECT_MODEL_DOMAIN) != 0u)
     {
-        saturating_increment(&soh->reject_model_domain_count);
+        sat_count(&soh->reject_model_domain_count);
     }
     if((flags & AMS_SOH_REJECT_INNOVATION) != 0u)
     {
-        saturating_increment(&soh->reject_innovation_count);
+        sat_count(&soh->reject_innovation_count);
     }
     if((flags & AMS_SOH_REJECT_R0_CLAMP) != 0u)
     {
-        saturating_increment(&soh->reject_r0_clamp_count);
+        sat_count(&soh->reject_r0_clamp_count);
     }
     if((flags & AMS_SOH_REJECT_NUMERIC) != 0u)
     {
-        saturating_increment(&soh->reject_numeric_count);
+        sat_count(&soh->reject_numeric_count);
     }
     if((flags & AMS_SOH_REJECT_ESTIMATOR) != 0u)
     {
-        saturating_increment(&soh->reject_estimator_count);
+        sat_count(&soh->reject_estimator_count);
     }
     if((flags & AMS_SOH_REJECT_ACQUISITION) != 0u)
     {
-        saturating_increment(&soh->reject_acquisition_count);
+        sat_count(&soh->reject_acquisition_count);
     }
 }
 
@@ -1760,11 +1731,11 @@ void ams_resistance_soh_record(ams_resistance_soh_t *soh,
         soh->r0_variance_ohm2 = ekf->p_r0;
         if(isfinite(ekf->soc) && isfinite(ekf->t_core_C))
         {
-            float t_ref_C = clampf_local(ekf->t_core_C,
+            float t_ref_C = clampf(ekf->t_core_C,
                                          AMS_SOH_MIN_MODEL_TEMP_C,
                                          AMS_SOH_MAX_MODEL_TEMP_C);
             soh->reference_cell_r0_ohm =
-                ams_p42a_r0_ohm(clampf_local(ekf->soc, 0.0f, 1.0f),
+                ams_p42a_r0_ohm(clampf(ekf->soc, 0.0f, 1.0f),
                                  t_ref_C);
             if(isfinite(soh->reference_cell_r0_ohm) &&
                (soh->reference_cell_r0_ohm > 0.0f))
@@ -1779,13 +1750,13 @@ void ams_resistance_soh_record(ams_resistance_soh_t *soh,
     if((reject == AMS_SOH_REJECT_NONE) &&
        (r0_result == AMS_EKF_R0_UPDATE_APPLIED))
     {
-        saturating_increment(&soh->accepted_count);
+        sat_count(&soh->accepted_count);
         soh->last_accept_tick = tick;
         soh->status_flags |= AMS_SOH_STATUS_LAST_OBSERVABLE;
     }
     else
     {
-        saturating_increment(&soh->rejected_count);
+        sat_count(&soh->rejected_count);
         resistance_soh_count_reasons(soh, reject);
     }
 
@@ -1955,7 +1926,7 @@ void ams_estimator_cc_reset(ams_estimator_t *est, float soc_init)
         return;
     }
 
-    est->cc_soc = clampf_local(soc_init, 0.0f, 1.0f);
+    est->cc_soc = clampf(soc_init, 0.0f, 1.0f);
     est->cc_valid = 1U;
     est->cc_last_dt_clamped = 0U;
     est->cc_step_count = 0U;
@@ -1994,7 +1965,7 @@ bool ams_estimator_cc_step(ams_estimator_t *est, float i_pack_A, float dt_s)
     est->cc_last_dt_clamped = dt_clamped ? 1U : 0U;
     if(dt_clamped)
     {
-        saturating_increment(&est->cc_dt_clamp_count);
+        sat_count(&est->cc_dt_clamp_count);
     }
 
     if (est->cc_valid == 0U)
@@ -2023,8 +1994,8 @@ bool ams_estimator_cc_apply_charge(ams_estimator_t *est, double charge_As)
     /* Positive current/charge is discharge in the existing estimator
      * convention. The physical sign remains a target-validation gate. */
     est->cc_soc -= (float)(charge_As / pack_capacity_As);
-    est->cc_soc = clampf_local(est->cc_soc, 0.0f, 1.0f);
-    saturating_increment(&est->cc_step_count);
+    est->cc_soc = clampf(est->cc_soc, 0.0f, 1.0f);
+    sat_count(&est->cc_step_count);
     return true;
 }
 
@@ -2057,7 +2028,7 @@ void ams_estimator_refresh_summary(ams_estimator_t *est,
 
     est->input_source = source;
     est->last_update_tick = tick;
-    saturating_increment(&est->step_count);
+    sat_count(&est->step_count);
     est->fault_flags = AMS_EKF_FAULT_NONE;
     est->model_domain_flags = AMS_EKF_MODEL_DOMAIN_NONE;
 

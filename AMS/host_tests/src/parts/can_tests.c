@@ -373,9 +373,9 @@ static void test_logger_can_contract_packets(void){
     CHECK(((uint32_t)tx_log[12].data[0] << 24 | (uint32_t)tx_log[12].data[1] << 16 | (uint32_t)tx_log[12].data[2] << 8 | tx_log[12].data[3]) == app.can_error_code);
 
     CHECK(tx_log[13].stdid == CAN_ID_LOG_CAN_SEND);
-    CHECK(word_at(13, 0) == sat_u16_u32(app.board.canbus.tx_scheduler.protected_deadline_miss));
-    CHECK(word_at(13, 1) == sat_u16_u32(app.board.canbus.tx_scheduler.detail_superseded));
-    CHECK(word_at(13, 2) == sat_u16_u32(app.board.canbus.tx_scheduler.detail_discarded_on_recovery));
+    CHECK(word_at(13, 0) == sat_u16(app.board.canbus.tx_scheduler.protected_deadline_miss));
+    CHECK(word_at(13, 1) == sat_u16(app.board.canbus.tx_scheduler.detail_superseded));
+    CHECK(word_at(13, 2) == sat_u16(app.board.canbus.tx_scheduler.detail_discarded_on_recovery));
 
     CHECK(tx_log[14].stdid == CAN_ID_LOG_SAFETY);
     CHECK(((uint32_t)tx_log[14].data[0] << 24 | (uint32_t)tx_log[14].data[1] << 16 | (uint32_t)tx_log[14].data[2] << 8 | tx_log[14].data[3]) == app.reset_flags);

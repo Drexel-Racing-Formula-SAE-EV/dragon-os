@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "config/ams_build_profile.h"
+#include "platform/lib/num.h"
 
 static float observer_absf(float value)
 {
@@ -265,10 +266,7 @@ void ams_parallel_connection_observer_step(
     }
 
     observer->advisory_valid = true;
-    if(observer->accepted_step_count != UINT32_MAX)
-    {
-        observer->accepted_step_count++;
-    }
+    sat_count(&observer->accepted_step_count);
     observer->suspect = false;
     memset(observer->candidate_mask, 0, sizeof(observer->candidate_mask));
     memset(observer->suspect_mask, 0, sizeof(observer->suspect_mask));

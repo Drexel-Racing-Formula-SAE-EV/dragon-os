@@ -1,29 +1,8 @@
 #include "app/diagnostics/ams_flight_recorder.h"
+#include "platform/lib/crc.h"
 
 #include <stddef.h>
 #include <string.h>
-
-static uint32_t flight_crc32_bytes(const uint8_t *data, size_t length)
-{
-    uint32_t crc = 0xFFFFFFFFu;
-
-    if(data == NULL)
-    {
-        return 0u;
-    }
-
-    for(size_t i = 0u; i < length; i++)
-    {
-        crc ^= (uint32_t)data[i];
-        for(uint8_t bit = 0u; bit < 8u; bit++)
-        {
-            uint32_t mask = (uint32_t)(-(int32_t)(crc & 1u));
-            crc = (crc >> 1u) ^ (0xEDB88320u & mask);
-        }
-    }
-
-    return ~crc;
-}
 
 uint32_t ams_flight_record_crc32(const ams_flight_record_v1_t *record)
 {
@@ -32,8 +11,7 @@ uint32_t ams_flight_record_crc32(const ams_flight_record_v1_t *record)
         return 0u;
     }
 
-    return flight_crc32_bytes((const uint8_t *)record,
-                              offsetof(ams_flight_record_v1_t, crc32));
+    return crc32_zlib(0u, record, offsetof(ams_flight_record_v1_t, crc32));
 }
 
 bool ams_flight_record_valid(const ams_flight_record_v1_t *record)
@@ -51,9 +29,7 @@ uint32_t ams_flight_recorder_header_crc32(
         return 0u;
     }
 
-    return flight_crc32_bytes((const uint8_t *)header,
-                              offsetof(ams_flight_recorder_header_t,
-                                       header_crc32));
+    return crc32_zlib(0u, header, offsetof(ams_flight_recorder_header_t, header_crc32));
 }
 
 bool ams_flight_recorder_header_valid(

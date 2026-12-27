@@ -1,4 +1,6 @@
 #include "logic/health/ams_soh.h"
+#include "platform/lib/crc.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -8,24 +10,6 @@ _Static_assert(sizeof(ams_soh_persist_record_t) == 64u,
                "SoH persistence schema-4 size changed");
 _Static_assert(offsetof(ams_soh_persist_record_t, crc32) == 60u,
                "SoH persistence schema-4 CRC offset changed");
-
-static float clampf_local(float value, float lower, float upper)
-{
-    if(value < lower)
-    {
-        return lower;
-    }
-    if(value > upper)
-    {
-        return upper;
-    }
-    return value;
-}
-
-static uint32_t saturating_increment(uint32_t value)
-{
-    return (value == UINT32_MAX) ? UINT32_MAX : value + 1u;
-}
 
 static bool finite_positive(float value)
 {
@@ -131,7 +115,7 @@ static void refresh_capacity_result(ams_soh_estimator_t *estimator,
     result->capacity_ah = (count > 0u) ?
         (float)estimator->capacity_mean_ah : cfg->nominal_pack_capacity_ah;
     result->capacity_sigma_ah = sigma_ah;
-    result->capacity_soh = clampf_local(
+    result->capacity_soh = clampf(
         result->capacity_ah / cfg->nominal_pack_capacity_ah,
         cfg->minimum_capacity_soh, cfg->maximum_capacity_soh);
     result->capacity_valid =
@@ -141,7 +125,7 @@ static void refresh_capacity_result(ams_soh_estimator_t *estimator,
     {
         const float lower_ah = result->capacity_ah -
             cfg->confidence_sigma_multiplier * sigma_ah;
-        result->capacity_soh_lower = clampf_local(
+        result->capacity_soh_lower = clampf(
             lower_ah / cfg->nominal_pack_capacity_ah,
             cfg->minimum_capacity_soh, 1.0f);
     }
@@ -200,7 +184,7 @@ static void refresh_resistance_summary(ams_soh_estimator_t *estimator,
         (estimator->segment_resistance_valid_mask ==
          AMS_SOH_ALL_SEGMENTS_MASK) ? 1u : 0u;
     estimator->result.resistance_growth_ratio = worst_ratio;
-    estimator->result.resistance_growth_upper = clampf_local(
+    estimator->result.resistance_growth_upper = clampf(
         worst_upper, 1.0f, 3.0f);
     estimator->result.resistance_confidence_pct = (valid_count > 0u) ?
         minimum_confidence : 0u;
@@ -290,7 +274,7 @@ static void commit_resistance_episode(ams_soh_estimator_t *estimator,
 
     const float uncertainty = cfg->resistance_uncertainty_floor +
         (0.20f * (100.0f - (float)confirmed_confidence) / 100.0f);
-    const float upper = clampf_local(confirmed_ratio + uncertainty,
+    const float upper = clampf(confirmed_ratio + uncertainty,
                                      1.0f, 3.0f);
     const uint8_t bit = (uint8_t)(1u << segment);
     const bool already_valid =
@@ -399,7 +383,7 @@ static void refresh_combined_result(ams_soh_estimator_t *estimator)
     estimator->result.combined_soh =
         (estimator->result.capacity_soh_lower < resistance_health) ?
         estimator->result.capacity_soh_lower : resistance_health;
-    estimator->result.combined_soh = clampf_local(
+    estimator->result.combined_soh = clampf(
         estimator->result.combined_soh, 0.0f, 1.0f);
 }
 
@@ -578,8 +562,8 @@ static void capture_or_evaluate_anchor(ams_soh_estimator_t *estimator,
 
         if(reject == AMS_SOH_REASON_NONE)
         {
-            const uint32_t next_count = saturating_increment(
-                estimator->result.accepted_capacity_windows);
+            const uint32_t next_count = sat_add_u32(
+                estimator->result.accepted_capacity_windows, 1u);
             if(next_count != estimator->result.accepted_capacity_windows)
             {
                 const double delta = (double)candidate_ah -
@@ -594,8 +578,8 @@ static void capture_or_evaluate_anchor(ams_soh_estimator_t *estimator,
         }
         else
         {
-            estimator->result.rejected_capacity_windows = saturating_increment(
-                estimator->result.rejected_capacity_windows);
+            estimator->result.rejected_capacity_windows = sat_add_u32(
+                estimator->result.rejected_capacity_windows, 1u);
             estimator->result.last_reason_flags |= reject;
         }
     }
@@ -674,29 +658,13 @@ bool ams_soh_update(ams_soh_estimator_t *estimator,
     return true;
 }
 
-static uint32_t crc32_bytes(const uint8_t *data, size_t length)
-{
-    uint32_t crc = 0xFFFFFFFFu;
-    for(size_t i = 0u; i < length; i++)
-    {
-        crc ^= data[i];
-        for(uint8_t bit = 0u; bit < 8u; bit++)
-        {
-            const uint32_t mask = (uint32_t)-(int32_t)(crc & 1u);
-            crc = (crc >> 1u) ^ (0xEDB88320u & mask);
-        }
-    }
-    return ~crc;
-}
-
 uint32_t ams_soh_record_crc32(const ams_soh_persist_record_t *record)
 {
     if(record == NULL)
     {
         return 0u;
     }
-    return crc32_bytes((const uint8_t *)record,
-                       offsetof(ams_soh_persist_record_t, crc32));
+    return crc32_zlib(0u, record, offsetof(ams_soh_persist_record_t, crc32));
 }
 
 bool ams_soh_export_record(const ams_soh_estimator_t *estimator,

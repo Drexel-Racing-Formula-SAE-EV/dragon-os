@@ -12,6 +12,7 @@
 #include "drivers/current_stream.h"
 #include "drivers/fans.h"
 #include "app/values_table.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 
@@ -205,10 +206,7 @@ void fan_task_fn(void *argument)
             if(set_fan_percent(&data->board.fans[i], percent) != 0)
             {
                 data->fan_fault = true;
-				if(data->fan_set_fail_count != UINT32_MAX)
-				{
-					data->fan_set_fail_count++;
-				}
+				sat_count(&data->fan_set_fail_count);
             }
         }
 

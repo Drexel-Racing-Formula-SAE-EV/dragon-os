@@ -42,6 +42,7 @@
 #include "app/diagnostics/ams_flight_recorder.h"
 #include "app/diagnostics/ams_runtime_manifest.h"
 #include "logic/power_limit/ams_power_state.h"
+#include "platform/lib/num.h"
 
 #define VER_MAJOR AMS_VERSION_MAJOR
 #define VER_MINOR AMS_VERSION_MINOR
@@ -980,10 +981,7 @@ ams_state_transition_begin(app_data_t *data,
 	if(target != STATE_CHARGE) data->charge_complete_latched = false;
 	data->state_transition_reason = reason;
 	data->state_transition_last_tick = now;
-	if(data->state_transition_count != UINT32_MAX)
-	{
-		data->state_transition_count++;
-	}
+	sat_count(&data->state_transition_count);
 
 	if((previous == STATE_CHARGE) ||
 	   (target == STATE_ERROR) ||
@@ -993,10 +991,7 @@ ams_state_transition_begin(app_data_t *data,
 		charger->shutdown_pending = true;
 		charger->shutdown_frames_remaining = CHARGER_EXIT_DISABLE_FRAMES;
 		charger->disable_reason_mask |= CHARGER_DISABLE_REASON_STATE_EXIT;
-		if(charger->shutdown_request_count != UINT32_MAX)
-		{
-			charger->shutdown_request_count++;
-		}
+		sat_count_volatile(&charger->shutdown_request_count);
 		/* Keep every BMS_OK-capable destination inhibited until the CAN
 		 * owner has queued the complete shutdown burst. */
 		data->charger_fault = true;

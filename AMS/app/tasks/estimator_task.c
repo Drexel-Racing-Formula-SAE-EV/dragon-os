@@ -15,6 +15,7 @@
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/faults/ams_safety.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -419,22 +420,6 @@ static bool collect_group_temp(const ams_measurement_snapshot_t *measurement,
     return false;
 }
 
-static void estimator_saturating_add(uint32_t *value, uint32_t increment)
-{
-    if(value == NULL)
-    {
-        return;
-    }
-    if((UINT32_MAX - *value) < increment)
-    {
-        *value = UINT32_MAX;
-    }
-    else
-    {
-        *value += increment;
-    }
-}
-
 static uint32_t estimator_sequence_distance(uint32_t newer, uint32_t older)
 {
     if(newer > older)
@@ -645,10 +630,7 @@ static void estimator_publish_tuning_snapshot(
         (uint8_t)(store->published_index ^ 1u) : 0u;
     if(store->reader_count[write_index] != 0u)
     {
-        if(store->publication_drop_count != UINT32_MAX)
-        {
-            store->publication_drop_count++;
-        }
+        sat_count(&store->publication_drop_count);
         taskEXIT_CRITICAL();
         return;
     }
@@ -985,7 +967,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
     if(measurement.sequence ==
        data->estimator.last_consumed_measurement_sequence)
     {
-        estimator_saturating_add(&data->estimator.repeated_measurement_count,
+        sat_count_add(&data->estimator.repeated_measurement_count,
                                  1u);
         if(((uint32_t)(now - measurement.publication_tick) >
             (AMS_TEST_RELAXED ? ESTIMATOR_LIMIT_KEEP_MS :
@@ -1006,7 +988,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
             data->estimator.last_consumed_measurement_sequence);
         if(sequence_distance > 1u)
         {
-            estimator_saturating_add(&data->estimator.missed_measurement_count,
+            sat_count_add(&data->estimator.missed_measurement_count,
                                      sequence_distance - 1u);
         }
     }
@@ -1101,7 +1083,7 @@ bool estimator_task_update(app_data_t *data, uint32_t now, float cc_dt_s)
 
     if(!dt_valid)
     {
-        estimator_saturating_add(&data->estimator.epoch_timing_fault_count, 1u);
+        sat_count_add(&data->estimator.epoch_timing_fault_count, 1u);
     }
 
     data->estimator.voltage_compare_sequence = measurement.sequence;

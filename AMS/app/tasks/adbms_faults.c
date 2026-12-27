@@ -10,6 +10,7 @@
 
 #include "app/tasks/adbms_task_internal.h"
 #include "app/tasks/adbms_sim.h"
+#include "platform/lib/num.h"
 
 /* Authority ages are deliberately wider than the nominal diagnostic period,
  * but finite: a surviving old register snapshot must not remain authoritative
@@ -366,10 +367,7 @@ void adbms_task_update_fault_classification(app_data_t *data)
 
     if((new_bits | cleared_bits) != 0u)
     {
-        if(data->adbms_fault_transition_count != UINT32_MAX)
-        {
-            data->adbms_fault_transition_count++;
-        }
+        sat_count(&data->adbms_fault_transition_count);
         log_fault_change = true;
     }
 

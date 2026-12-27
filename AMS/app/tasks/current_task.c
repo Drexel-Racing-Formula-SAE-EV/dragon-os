@@ -12,6 +12,7 @@
 #include "drivers/current_stream.h"
 #include "logic/current/fault_snapshot.h"
 #include "can/generated/ams_ecu_messages.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 
@@ -196,10 +197,7 @@ static void current_task_publish_fault_state(app_data_t *app_data,
     app_data->current_meas_reason = sensor->reason;
     app_data->current = published_current;
     app_data->current_sample_tick = sample_tick;
-    if(app_data->current_sample_sequence != UINT32_MAX)
-    {
-        app_data->current_sample_sequence++;
-    }
+    sat_count(&app_data->current_sample_sequence);
     app_data->current_fault_state = *fault;
     app_data->current_sensor_fault = fault->sensor_fault;
     app_data->current_overcurrent_warning = fault->warning;

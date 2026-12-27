@@ -8,6 +8,8 @@
 #include "app/can/can_frames_internal.h"
 #include "app/tasks/error_task.h"
 #include "drivers/can/ams_can_logger.h"
+#include "platform/lib/num.h"
+#include "platform/lib/bytes.h"
 
 #include <math.h>
 #include <string.h>
@@ -17,11 +19,6 @@
  * vehicle image uses five phases; this temporary one-SMB image uses one. */
 #define CAN_TELEMETRY_PHASE_COUNT NSMBS
 
-static uint16_t sat_u16_u32(uint32_t x)
-{
-    return (x > 65535u) ? 65535u : (uint16_t)x;
-}
-
 static uint16_t logger_elapsed_deciseconds(uint32_t now, uint32_t then)
 {
     if(then == 0u)
@@ -29,7 +26,7 @@ static uint16_t logger_elapsed_deciseconds(uint32_t now, uint32_t then)
         return 0xFFFFu;
     }
 
-    return sat_u16_u32((now - then) / 100u);
+    return sat_u16((now - then) / 100u);
 }
 
 static uint8_t logger_count_bits16(uint16_t x)
@@ -65,8 +62,7 @@ static uint8_t logger_bool_bit(bool value, uint8_t bit)
 
 void logger_put_u16(uint8_t payload[8], uint8_t offset, uint16_t value)
 {
-    payload[offset] = TO_MSB16(value);
-    payload[(uint8_t)(offset + 1u)] = TO_LSB16(value);
+    put_be16(&payload[offset], value);
 }
 
 void logger_put_i16(uint8_t payload[8], uint8_t offset, int16_t value)
@@ -76,18 +72,12 @@ void logger_put_i16(uint8_t payload[8], uint8_t offset, int16_t value)
 
 static void logger_put_u24(uint8_t payload[8], uint8_t offset, uint32_t value)
 {
-    value &= 0x00FFFFFFu;
-    payload[offset] = (uint8_t)((value >> 16u) & 0xFFu);
-    payload[(uint8_t)(offset + 1u)] = (uint8_t)((value >> 8u) & 0xFFu);
-    payload[(uint8_t)(offset + 2u)] = (uint8_t)(value & 0xFFu);
+    put_be24(&payload[offset], value);
 }
 
 void logger_put_u32(uint8_t payload[8], uint8_t offset, uint32_t value)
 {
-    payload[offset] = (uint8_t)((value >> 24u) & 0xFFu);
-    payload[(uint8_t)(offset + 1u)] = (uint8_t)((value >> 16u) & 0xFFu);
-    payload[(uint8_t)(offset + 2u)] = (uint8_t)((value >> 8u) & 0xFFu);
-    payload[(uint8_t)(offset + 3u)] = (uint8_t)(value & 0xFFu);
+    put_be32(&payload[offset], value);
 }
 
 HAL_StatusTypeDef send_logger_frame(canbus_device_t *canbus, uint32_t id, const uint8_t payload[8])
@@ -239,7 +229,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->current_fault_latched, AMS_LOGGER_CURRENT_FLAG_LATCHED) |
                  logger_bool_bit(data->fuse_fault, AMS_LOGGER_CURRENT_FLAG_FUSE_FAULT) |
                  logger_bool_bit(data->estimator_fault, AMS_LOGGER_CURRENT_FLAG_ESTIMATOR_FAULT);
-    logger_put_u16(payload, 6u, sat_u16_u32(osKernelGetTickCount() / 1000u));
+    logger_put_u16(payload, 6u, sat_u16(osKernelGetTickCount() / 1000u));
     ret |= send_logger_frame(canbus, CAN_ID_LOG_HEARTBEAT, payload);
 
     memset(payload, 0, sizeof(payload));
@@ -334,7 +324,7 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     payload[3] = (uint8_t)data->current_meas_reason;
     payload[4] = (uint8_t)data->current_fault_reason;
     payload[5] = (uint8_t)data->current_fault_latched_reason;
-    logger_put_u16(payload, 6u, sat_u16_u32(data->current_fault_state.pending_ms));
+    logger_put_u16(payload, 6u, sat_u16(data->current_fault_state.pending_ms));
     ret |= send_logger_frame(canbus, CAN_ID_LOG_CURRENT, payload);
 
     memset(payload, 0, sizeof(payload));
@@ -352,8 +342,8 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     memset(payload, 0, sizeof(payload));
     if(smb_dbg != NULL)
     {
-        logger_put_u16(payload, 0u, sat_u16_u32(smb_dbg->error_count));
-        logger_put_u16(payload, 2u, sat_u16_u32(smb_dbg->cmd_counter_error_count));
+        logger_put_u16(payload, 0u, sat_u16(smb_dbg->error_count));
+        logger_put_u16(payload, 2u, sat_u16(smb_dbg->cmd_counter_error_count));
         logger_put_u16(payload, 4u, smb_dbg->last_read_pec_pass_mask);
         payload[6] = smb_dbg->last_cmd[0];
         payload[7] = smb_dbg->last_cmd[1];
@@ -398,9 +388,9 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
      * intentional source supersession from physical-bus/ECU-side loss.
      * This is observational detail only and never participates in authority. */
     memset(payload, 0, sizeof(payload));
-    logger_put_u16(payload, 0u, sat_u16_u32(canbus->tx_scheduler.protected_deadline_miss));
-    logger_put_u16(payload, 2u, sat_u16_u32(canbus->tx_scheduler.detail_superseded));
-    logger_put_u16(payload, 4u, sat_u16_u32(canbus->tx_scheduler.detail_discarded_on_recovery));
+    logger_put_u16(payload, 0u, sat_u16(canbus->tx_scheduler.protected_deadline_miss));
+    logger_put_u16(payload, 2u, sat_u16(canbus->tx_scheduler.detail_superseded));
+    logger_put_u16(payload, 4u, sat_u16(canbus->tx_scheduler.detail_discarded_on_recovery));
     payload[6] = sat_u8_u32(canbus->tx_scheduler.protected_superseded);
     payload[7] = logger_bool_bit(canbus->tx_phase != CANBUS_TX_RUNNING, 0u) |
                  logger_bool_bit(canbus->tx_latched_inhibit, 1u) |
@@ -430,13 +420,13 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
                  logger_bool_bit(data->watchdog_hw_started, AMS_LOGGER_WATCHDOG_FLAG_HW_STARTED) |
                  logger_bool_bit(ams_safety_watchdog_ok(data), AMS_LOGGER_WATCHDOG_FLAG_FEED_GATE_OK);
     payload[1] = sat_u8_u32(data->watchdog_last_block_reason);
-    logger_put_u16(payload, 2u, sat_u16_u32(data->watchdog_feed_count));
-    logger_put_u16(payload, 4u, sat_u16_u32(data->watchdog_block_count));
+    logger_put_u16(payload, 2u, sat_u16(data->watchdog_feed_count));
+    logger_put_u16(payload, 4u, sat_u16(data->watchdog_block_count));
     logger_put_u16(payload, 6u, logger_elapsed_deciseconds(now, data->watchdog_last_feed_tick));
     ret |= send_logger_frame(canbus, CAN_ID_LOG_WATCHDOG, payload);
 
     memset(payload, 0, sizeof(payload));
-    logger_put_u16(payload, 0u, sat_u16_u32(data->adbms_scan_count));
+    logger_put_u16(payload, 0u, sat_u16(data->adbms_scan_count));
     payload[2] = sat_u8_u32(data->adbms_status_diag_count);
     payload[3] = sat_u8_u32(data->adbms_config_diag_count);
     payload[4] = sat_u8_u32(data->adbms_open_wire_diag_count);
@@ -489,8 +479,8 @@ static HAL_StatusTypeDef send_logger_summaries(canbus_device_t *canbus,
     ret |= send_logger_frame(canbus, CAN_ID_LOG_CHARGER_DETAIL, payload);
 
     memset(payload, 0, sizeof(payload));
-    logger_put_u16(payload, 0u, sat_u16_u32(data->rtos_heap_free_bytes / 16u));
-    logger_put_u16(payload, 2u, sat_u16_u32(data->rtos_heap_min_ever_free_bytes / 16u));
+    logger_put_u16(payload, 0u, sat_u16(data->rtos_heap_free_bytes / 16u));
+    logger_put_u16(payload, 2u, sat_u16(data->rtos_heap_min_ever_free_bytes / 16u));
     logger_put_u16(payload, 4u, data->rtos_stack_warn_mask);
     payload[6] = sat_u8_u32(data->rtos_min_stack_high_water_words);
     payload[7] = logger_bool_bit(data->rtos_fault, AMS_LOGGER_RTOS_FLAG_FAULT) |

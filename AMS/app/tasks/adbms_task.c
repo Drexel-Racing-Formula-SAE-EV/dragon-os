@@ -12,6 +12,7 @@
 #include "app/tasks/adbms_task.h"
 #include "app/tasks/adbms_task_internal.h"
 #include "app/tasks/adbms_sim.h"
+#include "platform/lib/num.h"
 #include <math.h>
 #include <string.h>
 
@@ -184,10 +185,7 @@ static bool adbms_task_service_urgent_mute_at(app_data_t *data,
         ((data->adbms_urgent_mute_fail_streak >= AMS_ADBMS_MUTE_FAST_RETRIES) &&
          !adbms_tick_due(now, data->adbms_urgent_mute_retry_tick))))
     {
-        if(data->adbms_urgent_mute_deferred_count != UINT32_MAX)
-        {
-            data->adbms_urgent_mute_deferred_count++;
-        }
+        sat_count(&data->adbms_urgent_mute_deferred_count);
         taskEXIT_CRITICAL();
         return false;
     }
@@ -213,10 +211,7 @@ static bool adbms_task_service_urgent_mute_at(app_data_t *data,
     now = osKernelGetTickCount();
 
     taskENTER_CRITICAL();
-    if(data->adbms_urgent_mute_service_count != UINT32_MAX)
-    {
-        data->adbms_urgent_mute_service_count++;
-    }
+    sat_count(&data->adbms_urgent_mute_service_count);
     data->adbms_mute_asserted = data->acc.balance.muted;
     data->adbms_balance_durable_zero_verified =
         data->acc.balance.off_checked;
@@ -240,16 +235,10 @@ static bool adbms_task_service_urgent_mute_at(app_data_t *data,
     }
     else
     {
-        if(data->adbms_urgent_mute_fail_count != UINT32_MAX)
-        {
-            data->adbms_urgent_mute_fail_count++;
-        }
+        sat_count(&data->adbms_urgent_mute_fail_count);
         data->adbms_balance_write_fault = true;
         data->adbms_urgent_mute_requested = true;
-        if(data->adbms_urgent_mute_fail_streak != UINT32_MAX)
-        {
-            data->adbms_urgent_mute_fail_streak++;
-        }
+        sat_count(&data->adbms_urgent_mute_fail_streak);
         data->adbms_urgent_mute_retry_tick = now + AMS_ADBMS_MUTE_BACKOFF_MS;
     }
     taskEXIT_CRITICAL();
@@ -357,10 +346,7 @@ bool adbms_record_balance_write_result(app_data_t *data, int result)
     }
 
     data->adbms_balance_write_fault = true;
-    if(data->adbms_balance_write_fail_count != UINT32_MAX)
-    {
-        data->adbms_balance_write_fail_count++;
-    }
+    sat_count(&data->adbms_balance_write_fail_count);
     data->adbms_last_diag_status = CELL_ERROR;
     data->adbms_diag_fault = true;
     reason_bits = adbms_task_diag_reason_bits(data);
@@ -568,10 +554,7 @@ static void adbms_task_restart_chain(app_data_t *data)
     data->voltage_valid = false;
     data->voltage_read_fault = true;
     data->temp_authority_valid = false;
-    if(data->adbms_chain_restart_count != UINT32_MAX)
-    {
-        data->adbms_chain_restart_count++;
-    }
+    sat_count(&data->adbms_chain_restart_count);
     taskEXIT_CRITICAL();
 
     restarted = accumulator_restart_smb(acc, adbms_task_cooperative_wait, adbms_task_time_us, data);
@@ -765,10 +748,7 @@ void adbms_task_fn(void *argument)
 	                               data->adbms_balance_apply_tick);
 	            }
 	        }
-	        if(data->adbms_balance_recovery_count != UINT32_MAX)
-	        {
-	            data->adbms_balance_recovery_count++;
-	        }
+	        sat_count(&data->adbms_balance_recovery_count);
             /* Only a successful physical clear establishes an off/recovery
              * epoch. A failed clear remains faulted; waiting here cannot
              * repair it and otherwise occupies the bus for the full period. */
@@ -1215,10 +1195,7 @@ void adbms_task_fn(void *argument)
 	        }
 	        if((int32_t)(scan_end - deadline) > 0)
 	        {
-	            if(data->adbms_scan_deadline_miss_count != UINT32_MAX)
-	            {
-	                data->adbms_scan_deadline_miss_count++;
-	            }
+	            sat_count(&data->adbms_scan_deadline_miss_count);
 	        }
             /* A past absolute deadline does not block in CMSIS-RTOS. Without
              * a future wake tick, an overrunning ADBMS task reacquires SPI

@@ -1,25 +1,6 @@
 /* See dfu_shared.h. */
 #include "dfu_shared.h"
 
-/* CRC-32 (zlib). Nibble table: small, and fast enough. */
-uint32_t dfu_crc32(uint32_t crc, const void *data, size_t length)
-{
-    static const uint32_t table[16] = {
-        0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu,
-        0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
-        0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu,
-        0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu};
-    const uint8_t *p = (const uint8_t *)data;
-    crc = ~crc;
-    while(length-- != 0u)
-    {
-        crc ^= *p++;
-        crc = (crc >> 4) ^ table[crc & 15u];
-        crc = (crc >> 4) ^ table[crc & 15u];
-    }
-    return ~crc;
-}
-
 uint32_t dfu_get32(const uint8_t *p)
 {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
@@ -37,7 +18,7 @@ void dfu_put32(uint8_t *p, uint32_t value)
 dfu_result_t dfu_header_check(const dfu_header_t *h, uint16_t board)
 {
     if((h->magic != DFU_IMAGE_MAGIC) || (h->header_version != DFU_HEADER_VERSION) ||
-       (dfu_crc32(0u, h, offsetof(dfu_header_t, header_crc)) != h->header_crc))
+       (crc32_zlib(0u, h, offsetof(dfu_header_t, header_crc)) != h->header_crc))
     {
         return DFU_ERR_HEADER;
     }
@@ -61,7 +42,7 @@ dfu_result_t dfu_image_check(const uint8_t *slot, uint16_t board)
     {
         return result;
     }
-    if(dfu_crc32(0u, slot + DFU_HEADER_SIZE, h->payload_size) != h->payload_crc)
+    if(crc32_zlib(0u, slot + DFU_HEADER_SIZE, h->payload_size) != h->payload_crc)
     {
         return DFU_ERR_IMAGE_CRC;
     }
@@ -95,7 +76,7 @@ const dfu_log_entry_t *dfu_log_last(const uint8_t *log, uint32_t *blank)
             break;
         }
         /* A torn entry (power loss while writing) is skipped. */
-        if(dfu_crc32(0u, &entries[i], offsetof(dfu_log_entry_t, crc)) == entries[i].crc)
+        if(crc32_zlib(0u, &entries[i], offsetof(dfu_log_entry_t, crc)) == entries[i].crc)
         {
             last = &entries[i];
         }

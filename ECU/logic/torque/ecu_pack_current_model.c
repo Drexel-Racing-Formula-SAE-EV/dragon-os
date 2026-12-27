@@ -1,4 +1,5 @@
 #include "logic/torque/ecu_pack_current_model.h"
+#include "platform/lib/crc.h"
 
 #include <float.h>
 #include <math.h>
@@ -41,21 +42,7 @@ uint32_t ecu_pack_current_calibration_crc32(
         return 0u;
     }
 
-    const uint8_t *bytes = (const uint8_t *)cal;
-    const size_t length = offsetof(ecu_pack_current_calibration_t, crc32);
-    uint32_t crc = 0xFFFFFFFFu;
-
-    for(size_t i = 0u; i < length; ++i)
-    {
-        crc ^= bytes[i];
-        for(uint8_t bit = 0u; bit < 8u; ++bit)
-        {
-            const uint32_t mask = (uint32_t)-(int32_t)(crc & 1u);
-            crc = (crc >> 1u) ^ (0xEDB88320u & mask);
-        }
-    }
-
-    return crc ^ 0xFFFFFFFFu;
+    return crc32_zlib(0u, cal, offsetof(ecu_pack_current_calibration_t, crc32));
 }
 
 static bool steady_region_valid(const ecu_steady_operating_region_t *region)

@@ -4,6 +4,7 @@ Code that the AMS and the ECU both use, one copy. A board includes it with its p
 
 | Folder | What is in it | Needs the chip |
 |---|---|---|
+| `lib/` | checksums, limits, counters that don't wrap, byte order | no |
 | `log/` | crash records, register check, run statistics | no |
 | `health/` | what a board measures about itself: waits, late timers, call stack, supply, last events | yes |
 | `hw/` | tick before FreeRTOS starts, code in fast memory | yes |

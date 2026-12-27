@@ -12,6 +12,7 @@
 #include <math.h>
 #include <string.h>
 #include "cmsis_os2.h"
+#include "platform/lib/num.h"
 
 static uint8_t sensor_num = 0;
 
@@ -527,16 +528,10 @@ int accumulator_run_c_open_wire_diagnostic(
     local.restore_status = (restore_result == 0) ? CELL_OK : CELL_ERROR;
     local.restored_normal_c_image = (restore_result == 0);
     dev->smb.health.open_wire_last_restore_status = local.restore_status;
-    if(dev->smb.health.open_wire_restore_count != UINT32_MAX)
-    {
-        dev->smb.health.open_wire_restore_count++;
-    }
+    sat_count(&dev->smb.health.open_wire_restore_count);
     if(restore_result != 0)
     {
-        if(dev->smb.health.open_wire_restore_fail_count != UINT32_MAX)
-        {
-            dev->smb.health.open_wire_restore_fail_count++;
-        }
+        sat_count(&dev->smb.health.open_wire_restore_fail_count);
         accumulator_invalidate_cell_voltage_authority(dev);
     }
 

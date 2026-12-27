@@ -8,6 +8,7 @@
 #include "app/can/can_frames_internal.h"
 #include "drivers/can/ams_can_logger.h"
 #include "logic/estimator/ams_soc_ekf.h"
+#include "platform/lib/num.h"
 
 #include <math.h>
 #include <string.h>
@@ -621,7 +622,7 @@ void canbus_tuning_health_guard(app_data_t *data,
     {
         data->can_tuning_suppressed = true;
         data->can_tuning_suppression_reason_mask |= reasons;
-        canbus_saturating_increment(&data->can_tuning_suppression_count);
+        sat_count(&data->can_tuning_suppression_count);
     }
 }
 #endif

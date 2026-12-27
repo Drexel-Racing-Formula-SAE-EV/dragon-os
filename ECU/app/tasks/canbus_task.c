@@ -25,6 +25,7 @@
 #include "app/logging/logger_guard.h"
 #include "logic/torque/ecu_pack_current_calibration.h"
 #include "logic/torque/torque_chain.h"
+#include "platform/lib/num.h"
 
 #define CANBUS_COMMAND_WAIT_MS 25u
 #define ECU_CRASH_SEND_MS 3000u
@@ -209,7 +210,7 @@ static bool last_check(app_data_t *data, const canbus_tx_request_t *request, boo
         if(!resend && (check->candidate->selected_torque_nm != 0.0f) && (torque_nm == 0.0f))
         {
             canbus_t *canbus = &data->board.canbus;
-            if(canbus->commit_rejections != UINT32_MAX) canbus->commit_rejections++;
+            sat_count_volatile(&canbus->commit_rejections);
             canbus->last_rejection_tick = now_ms;
             canbus->last_rejection_reason = (uint32_t)reason;
         }
@@ -440,11 +441,6 @@ static void update_current_residual_monitor(app_data_t *data, uint32_t now_ms)
         data->current_residual_monitor.violation_count;
 }
 
-static uint16_t sat_u16_u32(uint32_t value)
-{
-    return (value > UINT16_MAX) ? UINT16_MAX : (uint16_t)value;
-}
-
 static void canbus_try_send_ams_feedback(app_data_t *data,
                                          canbus_t *canbus,
                                          uint32_t now_ms)
@@ -464,10 +460,7 @@ static void canbus_try_send_ams_feedback(app_data_t *data,
      * diagnostic frame rather than waiting or perturbing the torque path. */
     if(HAL_CAN_GetTxMailboxesFreeLevel(canbus->hcan) == 0u)
     {
-        if(canbus->feedback_tx_deferred_count != UINT32_MAX)
-        {
-            canbus->feedback_tx_deferred_count++;
-        }
+        sat_count_volatile(&canbus->feedback_tx_deferred_count);
         return;
     }
 
@@ -497,7 +490,7 @@ static void canbus_try_send_ams_feedback(app_data_t *data,
                   ((data->side_tasks_stopped != 0u) ? 32u : 0u));
 
     taskEXIT_CRITICAL();
-    uint16_t rx_diag = sat_u16_u32(
+    uint16_t rx_diag = sat_u16(
         canbus->rx_malformed_count + data->can_rx_overrun_count +
         logger_diag.raw_dropped);
     packet.data[4] = (uint8_t)(rx_diag >> 8u);
@@ -510,17 +503,11 @@ static void canbus_try_send_ams_feedback(app_data_t *data,
     if(status == HAL_OK)
     {
         canbus->feedback_last_tx_tick = now_ms;
-        if(canbus->feedback_tx_count != UINT32_MAX)
-        {
-            canbus->feedback_tx_count++;
-        }
+        sat_count_volatile(&canbus->feedback_tx_count);
     }
     else if(status == HAL_BUSY)
     {
-        if(canbus->feedback_tx_deferred_count != UINT32_MAX)
-        {
-            canbus->feedback_tx_deferred_count++;
-        }
+        sat_count_volatile(&canbus->feedback_tx_deferred_count);
     }
     else if(canbus->feedback_tx_error_count != UINT32_MAX)
     {
@@ -572,10 +559,7 @@ static void restart_can(app_data_t *data, canbus_t *canbus)
     {
         data->rtd_rearm_required = true;
     }
-    if(data->can_restart_count != UINT32_MAX)
-    {
-        data->can_restart_count++;
-    }
+    sat_count_volatile(&data->can_restart_count);
     if(canbus_restart(canbus) && ecu_can_enable_interrupts())
     {
         /* The first command that gets through clears canbus_hw_fault. */
@@ -651,10 +635,7 @@ void canbus_task_fn(void *arg)
                                       canbus->rx0_accepted_count))
         {
             data->canbus_rx_fault = false;
-            if(data->can_rx_recovery_count != UINT32_MAX)
-            {
-                data->can_rx_recovery_count++;
-            }
+            sat_count_volatile(&data->can_rx_recovery_count);
         }
         taskEXIT_CRITICAL();
 
@@ -752,10 +733,7 @@ void canbus_task_fn(void *arg)
                     data->torque_commit_max_cycles = commit_elapsed_cycles;
                 }
             }
-            if(data->torque_commit_count != UINT32_MAX)
-            {
-                data->torque_commit_count++;
-            }
+            sat_count_volatile(&data->torque_commit_count);
 
             if(tx_status == HAL_OK)
             {
@@ -789,10 +767,7 @@ void canbus_task_fn(void *arg)
                     {
                         break;
                     }
-                    if(canbus->tx_resend_count != UINT32_MAX)
-                    {
-                        canbus->tx_resend_count++;
-                    }
+                    sat_count_volatile(&canbus->tx_resend_count);
                     tx_status = canbus_wait_tx_complete(
                         canbus, transmitted_mailbox,
                         CANBUS_CM200_TX_COMPLETE_TIMEOUT_MS);

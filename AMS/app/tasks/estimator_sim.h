@@ -41,7 +41,7 @@ static bool estimator_sim_update(app_data_t *data, const ams_hil_meas_t hil_meas
                           data->estimator.last_hil_tick);
     if(!new_hil_epoch)
     {
-        estimator_saturating_add(
+        sat_count_add(
             &data->estimator.repeated_measurement_count, 1u);
         if((uint32_t)(now - data->power_can_snapshot.measurement_timestamp_ms) >
            (uint32_t)data->power_state.sop_config.max_measurement_age_ms)
@@ -75,7 +75,7 @@ static bool estimator_sim_update(app_data_t *data, const ams_hil_meas_t hil_meas
 
     if(!dt_valid)
     {
-        estimator_saturating_add(
+        sat_count_add(
             &data->estimator.epoch_timing_fault_count, 1u);
         estimator_mark_instances_fault(&data->estimator,
                                        AMS_EKF_FAULT_EPOCH_TIMING);

@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "config/ams_build_profile.h"
+#include "platform/lib/num.h"
 
 #define AMS_MAIN_FUSE_MIN_PACK_MV             100000u
 #define AMS_MAIN_FUSE_MAX_LOAD_PERMILLE       500u
@@ -53,10 +54,7 @@ void ams_main_fuse_monitor_step(ams_main_fuse_monitor_t *monitor,
     }
 
     monitor->last_update_tick = now_ms;
-    if(monitor->evaluation_count != UINT32_MAX)
-    {
-        monitor->evaluation_count++;
-    }
+    sat_count(&monitor->evaluation_count);
 
     if((air == NULL) || (inputs == NULL))
     {

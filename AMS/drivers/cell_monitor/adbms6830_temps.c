@@ -12,6 +12,7 @@
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
+#include "platform/lib/num.h"
 
 ///* =========================================================================
 // * ICOMM / FCOMM nibble values (ADBMS6830 datasheet, COMM register)
@@ -144,11 +145,11 @@ static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
         result=adbms6830_spi_write_read(dev,frame,4,response,n,1);
         if(result!=CELL_OK) break;
         adbms6830_note_counter_increment(dev);
-        adbms6830_increment_u32_sat(&dev->session.aux_poll_count);
+        sat_count(&dev->session.aux_poll_count);
         age=adbms6830_runtime_time_us(dev)-start;
         if(age>limit_us+500u) {result=CELL_TIMEOUT;break;}
         if(response[n-1u]&1u) {ready=true;break;}
-        adbms6830_increment_u32_sat(&dev->session.aux_poll_busy_count);
+        sat_count(&dev->session.aux_poll_busy_count);
         if(age>=limit_us) {result=CELL_TIMEOUT;break;}
         uint32_t pause=limit_us-age;
         if(pause>250u) pause=250u;
@@ -156,7 +157,7 @@ static cell_result_t adbms6830_wait_aux_ready(adbms6830_driver_t *dev,
     }
     if(result==CELL_OK && !ready) result=CELL_TIMEOUT;
     if(result!=CELL_OK) {
-        adbms6830_increment_u32_sat(&dev->session.aux_poll_fail_count);
+        sat_count(&dev->session.aux_poll_fail_count);
         adbms6830_link_forget(dev);
     }
     cell_unlock(dev);
@@ -732,7 +733,7 @@ static cell_result_t adbms6830_capture_aux_gpio_for_sensor(
         dev->temp_debug.overall_status = status;
         return status;
     }
-    adbms6830_increment_u32_sat(&dev->session.aux_short_wait_count);
+    sat_count(&dev->session.aux_short_wait_count);
     if(adbms6830_wait_aux_ready(dev, false, 1250u) != CELL_OK)
     {
         dev->temp_debug.overall_status = CELL_TIMEOUT;
@@ -990,7 +991,7 @@ cell_result_t adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
     memset(dev->aux2_health.aux_raw, 0, sizeof(dev->aux2_health.aux_raw));
     memset(dev->aux2_health.aux2_raw, 0, sizeof(dev->aux2_health.aux2_raw));
     memset(dev->aux2_health.delta_mv, 0, sizeof(dev->aux2_health.delta_mv));
-    adbms6830_increment_u32_sat(&dev->aux2_health.count);
+    sat_count(&dev->aux2_health.count);
 
     expected_mask = adbms6830_expected_ic_mask(dev);
     mux_idx = sensor_num / SENSORS_PER_MUX;
@@ -1045,7 +1046,7 @@ cell_result_t adbms6830_run_aux2_redundancy(adbms6830_driver_t *dev,
 
     if(status != CELL_OK)
     {
-        adbms6830_increment_u32_sat(&dev->aux2_health.fail_count);
+        sat_count(&dev->aux2_health.fail_count);
     }
     return status;
 }
@@ -1197,7 +1198,7 @@ static cell_result_t adbms6830_thermistor_measure(adbms6830_driver_t *dev,
         }
         if(restore_status != CELL_OK)
         {
-            adbms6830_increment_u32_sat(
+            sat_count(
                 &dev->therm_ow_health.config_restore_fail_count);
         }
     }
@@ -1286,11 +1287,11 @@ static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
         phase->physical!=dev->physical_chain_count)) {
         phase->pending=false;
         dev->therm_ow_health.valid_mask=0;
-        adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
+        sat_count(&dev->therm_ow_health.fail_count);
         return CELL_ERROR;
     }
     bool second=phase->pending;
-    if(!second) adbms6830_increment_u32_sat(&dev->therm_ow_health.count);
+    if(!second) sat_count(&dev->therm_ow_health.count);
     cell_result_t status=adbms6830_thermistor_measure(dev,sensor,second ? 1u : 0u);
     if(!second && dev->therm_ow_health.valid_mask==adbms6830_expected_ic_mask(dev)) {
         phase->first=dev->therm_ow_health;
@@ -1317,7 +1318,7 @@ static cell_result_t adbms6830_thermistor_step_owned(adbms6830_driver_t *dev,
         }
         if(dev->therm_ow_health.suspect_mask) status=CELL_ERROR;
     }
-    if(status!=CELL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
+    if(status!=CELL_OK) sat_count(&dev->therm_ow_health.fail_count);
     return status;
 }
 
@@ -1337,9 +1338,9 @@ cell_result_t adbms6830_run_thermistor_open_wire(adbms6830_driver_t *dev,
     /* Compact pair when explicitly requested or admitted with enough budget. */
     cell_lock(dev);
     dev->therm_phase.pending=false;
-    adbms6830_increment_u32_sat(&dev->therm_ow_health.count);
+    sat_count(&dev->therm_ow_health.count);
     cell_result_t status=adbms6830_thermistor_measure(dev,sensor,2u);
-    if(status!=CELL_OK) adbms6830_increment_u32_sat(&dev->therm_ow_health.fail_count);
+    if(status!=CELL_OK) sat_count(&dev->therm_ow_health.fail_count);
     cell_unlock(dev);
     return status;
 }

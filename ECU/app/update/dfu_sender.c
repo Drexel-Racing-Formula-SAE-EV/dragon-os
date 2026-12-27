@@ -106,7 +106,7 @@ dfu_result_t dfu_sender_block(const dfu_sender_io_t *io, uint32_t block,
     uint8_t frame[8];
     uint32_t missing = UINT32_MAX;
     dfu_result_t last = DFU_ERR_TIMEOUT;
-    const uint32_t crc = dfu_crc32(0u, data, DFU_BLOCK_SIZE);
+    const uint32_t crc = crc32_zlib(0u, data, DFU_BLOCK_SIZE);
     for(uint32_t attempt = 0u; attempt < DFU_BLOCK_RETRIES; attempt++)
     {
         for(uint32_t i = 0u; i < DFU_FRAMES_PER_BLOCK; i++)

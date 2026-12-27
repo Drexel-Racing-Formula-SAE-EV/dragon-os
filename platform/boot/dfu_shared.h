@@ -19,6 +19,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "platform/lib/crc.h"
+
 #define DFU_BOOT_BASE        0x08000000u
 #define DFU_LOG_BASE         0x08008000u
 #define DFU_LOG_SIZE         0x00008000u
@@ -192,7 +194,6 @@ static inline void dfu_mark_healthy(void)
     }
 }
 
-uint32_t dfu_crc32(uint32_t crc, const void *data, size_t length);
 uint32_t dfu_get32(const uint8_t *p);
 void dfu_put32(uint8_t *p, uint32_t value);
 /* Checks everything except the payload CRC. */

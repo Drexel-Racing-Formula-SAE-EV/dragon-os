@@ -96,7 +96,6 @@ void adbms6830_diag_note_status(adbms6830_driver_t *dev,
                                        adbms6830_spi_op_t op,
                                        cell_result_t status);
 uint16_t adbms6830_expected_ic_mask(const adbms6830_driver_t *dev);
-void adbms6830_increment_u32_sat(uint32_t *value);
 bool adbms6830_last_read_integrity_ok(const adbms6830_driver_t *dev);
 void adbms6830_link_forget(adbms6830_driver_t *dev);
 bool adbms6830_link_recent(const adbms6830_driver_t *dev,

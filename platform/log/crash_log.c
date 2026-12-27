@@ -1,5 +1,6 @@
 /* crash_log.c - see crash_log.h. */
 #include "platform/log/crash_log.h"
+#include "platform/lib/crc.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -7,20 +8,9 @@
 #define CRASH_TIMES_MAGIC 0x48535243u
 #define CRASH_LOG_RECORDS (CRASH_LOG_SIZE / (uint32_t)sizeof(crash_record_t))
 
-/* Same CRC-32 as dfu_shared.c, which builds without the bootloader do not have. */
 static uint32_t record_crc(const void *record)
 {
-    const uint8_t *p = (const uint8_t *)record;
-    uint32_t crc = UINT32_MAX;
-    for(size_t i = 0u; i < offsetof(crash_record_t, crc); i++)
-    {
-        crc ^= p[i];
-        for(uint32_t bit = 0u; bit < 8u; bit++)
-        {
-            crc = (crc >> 1u) ^ (0xEDB88320u & (0u - (crc & 1u)));
-        }
-    }
-    return ~crc;
+    return crc32_zlib(0u, record, offsetof(crash_record_t, crc));
 }
 
 static bool read_at(const crash_flash_t *flash, uint32_t index, crash_record_t *out, bool *blank)

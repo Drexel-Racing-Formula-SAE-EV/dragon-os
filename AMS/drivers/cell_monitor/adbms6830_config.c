@@ -12,6 +12,7 @@
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
+#include "platform/lib/num.h"
 
 /* configuration registers commands */
 uint8_t adbms6830_WRCFGA[2]        = { 0x00, 0x01 };
@@ -69,7 +70,7 @@ cell_result_t adbms6830_verify_config_readback(adbms6830_driver_t *dev)
     }
 
     expected_mask = adbms6830_expected_ic_mask(dev);
-    adbms6830_increment_u32_sat(&dev->health.config_readback_count);
+    sat_count(&dev->health.config_readback_count);
     dev->health.configa_mismatch_mask = 0u;
     dev->health.configb_mismatch_mask = 0u;
     dev->health.config_mismatch_mask = 0u;
@@ -159,7 +160,7 @@ cell_result_t adbms6830_verify_config_readback(adbms6830_driver_t *dev)
             dev->health.config_mismatch_mask |= bit;
             if(actual_cfg_mismatch)
             {
-                adbms6830_increment_u32_sat(&dev->health.config_mismatch_count[ic]);
+                sat_count(&dev->health.config_mismatch_count[ic]);
             }
         }
     }
@@ -241,7 +242,7 @@ uint16_t adbms6830_confirm_resets(adbms6830_driver_t *dev)
         {
             dev->health.unexpected_counter_reset_mask |= bit;
             dev->health.sticky_unexpected_counter_reset_mask |= bit;
-            adbms6830_increment_u32_sat(&dev->health.unexpected_counter_reset_count[ic]);
+            sat_count(&dev->health.unexpected_counter_reset_count[ic]);
         }
     }
     dev->health.suspect_reset_mask = (uint16_t)(suspects &
@@ -263,7 +264,7 @@ cell_result_t adbms6830_verify_balance_readback(adbms6830_driver_t *dev)
     }
 
     expected_mask = adbms6830_expected_ic_mask(dev);
-    adbms6830_increment_u32_sat(&dev->health.balance_readback_count);
+    sat_count(&dev->health.balance_readback_count);
     dev->health.balance_cfgb_mismatch_mask = 0u;
     dev->health.balance_pwma_mismatch_mask = 0u;
     dev->health.balance_pwmb_mismatch_mask = 0u;
@@ -291,7 +292,7 @@ cell_result_t adbms6830_verify_balance_readback(adbms6830_driver_t *dev)
         dev->health.balance_mismatch_mask = expected_mask;
         for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
         {
-            adbms6830_increment_u32_sat(&dev->health.balance_mismatch_count[ic]);
+            sat_count(&dev->health.balance_mismatch_count[ic]);
         }
         first_error = status;
         adbms6830_diag_note_status(dev, ADBMS6830_SPI_OP_BALANCE_CHECK, first_error);
@@ -374,7 +375,7 @@ cell_result_t adbms6830_verify_balance_readback(adbms6830_driver_t *dev)
     {
         if((dev->health.balance_mismatch_mask & (uint16_t)(1u << ic)) != 0u)
         {
-            adbms6830_increment_u32_sat(&dev->health.balance_mismatch_count[ic]);
+            sat_count(&dev->health.balance_mismatch_count[ic]);
         }
     }
 
@@ -702,7 +703,7 @@ static adbms6830_cfgb_write_event_t *adbms6830_cfgb_history_begin(
     event = &dev->cfgb_write_history[index];
     memset(event, 0, sizeof(*event));
 
-    adbms6830_increment_u32_sat(&dev->cfgb_write_total_count);
+    sat_count(&dev->cfgb_write_total_count);
     event->sequence = dev->cfgb_write_total_count;
     event->tick_ms = cell_now_ms(dev);
     event->reason = reason;
@@ -814,7 +815,7 @@ cell_result_t adbms6830_wrcfgb_checked_reason(
             uint16_t bit = (uint16_t)(1u << ic);
             if((rejected_mask & bit) != 0u)
             {
-                adbms6830_increment_u32_sat(
+                sat_count(
                     &dev->health.config_write_guard_reject_count[ic]);
                 /* Preserve the rejected bytes in history, then restore the
                  * software shadow to the reviewed timer-disabled policy. */
@@ -837,7 +838,7 @@ cell_result_t adbms6830_wrcfgb_checked_reason(
         {
             dev->spi_debug.last_op = ADBMS6830_SPI_OP_WR48;
             dev->spi_debug.last_status = status;
-            adbms6830_increment_u32_sat(&dev->spi_debug.error_count);
+            sat_count(&dev->spi_debug.error_count);
         }
         cell_unlock(dev);
         return status;
@@ -1082,16 +1083,16 @@ cell_result_t adbms6830_mute_checked(adbms6830_driver_t *dev)
         status = adbms6830_verify_mute_state(dev, true);
         if(status != CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.mute_verify_fail_count);
+            sat_count(&dev->health.mute_verify_fail_count);
         }
     }
     if(status == CELL_OK)
     {
-        adbms6830_increment_u32_sat(&dev->health.mute_count);
+        sat_count(&dev->health.mute_count);
     }
     else
     {
-        adbms6830_increment_u32_sat(&dev->health.mute_fail_count);
+        sat_count(&dev->health.mute_fail_count);
     }
     adbms6830_read_session_end(dev, session_owned);
     return status;
@@ -1115,16 +1116,16 @@ cell_result_t adbms6830_unmute_checked(adbms6830_driver_t *dev)
         status = adbms6830_verify_mute_state(dev, false);
         if(status != CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.unmute_verify_fail_count);
+            sat_count(&dev->health.unmute_verify_fail_count);
         }
     }
     if(status == CELL_OK)
     {
-        adbms6830_increment_u32_sat(&dev->health.unmute_count);
+        sat_count(&dev->health.unmute_count);
     }
     else
     {
-        adbms6830_increment_u32_sat(&dev->health.unmute_fail_count);
+        sat_count(&dev->health.unmute_fail_count);
     }
     adbms6830_read_session_end(dev, session_owned);
     return status;

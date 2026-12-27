@@ -12,6 +12,7 @@
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
+#include "platform/lib/num.h"
 
 unsigned char shared_buf[BUFSZ] = {0};
 static uint8_t write_buf[BUFSZ] = {0};
@@ -183,10 +184,7 @@ void adbms6830_session_open(adbms6830_driver_t *dev)
     {
         dev->session.session_id = 1u;
     }
-    if(dev->session.session_count != UINT32_MAX)
-    {
-        dev->session.session_count++;
-    }
+    sat_count(&dev->session.session_count);
     dev->session.start_us = now;
     dev->session.last_activity_us = now;
     dev->session.last_gap_us = 0u;
@@ -237,10 +235,7 @@ cell_result_t adbms6830_session_require_awake(adbms6830_driver_t *dev)
         dev->session.inject_gap_us_once = 0u;
         dev->session.inject_bypass_guard_once = false;
         dev->session.last_injected_gap_us = injected;
-        if(dev->session.injected_gap_count != UINT32_MAX)
-        {
-            dev->session.injected_gap_count++;
-        }
+        sat_count(&dev->session.injected_gap_count);
         if(adbms6830_wait_cooperative(dev, injected) != CELL_OK)
         {
             return CELL_BUSY;
@@ -271,10 +266,7 @@ cell_result_t adbms6830_session_require_awake(adbms6830_driver_t *dev)
         return adbms6830_wakeup_checked(dev);
     }
 
-    if(dev->session.guard_expiry_count != UINT32_MAX)
-    {
-        dev->session.guard_expiry_count++;
-    }
+    sat_count(&dev->session.guard_expiry_count);
 
     /* Never splice two wake epochs into one coherent SNAP image.  The caller
      * must discard and restart the full snapshot. */
@@ -287,10 +279,7 @@ cell_result_t adbms6830_session_require_awake(adbms6830_driver_t *dev)
     {
         return CELL_ERROR;
     }
-    if(dev->session.guard_rewake_count != UINT32_MAX)
-    {
-        dev->session.guard_rewake_count++;
-    }
+    sat_count(&dev->session.guard_rewake_count);
     /* wake_train records conservative physical activity; never refresh it
      * from a potentially delayed software completion timestamp. */
     return CELL_OK;
@@ -344,14 +333,6 @@ static uint16_t adbms6830_min_u16(uint16_t a, uint16_t b)
     return (a < b) ? a : b;
 }
 
-void adbms6830_increment_u32_sat(uint32_t *value)
-{
-    if((value != NULL) && (*value != UINT32_MAX))
-    {
-        (*value)++;
-    }
-}
-
 bool adbms6830_last_read_integrity_ok(const adbms6830_driver_t *dev)
 {
     uint16_t expected_mask = adbms6830_expected_ic_mask(dev);
@@ -375,13 +356,13 @@ static void adbms6830_note_pec_result(adbms6830_driver_t *dev, uint8_t current_i
     if(pec_ok)
     {
         dev->health.last_pec_pass_mask |= bit;
-        adbms6830_increment_u32_sat(&dev->health.pec_pass_count[current_ic]);
+        sat_count(&dev->health.pec_pass_count[current_ic]);
     }
     else
     {
         dev->health.last_pec_fail_mask |= bit;
         dev->health.sticky_pec_fail_mask |= bit;
-        adbms6830_increment_u32_sat(&dev->health.pec_fail_count[current_ic]);
+        sat_count(&dev->health.pec_fail_count[current_ic]);
     }
 }
 
@@ -494,11 +475,11 @@ static void adbms6830_note_observed_counter(adbms6830_driver_t *dev,
     {
         dev->health.suspect_reset_mask |= bit;
         dev->spi_debug.cmd_counter_mismatch_mask |= bit;
-        adbms6830_increment_u32_sat(&dev->spi_debug.cmd_counter_error_count);
-        adbms6830_increment_u32_sat(&dev->spi_debug.error_count);
+        sat_count(&dev->spi_debug.cmd_counter_error_count);
+        sat_count(&dev->spi_debug.error_count);
         dev->health.last_cmd_counter_mismatch_mask |= bit;
         dev->health.sticky_cmd_counter_mismatch_mask |= bit;
-        adbms6830_increment_u32_sat(
+        sat_count(
             &dev->health.cmd_counter_mismatch_count[current_ic]);
         dev->spi_debug.expected_cmd_counter[current_ic] = observed_counter;
     }
@@ -905,7 +886,7 @@ static cell_result_t adbms6830_wake_train(adbms6830_driver_t *dev,
                ((uint32_t)(adbms6830_runtime_time_us(dev) - edge_start_us) >=
                 CELL_WAKE_EDGE_MAX_US))
             {
-                adbms6830_increment_u32_sat(&dev->session.wake_gap_abort_count);
+                sat_count(&dev->session.wake_gap_abort_count);
                 status = CELL_BUSY;
             }
             if(status != CELL_OK) break;
@@ -915,8 +896,8 @@ static cell_result_t adbms6830_wake_train(adbms6830_driver_t *dev,
     status = cell_from_spi(ams_spi_session_end(&bus, cell_to_spi(status)));
     if(status == CELL_OK)
     {
-        adbms6830_increment_u32_sat(&dev->session.full_wake_count);
-        adbms6830_increment_u32_sat(cold ? &dev->session.cold_wake_count :
+        sat_count(&dev->session.full_wake_count);
+        sat_count(cold ? &dev->session.cold_wake_count :
                                            &dev->session.warm_wake_count);
         adbms6830_session_note_activity(dev, edge_start_us, edge_start_ms);
     }
@@ -937,7 +918,7 @@ cell_result_t adbms6830_wakeup_checked(adbms6830_driver_t* dev)
     /* Zero is a valid timestamp, not a sentinel. */
     if(adbms6830_link_recent(dev, now_us, now_ms))
     {
-        adbms6830_increment_u32_sat(&dev->session.skipped_wake_count);
+        sat_count(&dev->session.skipped_wake_count);
         return CELL_OK;
     }
     if(dev->session.coherent_snapshot_active) return CELL_BUSY;
@@ -1045,7 +1026,7 @@ cell_result_t adbms6830_spi_write_profile(adbms6830_driver_t *dev,
     if(status != CELL_OK)
     {
         adbms6830_link_forget(dev);
-        adbms6830_increment_u32_sat(&dev->health.spi_error_count);
+        sat_count(&dev->health.spi_error_count);
     }
 
     if(dev->spi_debug.enabled)
@@ -1441,7 +1422,7 @@ cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
     cell_lock(dev);
     if(!adbms6830_reference_live(dev))
     {
-        adbms6830_increment_u32_sat(&dev->session.reference_probe_count);
+        sat_count(&dev->session.reference_probe_count);
         dev->wake.reference_known = false;
         status = adbms6830_rd48_checked(dev, adbms6830_RDCFGA, config);
         if(status == CELL_OK && (!adbms6830_last_read_integrity_ok(dev) ||
@@ -1468,11 +1449,11 @@ cell_result_t adbms6830_prepare_reference(adbms6830_driver_t *dev)
         uint32_t age = adbms6830_runtime_time_us(dev)-dev->wake.reference_observed_us;
         if(age < ADBMS6830_REFERENCE_PRECONVERSION_WAIT_US)
         {
-            adbms6830_increment_u32_sat(&dev->session.reference_wait_count);
+            sat_count(&dev->session.reference_wait_count);
             status = adbms6830_wait_cooperative(dev,
                 ADBMS6830_REFERENCE_PRECONVERSION_WAIT_US-age);
         }
-        else adbms6830_increment_u32_sat(&dev->session.reference_reuse_count);
+        else sat_count(&dev->session.reference_reuse_count);
         if(status == CELL_OK && !adbms6830_reference_live(dev)) status = CELL_BUSY;
     }
     cell_unlock(dev);
@@ -1545,7 +1526,7 @@ cell_result_t adbms6830_spi_write_read(adbms6830_driver_t *dev,
     if(status != CELL_OK)
     {
         adbms6830_link_forget(dev);
-        adbms6830_increment_u32_sat(&dev->health.spi_error_count);
+        sat_count(&dev->health.spi_error_count);
     }
 
     if(dev->spi_debug.enabled)
@@ -1633,10 +1614,7 @@ cell_result_t adbms6830_wait_cooperative(adbms6830_driver_t *dev, uint32_t micro
        (dev->cooperative_wait_fn != NULL))
     {
         cell_result_t status;
-        if(dev->session.long_wait_count != UINT32_MAX)
-        {
-            dev->session.long_wait_count++;
-        }
+        sat_count(&dev->session.long_wait_count);
         if(UINT64_MAX - dev->session.long_wait_requested_us >= microseconds)
         {
             dev->session.long_wait_requested_us += microseconds;

@@ -113,8 +113,8 @@ static uint8_t *make(int which, uint32_t payload, uint16_t board)
     dfu_put32(b + DFU_HEADER_SIZE, 0x2007F000u);
     dfu_put32(b + DFU_HEADER_SIZE + 4u, DFU_APP_VECTORS + 0x201u);
     dfu_header_t h = {DFU_IMAGE_MAGIC, 1, board, DFU_APP_VECTORS, payload, 0, 60, profile, "test", 0};
-    h.payload_crc = dfu_crc32(0, b + DFU_HEADER_SIZE, payload);
-    h.header_crc = dfu_crc32(0, &h, offsetof(dfu_header_t, header_crc));
+    h.payload_crc = crc32_zlib(0, b + DFU_HEADER_SIZE, payload);
+    h.header_crc = crc32_zlib(0, &h, offsetof(dfu_header_t, header_crc));
     memcpy(b, &h, sizeof(h));
     return b;
 }
@@ -134,7 +134,7 @@ static void crash(void) { fail_at = -1; power_up(); crashed = true; start_app();
 int main(void)
 {
     const uint8_t check[] = "123456789";
-    CHECK(dfu_crc32(0, check, 9) == 0xCBF43926u);
+    CHECK(crc32_zlib(0, check, 9) == 0xCBF43926u);
     for(int mode = 0; mode < 2; mode++)
     {
         dual_bank = mode;

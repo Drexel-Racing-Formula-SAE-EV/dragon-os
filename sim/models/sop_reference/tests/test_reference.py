@@ -277,7 +277,7 @@ class ReferenceTests(unittest.TestCase):
         command = [
             "gcc", "-std=c11", "-O2", "-fPIC", "-shared",
             "-Wall", "-Wextra", "-Werror",
-            f"-I{AMS}",
+            f"-I{AMS}", f"-I{AMS.parent}",
             str(AMS / "logic/power_limit/ams_sop.c"),
             str(AMS / "logic/estimator/ams_estimator_lut.c"),
             "-lm", "-o", str(library),
@@ -307,7 +307,7 @@ class ReferenceTests(unittest.TestCase):
             f'_Static_assert(sizeof({name}) == {ctypes.sizeof(struct)}u, "{name}");'
             for struct, name in names.items())
         subprocess.run(
-            ["gcc", "-std=c11", "-fsyntax-only", f"-I{AMS}", "-x", "c", "-"],
+            ["gcc", "-std=c11", "-fsyntax-only", f"-I{AMS}", f"-I{AMS.parent}", "-x", "c", "-"],
             input=f'#include "logic/power_limit/ams_sop.h"\n{checks}\n',
             check=True, text=True)
 

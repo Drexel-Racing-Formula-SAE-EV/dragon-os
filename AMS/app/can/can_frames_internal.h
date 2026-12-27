@@ -44,7 +44,6 @@ HAL_StatusTypeDef canbus_send(canbus_device_t *canbus,
                               uint32_t ide,
                               uint32_t id,
                               const uint8_t payload[8]);
-void canbus_saturating_increment(uint32_t *value);
 void canbus_record_tx_class(uint32_t *attempt_count,
                             uint32_t *failure_count,
                             HAL_StatusTypeDef status);

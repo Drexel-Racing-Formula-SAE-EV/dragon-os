@@ -53,7 +53,7 @@ static void log_event(const boot_core_t *c, dfu_event_t event, uint32_t from_crc
     entry.from_crc = from_crc;
     entry.to_crc = slot_crc(c, DFU_APP_SLOT);
     memcpy(entry.version, slot_header(c, DFU_APP_SLOT)->version, sizeof(entry.version));
-    entry.crc = dfu_crc32(0u, &entry, offsetof(dfu_log_entry_t, crc));
+    entry.crc = crc32_zlib(0u, &entry, offsetof(dfu_log_entry_t, crc));
     if(index >= (DFU_LOG_SIZE / sizeof(entry)))
     {
         if(!c->io->erase(DFU_LOG_BASE, DFU_LOG_SIZE))
@@ -320,7 +320,7 @@ static dfu_result_t write_block(boot_core_t *c, uint32_t block, uint32_t crc)
     {
         return DFU_ERR_MISSING;
     }
-    if(dfu_crc32(0u, c->block, DFU_BLOCK_SIZE) != crc)
+    if(crc32_zlib(0u, c->block, DFU_BLOCK_SIZE) != crc)
     {
         c->frame_map = 0u;
         return DFU_ERR_BLOCK_CRC;
@@ -375,7 +375,7 @@ static dfu_result_t end(boot_core_t *c)
     {
         return DFU_ERR_SIZE;
     }
-    if(dfu_crc32(0u, c->io->map(DFU_STAGING_SLOT + DFU_HEADER_SIZE), h->payload_size) !=
+    if(crc32_zlib(0u, c->io->map(DFU_STAGING_SLOT + DFU_HEADER_SIZE), h->payload_size) !=
        h->payload_crc)
     {
         return DFU_ERR_IMAGE_CRC;

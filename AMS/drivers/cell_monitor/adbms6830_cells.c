@@ -12,6 +12,7 @@
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
+#include "platform/lib/num.h"
 
 /* Read cell voltage result registers commands */
 uint8_t adbms6830_RDCVA[2]         = { 0x00, 0x04 };
@@ -429,7 +430,7 @@ static cell_result_t adbms6830_capture_coherent_cadc_counter(
     {
         if((fault_mask & (uint16_t)(1u << ic)) != 0u)
         {
-            adbms6830_increment_u32_sat(&dev->health.cadc_ccts_fault_count[ic]);
+            sat_count(&dev->health.cadc_ccts_fault_count[ic]);
         }
     }
 
@@ -547,7 +548,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         status = adbms6830_rd48_checked(dev, adbms6830_RDSTATC, shared_buf);
         if(status == CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.coherent_statc_read_count);
+            sat_count(&dev->health.coherent_statc_read_count);
             adbms6830_parse_statc(dev, shared_buf);
             if(!adbms6830_last_read_integrity_ok(dev) ||
                (adbms6830_capture_coherent_cadc_counter(dev, shared_buf) != CELL_OK))
@@ -557,7 +558,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         }
         if(status != CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.coherent_statc_read_fail_count);
+            sat_count(&dev->health.coherent_statc_read_fail_count);
             critical_error = status;
         }
     }
@@ -572,7 +573,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         status = adbms6830_rd48_checked(dev, adbms6830_RDSTATD, shared_buf);
         if(status == CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.coherent_statd_read_count);
+            sat_count(&dev->health.coherent_statd_read_count);
             adbms6830_parse_statd(dev, shared_buf);
             if(!adbms6830_last_read_integrity_ok(dev))
             {
@@ -581,7 +582,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         }
         if(status != CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.coherent_statd_read_fail_count);
+            sat_count(&dev->health.coherent_statd_read_fail_count);
             for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
             {
                 dev->diag[ic].statd_valid = false;
@@ -621,11 +622,11 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         }
         if(product_status == CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.avg8_read_count);
+            sat_count(&dev->health.avg8_read_count);
         }
         else
         {
-            adbms6830_increment_u32_sat(&dev->health.avg8_read_fail_count);
+            sat_count(&dev->health.avg8_read_fail_count);
             adbms6830_invalidate_avg8_product(dev);
             if(product_status == CELL_BUSY)
             {
@@ -658,7 +659,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         }
         if(product_status == CELL_OK)
         {
-            adbms6830_increment_u32_sat(&dev->health.filtered_read_count);
+            sat_count(&dev->health.filtered_read_count);
             if(dev->filtered_successful_epoch_count < UINT8_MAX)
             {
                 dev->filtered_successful_epoch_count++;
@@ -674,7 +675,7 @@ static cell_result_t adbms6830_read_voltage_epoch(adbms6830_driver_t *dev,
         }
         else
         {
-            adbms6830_increment_u32_sat(&dev->health.filtered_read_fail_count);
+            sat_count(&dev->health.filtered_read_fail_count);
             adbms6830_invalidate_filtered_product(dev);
             if(product_status == CELL_BUSY)
             {
@@ -731,19 +732,13 @@ cell_result_t adbms6830_read_cell_voltage_products(adbms6830_driver_t *dev,
          * returned to the existing per-scan read-fault qualification. */
         if(attempt == 0u)
         {
-            if(dev->session.coherent_restart_count != UINT32_MAX)
-            {
-                dev->session.coherent_restart_count++;
-            }
+            sat_count(&dev->session.coherent_restart_count);
             continue;
         }
         break;
     }
 
-    if(dev->session.coherent_restart_fail_count != UINT32_MAX)
-    {
-        dev->session.coherent_restart_fail_count++;
-    }
+    sat_count(&dev->session.coherent_restart_fail_count);
     adbms6830_mask_open_wire_cells(dev);
     return status;
 }

@@ -6,7 +6,7 @@ CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
 	-DSTM32F767xx -DUSE_HAL_DRIVER -DAMS_HOST_TEST=1 \
 	-I. \
 	-I$(AMS_ROOT)/host_tests/include \
-	-I$(AMS_ROOT) \
+	-I$(AMS_ROOT) -I$(AMS_ROOT)/.. \
 	-I$(AMS_ROOT)/board/Core/Inc \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \

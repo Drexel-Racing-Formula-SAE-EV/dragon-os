@@ -3,6 +3,7 @@
 #include "config/ams_build_profile.h"
 
 #include "logic/estimator/ams_estimator_lut.h"
+#include "platform/lib/num.h"
 
 #include <float.h>
 #include <math.h>
@@ -39,19 +40,6 @@ typedef struct
     uint32_t steps;
 } ams_sop_feasibility_t;
 
-static float clampf_local(float value, float lower, float upper)
-{
-    if(value < lower)
-    {
-        return lower;
-    }
-    if(value > upper)
-    {
-        return upper;
-    }
-    return value;
-}
-
 static float minf_local(float a, float b)
 {
     return (a < b) ? a : b;
@@ -70,12 +58,6 @@ static bool finite_positive(float value)
 static bool finite_nonnegative(float value)
 {
     return isfinite(value) && (value >= 0.0f);
-}
-
-static uint32_t saturating_add_u32(uint32_t value, uint32_t increment)
-{
-    return ((UINT32_MAX - value) < increment) ? UINT32_MAX :
-                                                   (value + increment);
 }
 
 static void result_make_zero(ams_sop_result_t *result)
@@ -490,8 +472,8 @@ static bool initialize_model(const ams_sop_input_t *input,
         ams_sop_model_segment_t *out = &model[segment];
         memset(out, 0, sizeof(*out));
 
-        const float lut_temp_c = clampf_local(in->core_temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
-        const float lut_soc = clampf_local(in->soc, 0.0f, 1.0f);
+        const float lut_temp_c = clampf(in->core_temp_c, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+        const float lut_soc = clampf(in->soc, 0.0f, 1.0f);
         const float inv_c1 = ams_p42a_inv_c1(lut_soc, lut_temp_c);
         const float neg_inv_tau1 =
             ams_p42a_neg_inv_tau1(lut_soc, lut_temp_c);
@@ -526,15 +508,15 @@ static bool initialize_model(const ams_sop_input_t *input,
         out->capacity_as = cfg->cell_capacity_ah * capacity_soh * 3600.0f;
 
         out->ocv0_v = ams_p42a_ocv_v(lut_soc, lut_temp_c);
-        const float soc_lo = clampf_local(lut_soc - 0.005f, 0.0f, 1.0f);
-        const float soc_hi = clampf_local(lut_soc + 0.005f, 0.0f, 1.0f);
+        const float soc_lo = clampf(lut_soc - 0.005f, 0.0f, 1.0f);
+        const float soc_hi = clampf(lut_soc + 0.005f, 0.0f, 1.0f);
         const float soc_span = soc_hi - soc_lo;
         out->docv_dsoc_v = (soc_span > 1.0e-6f) ?
             (ams_p42a_ocv_v(soc_hi, lut_temp_c) -
              ams_p42a_ocv_v(soc_lo, lut_temp_c)) / soc_span : 0.0f;
 
-        const float temp_lo = clampf_local(lut_temp_c - 1.0f, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
-        const float temp_hi = clampf_local(lut_temp_c + 1.0f, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+        const float temp_lo = clampf(lut_temp_c - 1.0f, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
+        const float temp_hi = clampf(lut_temp_c + 1.0f, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);
         const float temp_span = temp_hi - temp_lo;
         out->docv_dtemp_v_per_c = (temp_span > 1.0e-6f) ?
             (ams_p42a_ocv_v(lut_soc, temp_hi) -
@@ -824,7 +806,7 @@ static ams_sop_feasibility_t check_current(
         }
 
         result.extrema.pack_voltage_v = pack_voltage_v;
-        result.steps = saturating_add_u32(result.steps, 1u);
+        result.steps = sat_add_u32(result.steps, 1u);
         elapsed_s += dt_s;
     }
 
@@ -846,7 +828,7 @@ static float hot_core_fraction(const ams_sop_config_t *cfg,
     {
         if(model[i].core_temp_c > model[*segment].core_temp_c) *segment = i;
     }
-    return clampf_local((zero_c - model[*segment].core_temp_c) /
+    return clampf((zero_c - model[*segment].core_temp_c) /
                         AMS_SOP_HOT_RAMP_C, 0.0f, 1.0f);
 }
 
@@ -866,8 +848,8 @@ static float solve_direction(const ams_sop_input_t *input,
                                                 0.0f,
                                                 discharge,
                                                 horizon_s);
-    *evaluations = saturating_add_u32(*evaluations, 1u);
-    *steps = saturating_add_u32(*steps, zero.steps);
+    *evaluations = sat_add_u32(*evaluations, 1u);
+    *steps = sat_add_u32(*steps, zero.steps);
     if(zero.feasible == 0u)
     {
         *limiting = zero;
@@ -878,8 +860,8 @@ static float solve_direction(const ams_sop_input_t *input,
         input, cfg, model, discharge ? current_cap_a : -current_cap_a,
         discharge,
         horizon_s);
-    *evaluations = saturating_add_u32(*evaluations, 1u);
-    *steps = saturating_add_u32(*steps, at_cap.steps);
+    *evaluations = sat_add_u32(*evaluations, 1u);
+    *steps = sat_add_u32(*steps, at_cap.steps);
     if(at_cap.feasible != 0u)
     {
         at_cap.binding = AMS_SOP_BIND_CURRENT_PATH;
@@ -898,8 +880,8 @@ static float solve_direction(const ams_sop_input_t *input,
             input, cfg, model, discharge ? candidate_a : -candidate_a,
             discharge,
             horizon_s);
-        *evaluations = saturating_add_u32(*evaluations, 1u);
-        *steps = saturating_add_u32(*steps, candidate.steps);
+        *evaluations = sat_add_u32(*evaluations, 1u);
+        *steps = sat_add_u32(*steps, candidate.steps);
         if(candidate.feasible != 0u)
         {
             lower_a = candidate_a;
@@ -1029,11 +1011,11 @@ ams_sop_status_t ams_sop_solve(const ams_sop_input_t *input,
         ams_sop_feasibility_t charge_final = check_current(
             input, cfg, model, -charge_magnitude_a, false,
             cfg->horizons_s[h]);
-        result->feasibility_evaluations = saturating_add_u32(
+        result->feasibility_evaluations = sat_add_u32(
             result->feasibility_evaluations, 2u);
-        result->prediction_steps = saturating_add_u32(
+        result->prediction_steps = sat_add_u32(
             result->prediction_steps,
-            saturating_add_u32(discharge_final.steps, charge_final.steps));
+            sat_add_u32(discharge_final.steps, charge_final.steps));
         const bool discharge_zero_infeasible =
             (discharge_a <= 1.0e-4f) &&
             (discharge_limit.feasible == 0u);
@@ -1093,9 +1075,9 @@ ams_sop_status_t ams_sop_solve(const ams_sop_input_t *input,
             const ams_sop_feasibility_t clipped = check_current(
                 input, cfg, model, result->model_discharge_current_a[h], true,
                 cfg->horizons_s[h]);
-            result->feasibility_evaluations = saturating_add_u32(
+            result->feasibility_evaluations = sat_add_u32(
                 result->feasibility_evaluations, 1u);
-            result->prediction_steps = saturating_add_u32(
+            result->prediction_steps = sat_add_u32(
                 result->prediction_steps, clipped.steps);
             if(clipped.feasible == 0u)
             {
@@ -1121,9 +1103,9 @@ ams_sop_status_t ams_sop_solve(const ams_sop_input_t *input,
             const ams_sop_feasibility_t clipped = check_current(
                 input, cfg, model, result->model_charge_current_a[h], false,
                 cfg->horizons_s[h]);
-            result->feasibility_evaluations = saturating_add_u32(
+            result->feasibility_evaluations = sat_add_u32(
                 result->feasibility_evaluations, 1u);
-            result->prediction_steps = saturating_add_u32(
+            result->prediction_steps = sat_add_u32(
                 result->prediction_steps, clipped.steps);
             if(clipped.feasible == 0u)
             {
@@ -1219,7 +1201,7 @@ static float discharge_recovery_rate(const ams_sop_config_t *cfg,
         *reason_flags |= AMS_SOP_REASON_RECOVERY_CURRENT_PATH;
         if((context != NULL) && (context->fuse_state_valid != 0u))
         {
-            const float headroom = clampf_local(
+            const float headroom = clampf(
                 1.0f - context->fuse_utilization, 0.0f, 1.0f);
             return cfg->discharge_current_path_recovery_a_per_s * headroom;
         }

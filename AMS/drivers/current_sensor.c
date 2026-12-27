@@ -11,6 +11,8 @@
 #include "config/ams_build_profile.h"
 #include "platform/health/chip_supply.h"
 #include "drivers/current_stream.h"
+#include "platform/lib/crc.h"
+#include "platform/lib/num.h"
 #include <math.h>
 
 #define CURRENT_ADC_NOMINAL_VREF_V              3.3f
@@ -88,33 +90,6 @@ static bool finite_in_range(float value, float min_value, float max_value)
     return isfinite(value) && (value >= min_value) && (value <= max_value);
 }
 
-static uint32_t current_cal_crc32_byte(uint32_t crc, uint8_t value)
-{
-    crc ^= value;
-    for(uint8_t bit = 0u; bit < 8u; bit++)
-    {
-        uint32_t mask = 0u - (crc & 1u);
-        crc = (crc >> 1u) ^ (0xEDB88320u & mask);
-    }
-    return crc;
-}
-
-static uint32_t current_cal_crc32_u16(uint32_t crc, uint16_t value)
-{
-    crc = current_cal_crc32_byte(crc, (uint8_t)(value & 0xFFu));
-    return current_cal_crc32_byte(crc, (uint8_t)(value >> 8u));
-}
-
-static uint32_t current_cal_crc32_u32(uint32_t crc, uint32_t value)
-{
-    for(uint8_t byte = 0u; byte < 4u; byte++)
-    {
-        crc = current_cal_crc32_byte(
-            crc, (uint8_t)(value >> (8u * byte)));
-    }
-    return crc;
-}
-
 static uint32_t current_cal_record_crc(
     const current_sensor_calibration_record_t *record)
 {
@@ -123,24 +98,21 @@ static uint32_t current_cal_record_crc(
         return 0u;
     }
 
-    uint32_t crc = UINT32_MAX;
-    crc = current_cal_crc32_u32(crc, record->magic);
-    crc = current_cal_crc32_u16(crc, record->schema);
-    crc = current_cal_crc32_u16(crc, record->size);
-    crc = current_cal_crc32_u32(crc, record->calibration_id);
-    crc = current_cal_crc32_u32(crc, record->capture_time_s);
-    crc = current_cal_crc32_u32(crc,
-                                (uint32_t)record->zero_offset_50a_mA);
-    crc = current_cal_crc32_u32(crc,
-                                (uint32_t)record->zero_offset_800a_mA);
-    crc = current_cal_crc32_u32(crc, record->adc_vref_uV);
-    crc = current_cal_crc32_u32(crc, record->sensor_supply_uV);
-    crc = current_cal_crc32_u16(
-        crc, (uint16_t)record->calibration_temp_deci_c);
-    crc = current_cal_crc32_u16(crc, record->uncertainty_50a_mA);
-    crc = current_cal_crc32_u16(crc, record->uncertainty_800a_mA);
-    crc = current_cal_crc32_u16(crc, record->reserved);
-    return ~crc;
+    uint32_t crc = 0u;
+    crc = crc32_u32(crc, record->magic);
+    crc = crc32_u16(crc, record->schema);
+    crc = crc32_u16(crc, record->size);
+    crc = crc32_u32(crc, record->calibration_id);
+    crc = crc32_u32(crc, record->capture_time_s);
+    crc = crc32_u32(crc, (uint32_t)record->zero_offset_50a_mA);
+    crc = crc32_u32(crc, (uint32_t)record->zero_offset_800a_mA);
+    crc = crc32_u32(crc, record->adc_vref_uV);
+    crc = crc32_u32(crc, record->sensor_supply_uV);
+    crc = crc32_u16(crc, (uint16_t)record->calibration_temp_deci_c);
+    crc = crc32_u16(crc, record->uncertainty_50a_mA);
+    crc = crc32_u16(crc, record->uncertainty_800a_mA);
+    crc = crc32_u16(crc, record->reserved);
+    return crc;
 }
 
 static void current_sensor_clear_calibration_provenance(current_sensor_t *dev)
@@ -731,10 +703,7 @@ bool current_sensor_zero_calibrate(current_sensor_t *dev)
     dev->zero_offset_50a = offset_50a;
     dev->zero_offset_800a = offset_800a;
     dev->zero_calibrated = true;
-    if(dev->zero_cal_count != UINT32_MAX)
-    {
-        dev->zero_cal_count++;
-    }
+    sat_count(&dev->zero_cal_count);
     current_sensor_clear_calibration_provenance(dev);
     current_sensor_mark_calibration_changed(dev);
     return true;
@@ -937,10 +906,7 @@ bool current_sensor_calibration_apply(
     dev->calibration_temp_deci_c = record->calibration_temp_deci_c;
     dev->calibration_uncertainty_50a_mA = record->uncertainty_50a_mA;
     dev->calibration_uncertainty_800a_mA = record->uncertainty_800a_mA;
-    if(dev->calibration_restore_count != UINT32_MAX)
-    {
-        dev->calibration_restore_count++;
-    }
+    sat_count(&dev->calibration_restore_count);
     current_sensor_mark_calibration_changed(dev);
     return true;
 }
@@ -1286,7 +1252,7 @@ bool current_sensor_read_adc(current_sensor_t *dev)
        (chip_supply_get().valid || (waited >= CURRENT_STREAM_WAIT_READS)))
     {
         current_stream_start(dev->channel_high, dev->channel_low);
-        if(dev->stream_starts != UINT32_MAX) dev->stream_starts++;
+        sat_count(&dev->stream_starts);
     }
     return ok;
 }

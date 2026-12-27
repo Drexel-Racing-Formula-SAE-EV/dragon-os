@@ -12,6 +12,7 @@
 
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "drivers/cell_monitor/adbms6830_internal.h"
+#include "platform/lib/num.h"
 
 /* Read status registers */
 static uint8_t RDSTATA[2]       = { 0x00, 0x30 };
@@ -680,7 +681,7 @@ static cell_result_t adbms6830_refresh_diagnostics_internal(adbms6830_driver_t *
         return CELL_ERROR;
     }
 
-    adbms6830_increment_u32_sat(&dev->health.diagnostic_refresh_count);
+    sat_count(&dev->health.diagnostic_refresh_count);
     for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
     {
         dev->diag[ic].stata_valid = false;
@@ -810,7 +811,7 @@ cell_result_t adbms6830_establish_diagnostic_baseline(adbms6830_driver_t *dev)
         return CELL_ERROR;
     }
 
-    adbms6830_increment_u32_sat(&dev->health.startup_baseline_count);
+    sat_count(&dev->health.startup_baseline_count);
     dev->health.startup_baseline_passed = false;
 
     /* Status C/D flags power up asserted.  Clear both the general latched
@@ -1008,7 +1009,7 @@ cell_result_t adbms6830_run_cell_adc_self_test(adbms6830_driver_t *dev)
         return CELL_ERROR;
     }
 
-    adbms6830_increment_u32_sat(&dev->health.cell_adc_self_test_count);
+    sat_count(&dev->health.cell_adc_self_test_count);
     if(dev->spi_debug.enabled)
     {
         dev->spi_debug.last_op = ADBMS6830_SPI_OP_CELL_ADC_SELF_TEST;
@@ -1212,15 +1213,15 @@ static cell_result_t adbms6830_run_open_wire_phase(
     dev->health.open_wire_last_path = path;
     if(baseline_phase)
     {
-        adbms6830_increment_u32_sat(&dev->health.open_wire_baseline_count);
+        sat_count(&dev->health.open_wire_baseline_count);
     }
     else if(odd_channels)
     {
-        adbms6830_increment_u32_sat(&dev->health.open_wire_odd_count);
+        sat_count(&dev->health.open_wire_odd_count);
     }
     else
     {
-        adbms6830_increment_u32_sat(&dev->health.open_wire_even_count);
+        sat_count(&dev->health.open_wire_even_count);
     }
 
     for(uint8_t ic = 0u; ic < (uint8_t)dev->num_ics; ic++)
@@ -1550,14 +1551,14 @@ cell_result_t adbms6830_run_open_wire_diagnostic_path(
         return CELL_ERROR;
     }
 
-    adbms6830_increment_u32_sat(&dev->health.open_wire_full_count);
+    sat_count(&dev->health.open_wire_full_count);
     if(path == ADBMS6830_OPEN_WIRE_PATH_C)
     {
-        adbms6830_increment_u32_sat(&dev->health.open_wire_c_full_count);
+        sat_count(&dev->health.open_wire_c_full_count);
     }
     else
     {
-        adbms6830_increment_u32_sat(&dev->health.open_wire_s_full_count);
+        sat_count(&dev->health.open_wire_s_full_count);
     }
 
     baseline_status = adbms6830_run_open_wire_phase(dev,
@@ -1902,7 +1903,7 @@ cell_result_t adbms6830_run_startup_post(adbms6830_driver_t *dev)
     memset(&dev->post, 0, sizeof(dev->post));
     dev->post.run_count = prior_run_count;
     dev->post.fail_count = prior_fail_count;
-    adbms6830_increment_u32_sat(&dev->post.run_count);
+    sat_count(&dev->post.run_count);
 
     /* One bounded retry is permitted. Every attempt starts from and restores
      * the exact production configuration; there is no unbounded startup loop. */
@@ -1939,7 +1940,7 @@ cell_result_t adbms6830_run_startup_post(adbms6830_driver_t *dev)
     dev->post.stage = dev->post.passed ? ADBMS6830_POST_PASS : ADBMS6830_POST_FAIL;
     if(!dev->post.passed)
     {
-        adbms6830_increment_u32_sat(&dev->post.fail_count);
+        sat_count(&dev->post.fail_count);
     }
     return status;
 }
@@ -1983,7 +1984,7 @@ cell_result_t adbms6830_run_s_periodic_diagnostic(adbms6830_driver_t *dev)
         return CELL_ERROR;
     }
 
-    adbms6830_increment_u32_sat(&dev->health.s_periodic_diag_count);
+    sat_count(&dev->health.s_periodic_diag_count);
 
     /* Synchronize S to the already-running C average and let the silicon run
      * its C/S comparison. Discharge is inhibited during this diagnostic. */
@@ -2034,7 +2035,7 @@ cell_result_t adbms6830_run_s_periodic_diagnostic(adbms6830_driver_t *dev)
 
     if(status != CELL_OK)
     {
-        adbms6830_increment_u32_sat(&dev->health.s_periodic_diag_fail_count);
+        sat_count(&dev->health.s_periodic_diag_fail_count);
     }
     return status;
 }

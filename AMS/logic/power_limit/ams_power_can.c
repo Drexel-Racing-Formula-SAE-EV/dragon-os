@@ -1,4 +1,5 @@
 #include "logic/power_limit/ams_power_can.h"
+#include "platform/lib/crc.h"
 
 #include <math.h>
 #include <string.h>
@@ -99,29 +100,7 @@ static uint8_t encode_flags(const ams_power_can_snapshot_t *snapshot,
 
 uint8_t ams_power_can_crc8(uint16_t can_id, const uint8_t payload[7])
 {
-    if(payload == NULL)
-    {
-        return 0u;
-    }
-
-    /* CRC-8/SAE-J1850: poly 0x1D, init/xorout 0xFF. Include the 11-bit ID so
-     * a valid payload cannot be accepted under the wrong power-frame ID. */
-    uint8_t bytes[9];
-    bytes[0] = (uint8_t)(can_id >> 8u);
-    bytes[1] = (uint8_t)can_id;
-    memcpy(&bytes[2], payload, 7u);
-    uint8_t crc = 0xFFu;
-    for(uint8_t i = 0u; i < sizeof(bytes); i++)
-    {
-        crc ^= bytes[i];
-        for(uint8_t bit = 0u; bit < 8u; bit++)
-        {
-            crc = ((crc & 0x80u) != 0u) ?
-                (uint8_t)((crc << 1u) ^ 0x1Du) :
-                (uint8_t)(crc << 1u);
-        }
-    }
-    return (uint8_t)(crc ^ 0xFFu);
+    return (payload == NULL) ? 0u : crc8_j1850_frame(can_id, payload, 7u);
 }
 
 bool ams_power_can_frame_valid(uint16_t can_id, const uint8_t payload[8])

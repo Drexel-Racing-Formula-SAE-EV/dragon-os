@@ -7,6 +7,7 @@
 
 #include "FreeRTOS.h"
 #include "task.h"
+#include "platform/lib/num.h"
 
 #include <float.h>
 #include <math.h>
@@ -20,11 +21,6 @@ _Static_assert(sizeof(ams_measurement_snapshot_t) <= 2048u,
                "measurement snapshot exceeded reviewed RAM ceiling");
 _Static_assert(sizeof(ams_measurement_store_t) <= 4096u,
                "measurement store exceeded reviewed RAM ceiling");
-
-static uint32_t saturating_increment_u32(uint32_t value)
-{
-    return (value == UINT32_MAX) ? UINT32_MAX : (value + 1u);
-}
 
 static uint32_t sequence_increment_u32(uint32_t value)
 {
@@ -40,9 +36,9 @@ static void current_record_invalid(ams_current_window_accumulator_t *acc)
     }
 
     acc->active.invalid_sample_count =
-        saturating_increment_u32(acc->active.invalid_sample_count);
+        sat_add_u32(acc->active.invalid_sample_count, 1u);
     acc->total_invalid_sample_count =
-        saturating_increment_u32(acc->total_invalid_sample_count);
+        sat_add_u32(acc->total_invalid_sample_count, 1u);
 }
 
 static bool current_value_valid(float current_A)
@@ -232,7 +228,7 @@ void ams_current_window_update(ams_current_window_accumulator_t *acc,
         }
     }
 
-    acc->active.sample_count = saturating_increment_u32(acc->active.sample_count);
+    acc->active.sample_count = sat_add_u32(acc->active.sample_count, 1u);
     acc->active.end_tick = now;
     acc->active.latest_sample_tick = now;
     acc->active.latest_A = current_A;
@@ -421,7 +417,7 @@ ams_measurement_snapshot_t *ams_measurement_store_begin_write(
     else
     {
         store->publication_drop_count =
-            saturating_increment_u32(store->publication_drop_count);
+            sat_add_u32(store->publication_drop_count, 1u);
     }
     taskEXIT_CRITICAL();
 

@@ -21,6 +21,7 @@
 #include "app/tasks/estimator_task.h"
 #include "app/diagnostics/ams_rtos_diag.h"
 #include "task.h"
+#include "platform/lib/num.h"
 #include <string.h>
 
 app_data_t app = {0};
@@ -194,10 +195,7 @@ void ams_adbms_transition_state(app_data_t *data,
     data->adbms_lifecycle_state = next;
     data->adbms_lifecycle_reason = reason;
     data->adbms_lifecycle_last_transition_tick = now;
-    if(data->adbms_lifecycle_transition_count != UINT32_MAX)
-    {
-        data->adbms_lifecycle_transition_count++;
-    }
+    sat_count(&data->adbms_lifecycle_transition_count);
     active_mask = data->adbms_fault_active_mask;
     taskEXIT_CRITICAL();
 
@@ -254,10 +252,7 @@ void ams_heartbeat_kick(app_data_t *data, ams_heartbeat_id_t id, uint32_t now)
         }
     }
 	data->heartbeat.last_tick[id] = now;
-	if(data->heartbeat.count[id] != UINT32_MAX)
-	{
-		data->heartbeat.count[id]++;
-	}
+	sat_count(&data->heartbeat.count[id]);
 	data->heartbeat.seen_mask |= AMS_HEARTBEAT_BIT(id);
 	data->heartbeat.seen_mask &= (uint16_t)((1u << (uint16_t)AMS_HEARTBEAT_COUNT) - 1u);
 	data->heartbeat_seen_mask = data->heartbeat.seen_mask;
@@ -339,10 +334,7 @@ static bool adbms_spi_acquire(uint32_t timeout_ticks, bool cli_request)
 		if(cli_request)
 		{
 			taskENTER_CRITICAL();
-			if(app.adbms_spi_cli_busy_count != UINT32_MAX)
-			{
-				app.adbms_spi_cli_busy_count++;
-			}
+			sat_count(&app.adbms_spi_cli_busy_count);
 			taskEXIT_CRITICAL();
 			return false;
 		}
@@ -352,17 +344,11 @@ static bool adbms_spi_acquire(uint32_t timeout_ticks, bool cli_request)
 	acquired_tick = osKernelGetTickCount();
 	current_owner = xTaskGetCurrentTaskHandle();
 	taskENTER_CRITICAL();
-	if(app.adbms_spi_lock_acquire_count != UINT32_MAX)
-	{
-		app.adbms_spi_lock_acquire_count++;
-	}
+	sat_count(&app.adbms_spi_lock_acquire_count);
 	uint32_t wait_ticks = (uint32_t)(acquired_tick - wait_start);
 	if(wait_ticks != 0u)
 	{
-		if(app.adbms_spi_lock_contention_count != UINT32_MAX)
-		{
-			app.adbms_spi_lock_contention_count++;
-		}
+		sat_count(&app.adbms_spi_lock_contention_count);
 		if(wait_ticks > app.adbms_spi_lock_max_wait_ticks)
 		{
 			app.adbms_spi_lock_max_wait_ticks = wait_ticks;
@@ -384,10 +370,7 @@ static bool adbms_spi_acquire(uint32_t timeout_ticks, bool cli_request)
 	}
 	else
 	{
-		if(app.adbms_spi_lock_violation_count != UINT32_MAX)
-		{
-			app.adbms_spi_lock_violation_count++;
-		}
+		sat_count(&app.adbms_spi_lock_violation_count);
 		taskEXIT_CRITICAL();
 		adbms_spi_lock_panic(AMS_PANIC_MUTEX_ACQUIRE_FAILED);
 	}
@@ -425,10 +408,7 @@ void adbms_spi_unlock(void)
 	taskENTER_CRITICAL();
 	if((adbms_spi_lock_depth == 0u) || (adbms_spi_owner != current_owner))
 	{
-		if(app.adbms_spi_lock_violation_count != UINT32_MAX)
-		{
-			app.adbms_spi_lock_violation_count++;
-		}
+		sat_count(&app.adbms_spi_lock_violation_count);
 		taskEXIT_CRITICAL();
 		adbms_spi_lock_panic(AMS_PANIC_MUTEX_RELEASE_FAILED);
 	}
@@ -966,10 +946,7 @@ void set_bms(bool state)
      * ASIC balance-mute path is requested as well. */
     if(state)
     {
-        if(app.bms_output_block_count != UINT32_MAX)
-        {
-            app.bms_output_block_count++;
-        }
+        sat_count(&app.bms_output_block_count);
         app.bms_output_inhibit = true;
         state = false;
     }
@@ -991,10 +968,7 @@ void set_bms(bool state)
         if(!app.adbms_urgent_mute_requested)
         {
             app.adbms_urgent_mute_requested = true;
-            if(app.adbms_urgent_mute_request_count != UINT32_MAX)
-            {
-                app.adbms_urgent_mute_request_count++;
-            }
+            sat_count(&app.adbms_urgent_mute_request_count);
         }
         if(previous || app.adbms_balance_active)
         {

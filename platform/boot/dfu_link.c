@@ -35,7 +35,7 @@ bool dfu_link_feed(dfu_link_rx_t *rx, uint8_t byte)
             {
                 return false;
             }
-            if(dfu_crc32(0u, &rx->buffer[1], length + 2u) == dfu_get32(&rx->buffer[3u + length]))
+            if(crc32_zlib(0u, &rx->buffer[1], length + 2u) == dfu_get32(&rx->buffer[3u + length]))
             {
                 return true;
             }
@@ -51,6 +51,6 @@ size_t dfu_link_pack(uint8_t *out, uint8_t type, const void *payload, uint8_t le
     out[1] = type;
     out[2] = length;
     memcpy(&out[3], payload, length);
-    dfu_put32(&out[3u + length], dfu_crc32(0u, &out[1], (size_t)length + 2u));
+    dfu_put32(&out[3u + length], crc32_zlib(0u, &out[1], (size_t)length + 2u));
     return (size_t)length + DFU_LINK_OVERHEAD;
 }

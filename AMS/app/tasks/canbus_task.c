@@ -18,6 +18,7 @@
 #include "app/app.h"
 #include "app/can/can_frames_internal.h"
 #include "app/values_table.h"
+#include "platform/lib/num.h"
 
 void canbus_task_fn(void *arg);
 
@@ -51,7 +52,7 @@ static void canbus_record_task_tx_status(app_data_t *data, HAL_StatusTypeDef ret
          * the application-side failure without recreating the old misleading
          * "CAN timeout" diagnostic. */
         data->canbus_fault = true;
-        canbus_saturating_increment(&data->can_error_count);
+        sat_count(&data->can_error_count);
         data->can_last_error_tick = now;
     }
     else if(!data->can_busoff_fault &&
@@ -114,10 +115,10 @@ static void canbus_wait_next_period(app_data_t *data, uint32_t entry_tick, TickT
         {
             data->can_task_max_duration_ms = duration_ms;
         }
-        canbus_saturating_increment(&data->can_task_cycle_count);
+        sat_count(&data->can_task_cycle_count);
         if(duration_ms > CAN_ECU_FAST_PERIOD_MS)
         {
-            canbus_saturating_increment(&data->can_task_deadline_miss_count);
+            sat_count(&data->can_task_deadline_miss_count);
         }
     }
 
@@ -177,7 +178,7 @@ static void canbus_update_authority_from_wire_completion(
     {
         if(data->can_authority_ready)
         {
-            canbus_saturating_increment(&canbus->tx_authority_expiry_count);
+            sat_count(&canbus->tx_authority_expiry_count);
         }
         /* An expired completed generation requires a newer complete set.
          * Keep the independent bus-off hard deadline and startup policy. */
@@ -364,8 +365,8 @@ void canbus_task_fn(void *arg)
                 ccs->disable_reason_mask |=
                     CHARGER_DISABLE_REASON_STATE_EXIT |
                     CHARGER_DISABLE_REASON_TX_FAIL;
-                canbus_saturating_increment(&ccs->tx_fail_count);
-                canbus_saturating_increment(&ccs->shutdown_tx_fail_count);
+                sat_count(&ccs->tx_fail_count);
+                sat_count(&ccs->shutdown_tx_fail_count);
                 data->charger_fault = true;
             }
             else

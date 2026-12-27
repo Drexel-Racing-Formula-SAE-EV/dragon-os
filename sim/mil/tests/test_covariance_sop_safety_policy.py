@@ -22,7 +22,7 @@ checks = [
     ('covariance_joseph_update' in ekf and 'covariance_positive_semidefinite' in ekf and
      'AMS_EKF_FAULT_COVARIANCE' in hdr,
      'production full-covariance update/fail-closed guard is missing'),
-    ('clampf_local(t_surf_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);' in ekf and
+    ('clampf(t_surf_C, AMS_P42A_TEMP_MIN_C, AMS_P42A_TEMP_MAX_C);' in ekf and
      'covariance_sanitize(ekf, p_post, uncertainty_temp_C, false)' in ekf,
      'confidence floors no longer respond to measured surface temperature'),
     ('result.P_full=nan(N,S,3,3);' in wrapper and
