@@ -3,6 +3,7 @@
  * Author: Mahad Faisal* (2026)
  */
 #include "platform/hw/pulse_in.h"
+#include "platform/lib/num.h"
 
 #include <stdatomic.h>
 #include <stddef.h>
@@ -34,7 +35,7 @@ bool pulse_in_isr(pulse_in_t *pulse, const TIM_HandleTypeDef *timer, uint32_t no
     pulse->period = HAL_TIM_ReadCapturedValue(pulse->pin->timer, pulse->pin->period_channel);
     pulse->high = HAL_TIM_ReadCapturedValue(pulse->pin->timer, pulse->pin->high_channel);
     pulse->when_ms = now_ms;
-    if(pulse->captures != UINT32_MAX) pulse->captures++;
+    sat_count_volatile(&pulse->captures);
     KEEP_ORDER();
     pulse->sequence = odd + 1u;
     return true;

@@ -41,6 +41,7 @@ void cli_device_init(cli_device_t *dev, UART_HandleTypeDef *huart)
     }
     memset(dev, 0, sizeof(*dev));
     dev->huart = huart;
+    cli_queues_init(dev);
 }
 
 HAL_StatusTypeDef cli_uart_start_rx(cli_device_t *dev)

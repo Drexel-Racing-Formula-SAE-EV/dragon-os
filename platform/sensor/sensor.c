@@ -8,10 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static float limit(float value, float lowest, float highest)
-{
-    return (value < lowest) ? lowest : ((value > highest) ? highest : value);
-}
+#include "platform/lib/num.h"
 
 static float scale(const sensor_scale_t *s, float count)
 {
@@ -19,10 +16,10 @@ static float scale(const sensor_scale_t *s, float count)
     {
     case SENSOR_KIND_LINE:
         if(s->a == s->b) return s->c;
-        return limit(s->c + (((count - s->a) * (s->d - s->c)) / (s->b - s->a)),
+        return clampf(s->c + (((count - s->a) * (s->d - s->c)) / (s->b - s->a)),
                      fminf(s->c, s->d), fmaxf(s->c, s->d));
     case SENSOR_KIND_VOLTS:
-        return limit(s->c * ((((count * 3.3f) / 4095.0f) * s->a) - s->b), 0.0f, s->d);
+        return clampf(s->c * ((((count * 3.3f) / 4095.0f) * s->a) - s->b), 0.0f, s->d);
     case SENSOR_KIND_THERMISTOR:
     {
         const float log_r = logf(s->a * count / (4095.0f - count));

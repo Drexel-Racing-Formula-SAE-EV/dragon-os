@@ -189,7 +189,7 @@ osStatus_t osDelay(uint32_t ms)
 {
     tick += ms;
     random_frames(rnd(rnd(20u) == 0u ? 20000u : 20u));
-    app.board.cli.msg_pending = rnd(100u) == 0u;
+    app.board.cli.rx.count = (rnd(100u) == 0u) ? 1u : 0u;
     return osOK;
 }
 
@@ -221,7 +221,7 @@ int main(int argc, char **argv)
         ecu_values_answer(canbus, tick, rnd(4u) != 0u);
         if(rnd(500u) == 0u)
         {
-            app.board.cli.msg_pending = false;
+            app.board.cli.rx.count = 0u;
             (void)ecu_ams_cli(&app.board.cli, "why");
             char text[128];
             (void)ecu_ams_fw_text(text, sizeof(text), NULL);

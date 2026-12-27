@@ -132,6 +132,12 @@ static inline bool cli_urgent_line(cli_lines_t *in, const char *line)
     cli_lines_clear(in);
     return true;
 }
+static inline void cli_queues_init(cli_device_t *d)
+{
+    cli_lines_init(&d->rx,d->line,&d->rx_queue[0][0],CLI_LINESZ,CLI_RX_QUEUE_DEPTH);
+    d->rx.urgent=cli_urgent_line;
+    cli_ring_init(&d->tx,d->tx_queue,CLI_TX_QUEUE_BYTES,64u);
+}
 static inline void cli_rx_byte(cli_device_t *d, uint8_t c) { cli_lines_byte(&d->rx,c); }
 static inline bool cli_take_line(cli_device_t *d, char out[CLI_LINESZ])
 {

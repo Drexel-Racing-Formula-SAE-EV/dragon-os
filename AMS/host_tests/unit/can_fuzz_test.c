@@ -67,6 +67,7 @@ static uint32_t restarts;
 #include "app/update/can_dfu_app.c"
 #undef enter_bootloader
 #undef can_dfu_app_on_frame_isr
+void dfu_app_enter_bootloader(void) {}
 void can_dfu_app_on_frame_isr(const uint8_t d[8])
 {
     if((d[0] == DFU_CMD_RESCUE) && (d[1] == 'D') && (d[2] == 'F') && (d[3] == 'U') && (d[4] == DFU_BOARD_AMS))

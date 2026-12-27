@@ -114,9 +114,7 @@ void cli_device_init(cli_device_t *dev, UART_HandleTypeDef *huart)
     }
 
     memset(dev,0,sizeof(*dev));dev->huart=huart;
-    cli_lines_init(&dev->rx,dev->line,&dev->rx_queue[0][0],CLI_LINESZ,CLI_RX_QUEUE_DEPTH);
-    dev->rx.urgent=cli_urgent_line;
-    cli_ring_init(&dev->tx,dev->tx_queue,CLI_TX_QUEUE_BYTES,64u);
+    cli_queues_init(dev);
     dev->ret = HAL_OK;
     dev->report_buffer = NULL;
     dev->report_capacity = 0u;
