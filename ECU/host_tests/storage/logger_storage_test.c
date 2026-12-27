@@ -101,7 +101,7 @@ void ecu_crash_calls_text(const crash_calls_t *c, char *out, size_t size)
                    (unsigned long)c->address[c->count - 1u]);
 }
 
-host_can_t host_can1 = { .ESR = (3u << 24u) | (17u << 16u) };
+can_bus_errors_t can_bus_errors(void) { return (can_bus_errors_t){ .sending = 17u, .receiving = 3u }; }
 uint32_t SystemCoreClock = 216000000u;
 TaskHandle_t xTaskGetIdleTaskHandle(void) { return NULL; }
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task) { (void)task; return 77u; }

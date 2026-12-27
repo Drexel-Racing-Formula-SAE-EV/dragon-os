@@ -160,13 +160,7 @@ can_state_t can_state(void)
 }
 can_bus_errors_t can_bus_errors(void) { return (can_bus_errors_t){0}; }
 
-static uint8_t fake_take_error_type(void)
-{
-    const bool ack = (fake_can_error & HAL_CAN_ERROR_ACK) != 0u;
-    fake_can_error = 0u;
-    return ack ? 3u : 0u;
-}
-uint8_t can_error_type(void) { return fake_take_error_type(); }
+uint8_t can_error_type(void) { return 0u; }
 
 can_events_t can_events(void)
 {
@@ -174,11 +168,12 @@ can_events_t can_events(void)
         .sent = fake_can_held ? 0u : fake_can_sent,
         .cancelled = fake_can_held ? 0u : fake_can_cancelled,
         .waiting = fake_rx_pending ? 1u : 0u,
+        .overrun = (fake_can_error & HAL_CAN_ERROR_RX_FOV0) != 0u ? 1u : 0u,
         .error = (fake_can_error & HAL_CAN_ERROR_BOF) != 0u,
     };
     fake_can_sent &= (uint8_t)~events.sent;
     fake_can_cancelled &= (uint8_t)~events.cancelled;
-    if(events.error) fake_can_error &= ~HAL_CAN_ERROR_BOF;
+    fake_can_error = HAL_CAN_ERROR_NONE;
     return events;
 }
 bool can_waiting(unsigned fifo) { return (fifo == 0u) && fake_rx_pending; }

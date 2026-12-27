@@ -733,7 +733,7 @@ static void test_stalled_mailbox_abort(void)
     tick++;
     canbus_poll_errors(dev, &app);
     CHECK(dev->tx_phase == CANBUS_TX_SETTLING && dev->tx_stall_count == 1u);
-    CHECK(abort_mask == 1u);
+    CHECK(abort_mask == 7u); /* The poll clears out all three. */
     CHECK(app.canbus_fault && !app.can_authority_ready);
     tick += AMS_CAN_DISCHARGE_BUSOFF_HARD_FAULT_MS;
     canbus_poll_errors(dev, &app);

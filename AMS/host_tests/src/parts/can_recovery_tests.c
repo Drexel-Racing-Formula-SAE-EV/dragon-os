@@ -94,7 +94,7 @@ static void test_can_busoff_sets_fault_and_recovers(void)
     CHECK(app.canbus_fault == true);
     CHECK(app.board.canbus.started == true);
     CHECK(app.board.canbus.notification_active == true);
-    CHECK(app.can_last_error_tick > first_recovery_tick);
+    CHECK(app.can_last_error_tick == first_recovery_tick); /* No new error. */
 
     fake_can_recover_status = HAL_OK;
     fake_tick += 5u;
@@ -127,23 +127,26 @@ static void test_can_busoff_sets_fault_and_recovers(void)
 
     init_fake_app();
     app.board.canbus.initialized = true;
+    app.board.canbus.started = true;
+    app.board.canbus.notification_active = true;
     fake_tick = 5000u;
-    fake_can_error = HAL_CAN_ERROR_ACK;
+    fake_can_error = HAL_CAN_ERROR_RX_FOV0;
+    canbus_irq_handler();
     canbus_poll_errors(&app.board.canbus, &app);
     CHECK(app.canbus_fault == true);
-    CHECK(app.can_error_code == HAL_CAN_ERROR_ACK);
+    CHECK(app.can_error_code == HAL_CAN_ERROR_RX_FOV0);
     CHECK(app.can_error_count == 1u);
     CHECK(app.can_last_error_tick == 5000u);
     CHECK(fake_can_error == HAL_CAN_ERROR_NONE);
 
     /* A second, identical controller error is still a new occurrence. Its
      * event must refresh the soft-fault age even though the error bits did not
-     * change from ACK to a different code. */
+     * change. */
     fake_tick = 5000u + (AMS_CAN_ERROR_SOFT_HOLD_MS / 2u);
-    fake_can_error = HAL_CAN_ERROR_ACK;
+    fake_can_error = HAL_CAN_ERROR_RX_FOV0;
     canbus_irq_handler();
     canbus_poll_errors(&app.board.canbus, &app);
-    CHECK(app.can_error_code == HAL_CAN_ERROR_ACK);
+    CHECK(app.can_error_code == HAL_CAN_ERROR_RX_FOV0);
     CHECK(app.can_error_count == 2u);
     CHECK(app.can_last_error_tick == fake_tick);
     CHECK(fake_can_error == HAL_CAN_ERROR_NONE);

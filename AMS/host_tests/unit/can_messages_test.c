@@ -179,6 +179,7 @@ static void power(void)
 
 int main(void)
 {
+    app.board.canbus.initialized = true;
     for(int i = 0; i < 200000; i++) { tick += 100u; summary(); power(); }
     printf("CAN description: 200000 random messages of each kind from the AMS read back the same\n");
     return 0;
