@@ -356,12 +356,8 @@ static bool cm200_supervisor_retry(ecu_cm200_supervisor_t *s, bool controller_on
     if(fault_now)
     {
         s->fault_seen_tick = now_ms;
-        if(!s->fault)
-        {
-            s->fault = true;
-            s->fault_counted = false;
-            s->fault_tick = now_ms;
-        }
+        if(!s->fault.on) s->fault_counted = false;
+        hold_timer_start(&s->fault, now_ms);
         if(controller_on && !s->fault_counted)
         {
             s->fault_counted = true;
@@ -373,35 +369,30 @@ static bool cm200_supervisor_retry(ecu_cm200_supervisor_t *s, bool controller_on
             s->fault_count++;
         }
     }
-    else if(s->fault && ((uint32_t)(now_ms - s->fault_seen_tick) >= ECU_CM200_FAULT_CLEAR_MS))
+    else if(s->fault.on && ((uint32_t)(now_ms - s->fault_seen_tick) >= ECU_CM200_FAULT_CLEAR_MS))
     {
-        s->fault = false;
+        hold_timer_stop(&s->fault);
     }
-    if(!s->fault && ((uint32_t)(now_ms - s->fault_seen_tick) >= ECU_CM200_FAULT_FORGET_MS))
+    if(!s->fault.on && ((uint32_t)(now_ms - s->fault_seen_tick) >= ECU_CM200_FAULT_FORGET_MS))
     {
         s->fault_count = 0u;
     }
-    s->power_off = s->fault && (s->power_off || !controller_on ||
-        ((uint32_t)(now_ms - s->fault_tick) >= ECU_CM200_FAULT_POWER_OFF_MS));
+    s->power_off = s->fault.on && (s->power_off || !controller_on ||
+        (hold_timer_ms(&s->fault, now_ms) >= ECU_CM200_FAULT_POWER_OFF_MS));
 
     if(!controller_on)
     {
         s->ever_ready = false;
-        s->feedback_lost = false;
+        hold_timer_stop(&s->feedback_lost);
         return true;
     }
     if(feedback_ready)
     {
         s->ever_ready = true;
-        s->feedback_lost = false;
     }
-    else if(s->ever_ready && !s->feedback_lost)
-    {
-        s->feedback_lost = true;
-        s->feedback_lost_tick = now_ms;
-    }
-    return s->fault || !s->ever_ready || (s->feedback_lost &&
-        ((uint32_t)(now_ms - s->feedback_lost_tick) >= ECU_CM200_FEEDBACK_HOLD_MS));
+    const bool lost = hold_timer(&s->feedback_lost, s->ever_ready && !feedback_ready, now_ms,
+                                 ECU_CM200_FEEDBACK_HOLD_MS);
+    return s->fault.on || !s->ever_ready || lost;
 }
 #endif
 
@@ -424,19 +415,14 @@ bool ecu_cm200_supervisor_update(ecu_cm200_supervisor_t *supervisor,
     {
         if(!supervisor->startup_timeout_latched && !supervisor->runtime_fault_latched)
         {
-            supervisor->controller_power_seen = false;
             supervisor->ever_ready = false;
-            supervisor->feedback_lost = false;
-            supervisor->controller_power_tick = now_ms;
+            hold_timer_stop(&supervisor->controller_power);
+            hold_timer_stop(&supervisor->feedback_lost);
         }
         return true;
     }
 
-    if(!supervisor->controller_power_seen)
-    {
-        supervisor->controller_power_seen = true;
-        supervisor->controller_power_tick = now_ms;
-    }
+    hold_timer_start(&supervisor->controller_power, now_ms);
 
     if(immediate_fault)
     {
@@ -445,23 +431,16 @@ bool ecu_cm200_supervisor_update(ecu_cm200_supervisor_t *supervisor,
     else if(feedback_ready)
     {
         supervisor->ever_ready = true;
-        supervisor->feedback_lost = false;
+        hold_timer_stop(&supervisor->feedback_lost);
     }
     else if(supervisor->ever_ready)
     {
-        if(!supervisor->feedback_lost)
-        {
-            supervisor->feedback_lost = true;
-            supervisor->feedback_lost_tick = now_ms;
-        }
-        if((uint32_t)(now_ms - supervisor->feedback_lost_tick) >=
-           ECU_CM200_FEEDBACK_HOLD_MS)
+        if(hold_timer(&supervisor->feedback_lost, true, now_ms, ECU_CM200_FEEDBACK_HOLD_MS))
         {
             supervisor->runtime_fault_latched = true;
         }
     }
-    else if((uint32_t)(now_ms - supervisor->controller_power_tick) >
-            ECU_CM200_STARTUP_GRACE_MS)
+    else if(hold_timer_ms(&supervisor->controller_power, now_ms) > ECU_CM200_STARTUP_GRACE_MS)
     {
         supervisor->startup_timeout_latched = true;
     }
@@ -495,8 +474,7 @@ void ecu_persistent_fault_init(ecu_persistent_fault_t *filter, uint32_t now)
         return;
     }
     filter->tripped = true;
-    filter->active = true;
-    filter->since = now;
+    filter->fault = (hold_timer_t){ .since_ms = now, .on = true };
     filter->clear_since = now;
 }
 
@@ -513,19 +491,14 @@ bool ecu_persistent_fault_update(ecu_persistent_fault_t *filter,
     if(fault_now)
     {
         filter->clear_since = now;
-        if(!filter->active)
-        {
-            filter->active = true;
-            filter->since = now;
-        }
-        if((uint32_t)(now - filter->since) >= persist_ms)
+        if(hold_timer(&filter->fault, true, now, persist_ms))
         {
             filter->tripped = true;
         }
     }
     else if((uint32_t)(now - filter->clear_since) >= recover_ms)
     {
-        filter->active = false;
+        hold_timer_stop(&filter->fault);
         filter->tripped = false;
     }
     return filter->tripped;
@@ -539,7 +512,7 @@ bool ecu_rtd_faulted(ecu_persistent_fault_t *hold, uint32_t faults, bool driving
     }
     if(!driving)
     {
-        hold->active = false;
+        hold_timer_stop(&hold->fault);
         hold->tripped = false;
         hold->clear_since = now;
         return (faults & ECU_FAULTS_BLOCK_START) != 0u;

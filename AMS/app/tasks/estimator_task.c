@@ -15,6 +15,7 @@
 #include "logic/estimator/ams_soc_ekf.h"
 #include "logic/estimator/ams_estimator_lut.h"
 #include "logic/faults/ams_safety.h"
+#include "platform/lib/hold_timer.h"
 #include "platform/lib/num.h"
 
 #include <math.h>
@@ -107,8 +108,7 @@ static void estimator_checkpoint_parked_fuse(const app_data_t *data,
                                              bool new_fuse_sample,
                                              uint32_t now)
 {
-    static uint32_t quiescent_since;
-    static bool quiescent;
+    static hold_timer_t quiescent;
     const ams_power_state_t *power = &data->power_state;
 
     taskENTER_CRITICAL();
@@ -119,16 +119,7 @@ static void estimator_checkpoint_parked_fuse(const app_data_t *data,
         power->fuse_result.effective_current_a <=
             power->fuse_config.quiescent_current_a;
 
-    if(!eligible)
-    {
-        quiescent = false;
-    }
-    else if(!quiescent)
-    {
-        quiescent_since = now;
-        quiescent = true;
-    }
-    else if((now - quiescent_since) >= FUSE_CHECKPOINT_IDLE_MS)
+    if(hold_timer(&quiescent, eligible, now, FUSE_CHECKPOINT_IDLE_MS))
     {
         uint32_t bits;
         memcpy(&bits, &power->fuse.thermal_utilization, sizeof(bits));

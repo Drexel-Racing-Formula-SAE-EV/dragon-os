@@ -12,6 +12,7 @@
 #include "app/tasks/adbms_task.h"
 #include "app/tasks/adbms_task_internal.h"
 #include "app/tasks/adbms_sim.h"
+#include "platform/lib/hold_timer.h"
 #include "platform/lib/num.h"
 #include <math.h>
 #include <string.h>
@@ -504,10 +505,9 @@ static bool after_tick(uint32_t tick, uint32_t reference)
 
 static void adbms_task_restart_chain(app_data_t *data)
 {
-    static bool down;
+    static hold_timer_t down;
     static bool restarted;
     static uint32_t restart_tick;
-    static uint32_t down_since;
     static uint32_t last_try;
     accumulator_t *const acc = &data->acc;
     const uint32_t now = osKernelGetTickCount();
@@ -531,17 +531,12 @@ static void adbms_task_restart_chain(app_data_t *data)
        (acc->smb_transport_ready && !data->adbms_chain_restart_needed && !data->adbms_config_fault &&
         !data->adbms_status_fault && !data->voltage_read_fault))
     {
-        down = false;
+        hold_timer_stop(&down);
         return;
     }
-    if(!down)
-    {
-        down = true;
-        down_since = now;
-        last_try = now - AMS_ADBMS_RESTART_RETRY_MS;
-    }
-    if((!data->adbms_chain_restart_needed &&
-        ((uint32_t)(now - down_since) < AMS_ADBMS_RESTART_AFTER_MS)) ||
+    if(!down.on) last_try = now - AMS_ADBMS_RESTART_RETRY_MS;
+    if((!hold_timer(&down, true, now, AMS_ADBMS_RESTART_AFTER_MS) &&
+        !data->adbms_chain_restart_needed) ||
        ((uint32_t)(now - last_try) < AMS_ADBMS_RESTART_RETRY_MS))
     {
         return;

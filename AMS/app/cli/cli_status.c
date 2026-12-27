@@ -138,7 +138,7 @@ int get_status(int argc, char *argv[])
     snprintf(outline, CLI_LINESZ,
              "Main fuse/HV path authority:%d suspect:%d confirmed:%d reason:%s",
              data->main_fuse_monitor.authority_valid,
-             data->main_fuse_monitor.suspect_open,
+             data->main_fuse_monitor.suspect.on,
              data->main_fuse_monitor.confirmed_open,
              ams_main_fuse_monitor_reason_str(data->main_fuse_monitor.reason));
     ret |= cli_printline(cli, outline);
@@ -309,7 +309,7 @@ int get_faults(int argc, char *argv[])
             snprintf(outline, CLI_LINESZ,
                      "main-fuse/HV-path authority:%d suspect:%d confirmed:%d latched:%d reason:%s pack:%lumV load:%lumV current:%.2fA",
                      data->main_fuse_monitor.authority_valid,
-                     data->main_fuse_monitor.suspect_open,
+                     data->main_fuse_monitor.suspect.on,
                      data->main_fuse_monitor.confirmed_open,
                      data->main_fuse_monitor.latched,
                      ams_main_fuse_monitor_reason_str(

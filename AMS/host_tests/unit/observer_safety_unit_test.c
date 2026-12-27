@@ -175,7 +175,7 @@ static void test_validated_main_fuse_monitor(void)
                                true,
                                1000u);
     CHECK(monitor.authority_valid);
-    CHECK(!monitor.suspect_open);
+    CHECK(!monitor.suspect.on);
     CHECK(monitor.reason == AMS_MAIN_FUSE_MONITOR_HEALTHY);
 
     inputs.load_voltage.millivolts = 20000u;
@@ -187,7 +187,7 @@ static void test_validated_main_fuse_monitor(void)
                                true,
                                1100u);
     CHECK(monitor.authority_valid);
-    CHECK(monitor.suspect_open);
+    CHECK(monitor.suspect.on);
     CHECK(!monitor.confirmed_open);
     CHECK(monitor.reason == AMS_MAIN_FUSE_MONITOR_SUSPECT_OPEN);
 
@@ -211,7 +211,7 @@ static void test_validated_main_fuse_monitor(void)
                                true,
                                2801u);
     CHECK(!monitor.authority_valid);
-    CHECK(!monitor.suspect_open);
+    CHECK(!monitor.suspect.on);
     CHECK(monitor.confirmed_open);
     CHECK(monitor.latched);
     CHECK(monitor.reason == AMS_MAIN_FUSE_MONITOR_INPUT_STALE);

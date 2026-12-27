@@ -14,6 +14,7 @@
 
 #include "config/ecu_config.h"
 #include "logic/faults/ecu_fault_table.h"
+#include "platform/lib/hold_timer.h"
 
 #define ECU_CM200_DATALEN 8u
 #define ECU_CM200_DISABLE_UNLOCK_CYCLES 5u
@@ -53,20 +54,17 @@ typedef struct
 
 typedef struct
 {
-    bool controller_power_seen;
     bool ever_ready;
     bool startup_timeout_latched;
     bool runtime_fault_latched;
-    bool feedback_lost;
-    uint32_t feedback_lost_tick;
-    uint32_t controller_power_tick;
+    hold_timer_t feedback_lost;
+    hold_timer_t controller_power;
     /* ECU_TEST_RELAXED only. An inverter fault that is gone for
      * ECU_CM200_FAULT_CLEAR_MS is cleared, ECU_CM200_FAULT_RETRIES times. */
-    bool fault;
+    hold_timer_t fault;
     bool fault_counted;
     bool power_off;             /* the fault stays: restart the inverter */
     uint8_t fault_count;
-    uint32_t fault_tick;
     uint32_t fault_seen_tick;
 } ecu_cm200_supervisor_t;
 
@@ -84,8 +82,7 @@ void ecu_discrete_filter_init(ecu_discrete_filter_t *filter);
 typedef struct
 {
     bool tripped;
-    bool active;
-    uint32_t since;
+    hold_timer_t fault;
     uint32_t clear_since;
 } ecu_persistent_fault_t;
 

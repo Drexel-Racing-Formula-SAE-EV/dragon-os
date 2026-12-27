@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "logic/cells/accumulator.h"
+#include "platform/lib/hold_timer.h"
 
 /* This count describes readings, not physical series positions. */
 #define AMS_EXPECTED_CELL_COUNT (NSMBS * NCELLS)
@@ -87,11 +88,10 @@ typedef enum
  * readings of it. */
 typedef struct
 {
-    uint32_t uv_since_ms;
+    hold_timer_t uv;
     uint8_t ov_streak;
     uint8_t uv_rest_streak;
     uint8_t uv_severe_streak;
-    bool uv_timing;
 } voltage_cell_track_t;
 
 typedef struct
@@ -143,11 +143,10 @@ typedef struct
 
     /* Under-voltage persistence (voltage_fault_update_at). Not cleared per
      * scan; reset by init, reset_latch, or recovery above CELL_UV_RECOVER_MV. */
-    bool uv_hard_timing;
+    hold_timer_t uv_hard;       /* AMS_TEST_RELAXED: only .on, for any cell */
     uint8_t uv_hard_rest_streak;
     uint8_t uv_severe_streak;
     uint8_t ov_streak;
-    uint32_t uv_hard_since_ms;
     uint32_t uv_hard_pending_ms;
 } voltage_fault_state_t;
 

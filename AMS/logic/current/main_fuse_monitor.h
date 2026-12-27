@@ -28,12 +28,11 @@ typedef enum
 typedef struct
 {
     bool authority_valid;
-    bool suspect_open;
     bool confirmed_open;
     bool latched;
     ams_main_fuse_monitor_reason_t reason;
     ams_main_fuse_monitor_reason_t latched_reason;
-    uint32_t suspect_since_tick;
+    hold_timer_t suspect;       /* the fuse looks open */
     uint32_t last_update_tick;
     uint32_t evaluation_count;
     uint32_t pack_mv;

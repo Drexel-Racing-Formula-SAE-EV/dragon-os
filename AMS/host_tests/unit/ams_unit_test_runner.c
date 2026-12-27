@@ -1910,7 +1910,7 @@ static void test_voltage_fault_uv_persistence_policy(void)
     unit_fill_voltage_acc(&acc, 3600u, 4000u, true, true, true);
     voltage_fault_update_at(&vf, &acc, t, true);
     EXPECT_FALSE(vf.latched);
-    EXPECT_FALSE(vf.uv_hard_timing);
+    EXPECT_FALSE(vf.uv_hard.on);
     EXPECT_TRUE(strcmp(voltage_fault_reason_str(VOLTAGE_FAULT_REASON_UV_HARD_PENDING),
                        "uv_hard_pending") == 0);
 }
@@ -2227,7 +2227,7 @@ static void test_main_fuse_monitor_plausibility_and_clear(void)
     air.last_update_tick = 1100u;
     ams_main_fuse_monitor_step(&monitor, &air, &inputs,
                                0.0f, true, 1100u);
-    EXPECT_TRUE(monitor.suspect_open);
+    EXPECT_TRUE(monitor.suspect.on);
     EXPECT_TRUE(monitor.reason == AMS_MAIN_FUSE_MONITOR_SUSPECT_OPEN);
 
     inputs.load_voltage.update_tick = 1700u;
@@ -2265,7 +2265,7 @@ static void test_main_fuse_monitor_plausibility_and_clear(void)
     /* Bench/unvalidated builds retain raw telemetry but must never create a
      * suspect or confirmed fuse claim. */
     EXPECT_FALSE(monitor.authority_valid);
-    EXPECT_FALSE(monitor.suspect_open);
+    EXPECT_FALSE(monitor.suspect.on);
     EXPECT_FALSE(monitor.confirmed_open);
     EXPECT_TRUE(monitor.reason == AMS_MAIN_FUSE_MONITOR_UNAVAILABLE);
 
@@ -2278,7 +2278,7 @@ static void test_main_fuse_monitor_plausibility_and_clear(void)
     air.last_update_tick = 1700u;
     ams_main_fuse_monitor_step(&monitor, &air, &inputs,
                                0.0f, true, 1700u);
-    EXPECT_FALSE(monitor.suspect_open);
+    EXPECT_FALSE(monitor.suspect.on);
     EXPECT_FALSE(monitor.confirmed_open);
     EXPECT_FALSE(monitor.latched);
     EXPECT_TRUE(monitor.reason == AMS_MAIN_FUSE_MONITOR_UNAVAILABLE);

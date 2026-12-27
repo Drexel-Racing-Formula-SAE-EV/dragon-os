@@ -421,25 +421,22 @@ static void air_test_prime_steady_monitor(ams_air_monitor_t *monitor,
     monitor->neg_aux = neg;
     monitor->precharge_aux = precharge;
     monitor->pos_filter = (ams_air_debounce_state_t){
-        .candidate_valid = true,
         .debounced_valid = true,
         .candidate = pos,
         .debounced = pos,
-        .candidate_since_tick = 0u
+        .steady = { .since_ms = 0u, .on = true }
     };
     monitor->neg_filter = (ams_air_debounce_state_t){
-        .candidate_valid = true,
         .debounced_valid = true,
         .candidate = neg,
         .debounced = neg,
-        .candidate_since_tick = 0u
+        .steady = { .since_ms = 0u, .on = true }
     };
     monitor->precharge_filter = (ams_air_debounce_state_t){
-        .candidate_valid = true,
         .debounced_valid = true,
         .candidate = precharge,
         .debounced = precharge,
-        .candidate_since_tick = 0u
+        .steady = { .since_ms = 0u, .on = true }
     };
 }
 

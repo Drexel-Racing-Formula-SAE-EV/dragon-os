@@ -23,7 +23,7 @@
 #include "drivers/cm200.h"
 #include "platform/health/task_wait.h"
 #include "logic/faults/ecu_safety.h"
-#include "logic/faults/elapsed_fault_timer.h"
+#include "platform/lib/hold_timer.h"
 #include "logic/torque/ecu_pack_current_calibration.h"
 #include "logic/torque/torque_chain.h"
 
@@ -241,9 +241,9 @@ void apps_task_fn(void *arg)
     poten_t *apps2 = &data->board.apps2;
     torque_state_t chain;
     torque_chain_init(&chain);
-    ecu_elapsed_fault_timer_t plausibility_timer = {0};
+    hold_timer_t plausibility_timer = {0};
 #if ECU_APPS_MISMATCH_WARN_ONLY
-    ecu_elapsed_fault_timer_t warning_timer = {0};
+    hold_timer_t warning_timer = {0};
 #endif
     ecu_pedal_event_t last_cycle = {0};
     uint32_t last_entry = osKernelGetTickCount() - (1000u / APPS_FREQ);
@@ -290,7 +290,7 @@ void apps_task_fn(void *arg)
         /* The averages catch up a few samples after a split ends. */
 #if ECU_APPS_MISMATCH_WARN_ONLY
         data->pedal_unproven = !apps_range_ok;
-        data->apps_warning = ecu_elapsed_fault_timer_update(
+        data->apps_warning = hold_timer(
             &warning_timer, apps_split, entry, ECU_APPS_IMPLAUSIBILITY_LIMIT_MS);
         apps_split = false;
 #else
@@ -300,7 +300,7 @@ void apps_task_fn(void *arg)
         /* Unreadable, out of range or split: 90 ms, then a fault that cuts
          * torque. A bad sample never moves the throttle; the last good value
          * stands until then. */
-        data->apps_fault = ecu_elapsed_fault_timer_update(
+        data->apps_fault = hold_timer(
             &plausibility_timer, !apps_range_ok || apps_split, entry,
             ECU_APPS_IMPLAUSIBILITY_LIMIT_MS);
 
