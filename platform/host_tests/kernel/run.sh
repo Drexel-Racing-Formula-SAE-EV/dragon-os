@@ -5,7 +5,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"; root="$repo/${1:?AMS or ECU}"; tests="$root/host_tests"
 out="$(realpath -m "${2:-$tests/build/kernel}")"; mkdir -p "$out"
-K="$root/board/Middlewares/Third_Party/FreeRTOS/Source"
+K="$repo/third_party/FreeRTOS"
 if [[ -d "$root/app/diagnostics" ]]; then
   board=(-DKERNEL_TEST_AMS -DAMS_BENCH_INTERRUPTS_OFF=1)
 else

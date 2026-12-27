@@ -20,7 +20,7 @@ fi
 for v in $(compgen -v | grep -E '^AMS_(.*_VALIDATED|.*_REVIEWED|DHAB_CAL_.*)$'); do D="$D -D$v=${!v}"; done
 for r in GIT_COMMIT:BUILD INPUT_SHA256:BUILD TYPE_NAME:BUILD; do D="$D -DAMS_BUILD_${r%%:*}=\"rig\""; done
 D="$D -DAMS_CURRENT_CALIBRATION_REVISION=\"rig\" ${RIG_DEFS:-}"
-F="$A/board/Middlewares/Third_Party/FreeRTOS/Source"; H="$A/board/Drivers"
+F="$A/../third_party/FreeRTOS"; H="$A/board/Drivers"
 I="-I$here -I$here/../include -I$A -I$A/.. -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$H/CMSIS/DSP/Include -I$H/CMSIS/DSP/PrivateInclude -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/../platform/boot"
 cd "$A"
 src="$(find app drivers logic "${A%/*}/platform" board/Drivers/CMSIS/DSP/Source board/stm32f767z.c -name '*.c' ! -path 'app/update/*' ! -path '*/platform/boot/*' ! -path '*/platform/host_tests/*' ! -path '*/platform/can/can_f7.c' | sort | grep -vE "${skip}ams_spi6_transport|platform/(health/(call_stack|crash_flash)|hw/(early_tick|fast_code))")"

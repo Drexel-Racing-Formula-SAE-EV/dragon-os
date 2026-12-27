@@ -111,9 +111,9 @@ INC := \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
 	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc \
 	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy \
-	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/include \
-	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 \
-	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1
+	-I$(AMS_ROOT)/../third_party/FreeRTOS/include \
+	-I$(AMS_ROOT)/../third_party/FreeRTOS/CMSIS_RTOS_V2 \
+	-I$(AMS_ROOT)/../third_party/FreeRTOS/portable/GCC/ARM_CM7/r0p1
 
 WARN := \
 	-Wall -Wextra \
@@ -315,11 +315,11 @@ static-allocation-gate: check-core-root
 	@grep -q 'configKERNEL_PROVIDED_STATIC_MEMORY[[:space:]]*1' \
 		"$(AMS_ROOT)/board/Core/Inc/FreeRTOSConfig.h"
 	@grep -q 'void vApplicationGetIdleTaskMemory' \
-		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
+		"$(AMS_ROOT)/../third_party/FreeRTOS/tasks.c"
 	@grep -q 'void vApplicationGetTimerTaskMemory' \
-		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
+		"$(AMS_ROOT)/../third_party/FreeRTOS/tasks.c"
 	@grep -q 'xQueueCreateStatic' \
-		"$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
+		"$(AMS_ROOT)/../third_party/FreeRTOS/timers.c"
 	@grep -q 'cb_mem = &adbms_spi_mutex_cb' "$(AMS_ROOT)/app/app.c"
 	@grep -q 'cb_mem = &current_window_mutex_cb' "$(AMS_ROOT)/app/app.c"
 	@echo "PASS application, idle, timer-task, timer-queue, ADBMS and current-window static-allocation gate"
@@ -346,7 +346,7 @@ state-ownership-gate: check-core-root
 
 .PHONY: freertos-provenance-gate contract-check-tests
 freertos-provenance-gate: check-core-root
-	$(PYTHON) "$(AMS_ROOT)/host_tests/tools/check_freertos_provenance.py"
+	$(PYTHON) "$(AMS_ROOT)/../ci/scripts/check_freertos_provenance.py"
 
 
 # Dedicated final-ring ADBMS2950 gate.  The unit binary links the real driver;

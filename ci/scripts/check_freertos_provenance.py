@@ -8,12 +8,11 @@ from pathlib import Path
 import re
 import sys
 
-AMS = Path(__file__).resolve().parents[2]
-SOURCE = AMS / "board/Middlewares/Third_Party/FreeRTOS/Source"
+SOURCE = Path(__file__).resolve().parents[2] / "third_party/FreeRTOS"
 TASK_H = SOURCE / "include/task.h"
 
-# FreeRTOS 11.3.1 from ST, unedited. See docs/ams/FREERTOS_PROVENANCE.md.
-EXPECTED_TREE_SHA256 = "40d3f9a40874f2fa22ad904b29fafdb82b66f2a47b480b15c07fe132e09e4a91"
+# FreeRTOS 11.3.1 from ST, unedited. See docs/FREERTOS_PROVENANCE.md.
+EXPECTED_TREE_SHA256 = "f04f91f0630f6571e583986cd161eb6a046eea17ba6527ad0dfaf9f42927529a"
 EXPECTED_TASK_H_VERSION = "V11.3.1"
 EXPECTED_BANNER_VERSION = "V11.3.1"
 

@@ -37,9 +37,9 @@ INCLUDES=(
   -I"$ROOT_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
   -I"$ROOT_DIR/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include"
   -I"$ROOT_DIR/board/Drivers/CMSIS/Include"
-  -I"$ROOT_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/include"
-  -I"$ROOT_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"
-  -I"$ROOT_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
+  -I"$ROOT_DIR/../third_party/FreeRTOS/include"
+  -I"$ROOT_DIR/../third_party/FreeRTOS/CMSIS_RTOS_V2"
+  -I"$ROOT_DIR/../third_party/FreeRTOS/portable/GCC/ARM_CM7/r0p1"
 )
 
 SOURCES=()

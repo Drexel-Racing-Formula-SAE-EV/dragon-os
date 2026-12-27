@@ -126,9 +126,9 @@ AMS_COMPAT_CFLAGS := \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include \
 	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc \
 	-I$(AMS_ROOT)/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy \
-	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/include \
-	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 \
-	-I$(AMS_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1
+	-I$(ECU_ROOT)/../third_party/FreeRTOS/include \
+	-I$(ECU_ROOT)/../third_party/FreeRTOS/CMSIS_RTOS_V2 \
+	-I$(ECU_ROOT)/../third_party/FreeRTOS/portable/GCC/ARM_CM7/r0p1
 LEGACY_AMS_GATE_FLAG := -DAMS_POWER_AUTHORITY_REQUIRED_FOR_TORQUE=0
 
 .PHONY: can-messages-test help clean unit test drivers board-integration prevehicle-sil prevehicle-ci sdcard-service calibration-artifact cross-stress stress-system stress stress-long torque-clamp rev7-invariants bundle-availability residual-monitor elapsed-timer current-model-differential power-consumer power-integration power-golden power-source-compat system-sil asan ubsan analyze clang-analyze profile-gates static-allocation-gate residual-authority-gate current-model-evidence-gate host-test-manifest-gate task-contract-gate fault-path-gate sdcard-contract-gate data-logger-contract-gate data-logger-build-gate can-v4-contract-gate can-clock-contract-gate ci clang-ci make-build-dir list
@@ -219,7 +219,7 @@ pin-log-test: make-build-dir
 # checkers. About 20 s.
 CAN_FUZZ_SECONDS ?= 15
 HAL_ROOT := $(ECU_ROOT)/board/Drivers
-RTOS_ROOT := $(ECU_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source
+RTOS_ROOT := $(ECU_ROOT)/../third_party/FreeRTOS
 CAN_FUZZ_SRC := unit/can_fuzz_test.c $(ECU_ROOT)/board/Core/Src/stm32f7xx_it.c \
 	$(ECU_ROOT)/drivers/ams_link/ams.c $(ECU_ROOT)/drivers/ams_link/ams_power_consumer.c $(ECU_ROOT)/drivers/cm200.c \
 	$(ECU_ROOT)/app/logging/ecu_event_log.c $(ECU_ROOT)/app/update/ecu_ams_link.c $(ECU_ROOT)/../platform/boot/dfu_shared.c \
