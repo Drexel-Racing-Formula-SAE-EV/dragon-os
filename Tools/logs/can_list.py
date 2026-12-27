@@ -826,6 +826,21 @@ MESSAGES = {
     0x6CB: ("ams/log_fault_snapshot", None, (
         ("frame", 56, 8, False, 1, 0, "", ()),
     )),
+    0x6CC: ("ams/log_race_energy", None, (
+        ("state", 56, 4, False, 1, 0, "", ()),
+        ("sequence", 60, 4, False, 1, 0, "", ()),
+        ("running", 40, 16, False, 1, 0, "s", ()),
+        ("discharged", 16, 24, False, 0.01, 0, "Wh", ()),
+        ("returned", 0, 16, False, 0.1, 0, "Wh", ()),
+    )),
+    0x6CD: ("ams/log_race_charge", None, (
+        ("reason", 56, 4, False, 1, 0, "", ()),
+        ("sequence", 60, 4, False, 1, 0, "", ()),
+        ("estimated", 48, 8, False, 1, 0, "s", ()),
+        ("calibration", 40, 8, False, 1, 0, "", ()),
+        ("discharged", 16, 24, False, 0.0001, 0, "Ah", ()),
+        ("returned", 0, 16, False, 0.001, 0, "Ah", ()),
+    )),
     0x6F0: ("ecu/ecu_feedback", None, (
         ("version", 56, 8, False, 1, 0, "", ()),
         ("last_sequence", 48, 8, False, 1, 0, "", ()),

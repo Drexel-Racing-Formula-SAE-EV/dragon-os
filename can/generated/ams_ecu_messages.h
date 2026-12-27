@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 /* The same number: the other board knows the same messages */
-#define CAN_MESSAGES_HASH 0x1526B8E2u
+#define CAN_MESSAGES_HASH 0xF0FD6774u
 
 /* CRC-8 SAE J1850 over the id and bytes 0 to 6 */
 static inline uint8_t can_checksum(uint16_t id, const uint8_t d[7])
@@ -3289,6 +3289,74 @@ static inline void can_log_waits_unpack(const uint8_t d[8], can_log_waits_t *m)
 
 /* 0x6CB, from the AMS, every 20 ms: only with AMS_CURRENT_STREAM, for 40 s after a fault: the pack current around it */
 #define CAN_ID_LOG_FAULT_SNAPSHOT 0x6CBu
+
+/* 0x6CC, from the AMS, every 500 ms: only with AMS_RACE_ENERGY, for Tools/race_budget. Energy since the start of the AMS, at the pack */
+#define CAN_ID_LOG_RACE_ENERGY 0x6CCu
+typedef struct
+{
+    uint8_t state;                    /* 0 waiting, 1 counting, 2 stale, 3 broken until the next start */
+    uint8_t sequence;                 /* the 0x6CD with the same one is from the same moment */
+    uint16_t running;                 /* s, since the first complete reading. A jump is a restart */
+    uint32_t discharged;              /* 0.01 Wh */
+    uint16_t returned;                /* 0.1 Wh */
+} can_log_race_energy_t;
+
+static inline void can_log_race_energy_pack(const can_log_race_energy_t *m, uint8_t d[8])
+{
+    d[0] = (uint8_t)(((m->state & 0xFu)) |
+                     ((m->sequence & 0xFu) << 4));
+    d[1] = (uint8_t)((uint16_t)m->running >> 8);
+    d[2] = (uint8_t)m->running;
+    d[3] = (uint8_t)(m->discharged >> 16);
+    d[4] = (uint8_t)(m->discharged >> 8);
+    d[5] = (uint8_t)(m->discharged >> 0);
+    d[6] = (uint8_t)((uint16_t)m->returned >> 8);
+    d[7] = (uint8_t)m->returned;
+}
+
+static inline void can_log_race_energy_unpack(const uint8_t d[8], can_log_race_energy_t *m)
+{
+    m->state = (d[0]) & 0xFu;
+    m->sequence = (d[0] >> 4) & 0xFu;
+    m->running = (uint16_t)(((uint16_t)d[1] << 8) | d[2]);
+    m->discharged = ((uint32_t)d[3] << 16) | ((uint32_t)d[4] << 8) | d[5];
+    m->returned = (uint16_t)(((uint16_t)d[6] << 8) | d[7]);
+}
+
+/* 0x6CD, from the AMS, every 500 ms: only with AMS_RACE_ENERGY, the charge to 0x6CC */
+#define CAN_ID_LOG_RACE_CHARGE 0x6CDu
+typedef struct
+{
+    uint8_t reason;                   /* of broken: 1 BMS_OK was high too early, 2 no good reading for 10 s, 3 other calibration, 4 bad count */
+    uint8_t sequence;
+    uint8_t estimated;                /* s, time with missing readings, counted too high on purpose */
+    uint8_t calibration;              /* low byte of AMS_DHAB_CAL_ID */
+    uint32_t discharged;              /* 0.0001 Ah */
+    uint16_t returned;                /* 0.001 Ah */
+} can_log_race_charge_t;
+
+static inline void can_log_race_charge_pack(const can_log_race_charge_t *m, uint8_t d[8])
+{
+    d[0] = (uint8_t)(((m->reason & 0xFu)) |
+                     ((m->sequence & 0xFu) << 4));
+    d[1] = (uint8_t)m->estimated;
+    d[2] = (uint8_t)m->calibration;
+    d[3] = (uint8_t)(m->discharged >> 16);
+    d[4] = (uint8_t)(m->discharged >> 8);
+    d[5] = (uint8_t)(m->discharged >> 0);
+    d[6] = (uint8_t)((uint16_t)m->returned >> 8);
+    d[7] = (uint8_t)m->returned;
+}
+
+static inline void can_log_race_charge_unpack(const uint8_t d[8], can_log_race_charge_t *m)
+{
+    m->reason = (d[0]) & 0xFu;
+    m->sequence = (d[0] >> 4) & 0xFu;
+    m->estimated = d[1];
+    m->calibration = d[2];
+    m->discharged = ((uint32_t)d[3] << 16) | ((uint32_t)d[4] << 8) | d[5];
+    m->returned = (uint16_t)(((uint16_t)d[6] << 8) | d[7]);
+}
 
 /* 0x6F0, from the ECU: what the ECU received from the AMS */
 #define CAN_ID_ECU_FEEDBACK 0x6F0u
