@@ -80,20 +80,9 @@
 #define AMS_LOGGER_PROTOCOL_VERSION_V4 3u
 #define AMS_LOGGER_SNAPSHOT_VERSION_V4 2u
 #define AMS_LOGGER_PHASE_BITS 3u
-#define AMS_LOGGER_PHASE_MASK 0x07u
 #define AMS_LOGGER_FRAGMENT_SEQ_MASK 0x1Fu
 #define AMS_ECU_DIAG_FEEDBACK_CAN_ID 0x6F0u
 #define AMS_ECU_DIAG_FEEDBACK_VERSION 1u
-
-static inline uint8_t ams_logger_phase_from_tag(uint8_t tag)
-{
-    return (uint8_t)(tag & AMS_LOGGER_PHASE_MASK);
-}
-static inline uint8_t ams_logger_seq5_from_tag(uint8_t tag)
-{
-    return (uint8_t)((tag >> AMS_LOGGER_PHASE_BITS) &
-                     AMS_LOGGER_FRAGMENT_SEQ_MASK);
-}
 
 /* Authoritative SoP/SoH protocol v2 from AMS v0.3.3+. */
 #ifndef AMS_POWER_AUTHORITY_REQUIRED_FOR_TORQUE
