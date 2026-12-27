@@ -63,6 +63,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential gcc clang make python3
 
+      - name: Run the tests of platform/
+        working-directory: ${{ github.workspace }}
+        run: make CC=gcc -C platform/host_tests
+
       - name: Run ECU host CI
         working-directory: ECU/host_tests
         run: |
