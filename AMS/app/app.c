@@ -752,7 +752,7 @@ void app_create(void)
     ams_runtime_identity_refresh(&app, true);
 	for(uint8_t fan_index = 0u; fan_index < NFANS; fan_index++)
 	{
-		if(!app.board.fans[fan_index].initialized)
+		if(!app.board.fans[fan_index].started)
 		{
 			app.fan_fault = true;
 		}
@@ -903,7 +903,7 @@ void app_create(void)
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
 {
 #if AMS_ENABLE_IMD
-	if((htim != NULL) && (htim == app.board.imd.htim))
+	if(app.board.imd.pulse.started)
 	{
 		/* TIM2 can capture an edge during board_init, before FreeRTOS
 		 * sets up its ISR priority checks and starts its tick epoch. */
@@ -911,7 +911,7 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
 		{
 			return;
 		}
-		imd_capture_event(&app.board.imd, osKernelGetTickCount());
+		(void)pulse_in_isr(&app.board.imd.pulse, htim, osKernelGetTickCount());
 	}
 #else
 	(void)htim;

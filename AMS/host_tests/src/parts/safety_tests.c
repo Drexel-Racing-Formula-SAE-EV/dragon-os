@@ -5,15 +5,18 @@
  */
 
 static void test_fan_current_and_null_guards(void){
-    fan_t fan={0}; uint32_t ccr=999; static TIM_HandleTypeDef htim; CHECK(fan_init(NULL,NULL,NULL,0,NULL,1) != 0); CHECK(fan_init(&fan,NULL,&htim,1000,&ccr,1)==0); CHECK(ccr==0u); CHECK(set_fan_percent(&fan,120.0f)==0 && ccr==1000u && fabsf(fan.duty_cycle-100.0f)<0.01f); CHECK(set_fan_percent(&fan,-10.0f)==0 && ccr==0u && fabsf(fan.duty_cycle)<0.01f);
+    static TIM_TypeDef timer; static TIM_HandleTypeDef htim = { .Instance = &timer }; timer.CCR1 = 999u;
+    static const pwm_pin_t pin = { &htim, TIM_CHANNEL_1, 1000u, PWM_OFF };
+    pwm_t fan = {0}; CHECK(pwm_start(&fan, NULL) != HAL_OK); CHECK(pwm_start(&fan, &pin) == HAL_OK); CHECK(timer.CCR1 == 0u); CHECK(pwm_set(&fan, 120.0f) == HAL_OK && timer.CCR1 == 1000u && fabsf(fan.percent - 100.0f) < 0.01f); CHECK(pwm_set(&fan, -10.0f) == HAL_OK && timer.CCR1 == 0u && fabsf(fan.percent) < 0.01f);
     CHECK(current_sensor_convert(NULL) == 0.0f);
     CHECK(accumulator_set_balance(NULL) == -1); CHECK(accumulator_clear_balance(NULL) == -1); accumulator_update_voltage_stats(NULL); accumulator_update_temp_stats(NULL);
-    CHECK(imd_read(NULL) == 1); imd_init(NULL, 0, NULL, NULL, 0, 0, NULL, 0);
+    CHECK(imd_read(NULL) == 1); imd_init(NULL, NULL, 0, NULL, 0);
 }
 
 static void test_imd_capture_validation(void)
 {
     static TIM_HandleTypeDef htim;
+    static const pulse_in_pin_t pin = { &htim, TIM_CHANNEL_1, TIM_CHANNEL_2, AMS_IMD_CAPTURE_TIMEOUT_MS };
     static GPIO_TypeDef status_port;
     imd_t imd;
 
@@ -21,18 +24,11 @@ static void test_imd_capture_validation(void)
     fake_tick = 1000u;
     fake_tim_total_capture = 100u;
     fake_tim_high_capture = 50u;
-    imd_init(&imd,
-             1000u,
-             &htim,
-             NULL,
-             TIM_CHANNEL_2,
-             TIM_CHANNEL_1,
-             &status_port,
-             1u);
-    CHECK(imd.capture_started == true);
-    CHECK(imd.init_status == HAL_OK);
+    imd_init(&imd, &pin, 1000u, &status_port, 1u);
+    CHECK(imd.pulse.started == true);
+    CHECK(imd.pulse.status == HAL_OK);
     CHECK(imd_read_at(&imd, fake_tick) != 0);
-    imd_capture_event(&imd, fake_tick);
+    CHECK(pulse_in_isr(&imd.pulse, &htim, fake_tick));
     CHECK(imd_read(&imd) == 0);
     CHECK(imd.status == IMD_NORMAL);
     CHECK(imd.OK_HS == true);
@@ -43,16 +39,16 @@ static void test_imd_capture_validation(void)
      * They take effect only when the next capture event snapshots both. */
     fake_tim_high_capture = 101u;
     CHECK(imd_read(&imd) == 0);
-    CHECK(imd.high_count == 50u);
-    imd_capture_event(&imd, fake_tick);
+    CHECK(imd.pulse.high == 50u);
+    CHECK(pulse_in_isr(&imd.pulse, &htim, fake_tick));
     CHECK(imd_read(&imd) != 0);
     CHECK(imd.status == IMD_UNKNOWN);
 
     /* An in-progress/torn ISR publication is never consumed as valid. */
-    imd.capture_sequence = 1u;
+    imd.pulse.sequence = 1u;
     CHECK(imd_read_at(&imd, fake_tick) != 0);
     CHECK(imd.status == IMD_UNKNOWN);
-    imd.capture_sequence = 2u;
+    imd.pulse.sequence = 2u;
     CHECK(imd.OK_HS == false);
     CHECK(imd.duty == 0.0f);
     CHECK(imd.freq == 0.0f);
@@ -61,15 +57,8 @@ static void test_imd_capture_validation(void)
      * floating-point duty conversion. */
     fake_tim_total_capture = UINT32_MAX;
     fake_tim_high_capture = UINT32_MAX;
-    imd_init(&imd,
-             UINT32_MAX,
-             &htim,
-             NULL,
-             TIM_CHANNEL_2,
-             TIM_CHANNEL_1,
-             &status_port,
-             1u);
-    imd_capture_event(&imd, fake_tick);
+    imd_init(&imd, &pin, UINT32_MAX, &status_port, 1u);
+    CHECK(pulse_in_isr(&imd.pulse, &htim, fake_tick));
     CHECK(imd_read(&imd) == 0);
     CHECK(isfinite(imd.duty));
     CHECK(fabsf(imd.duty - 100.0f) < 0.01f);
@@ -78,57 +67,29 @@ static void test_imd_capture_validation(void)
      * Reject it before the status-code float-to-int conversion. */
     fake_tim_total_capture = 1u;
     fake_tim_high_capture = 0u;
-    imd_init(&imd,
-             UINT32_MAX,
-             &htim,
-             NULL,
-             TIM_CHANNEL_2,
-             TIM_CHANNEL_1,
-             &status_port,
-             1u);
-    imd_capture_event(&imd, fake_tick);
+    imd_init(&imd, &pin, UINT32_MAX, &status_port, 1u);
+    CHECK(pulse_in_isr(&imd.pulse, &htim, fake_tick));
     CHECK(imd_read(&imd) != 0);
     CHECK(imd.status == IMD_UNKNOWN);
 
     fake_tim_base_start_status = HAL_ERROR;
-    imd_init(&imd,
-             1000u,
-             &htim,
-             NULL,
-             TIM_CHANNEL_2,
-             TIM_CHANNEL_1,
-             &status_port,
-             1u);
-    CHECK(imd.capture_started == false);
-    CHECK(imd.init_status == HAL_ERROR);
+    imd_init(&imd, &pin, 1000u, &status_port, 1u);
+    CHECK(imd.pulse.started == false);
+    CHECK(imd.pulse.status == HAL_ERROR);
     CHECK(imd_read(&imd) != 0);
 
     fake_tim_base_start_status = HAL_OK;
-    imd_init(&imd,
-             0u,
-             &htim,
-             NULL,
-             TIM_CHANNEL_2,
-             TIM_CHANNEL_1,
-             &status_port,
-             1u);
-    CHECK(imd.capture_started == true);
+    imd_init(&imd, &pin, 0u, &status_port, 1u);
+    CHECK(imd.pulse.started == false);
     CHECK(imd_read(&imd) != 0);
 
     /* A plausible capture register value must not stay healthy after the PWM
      * edges stop, including when the RTOS tick wraps. */
     fake_tim_total_capture = 100u;
     fake_tim_high_capture = 50u;
-    imd_init(&imd,
-             1000u,
-             &htim,
-             NULL,
-             TIM_CHANNEL_2,
-             TIM_CHANNEL_1,
-             &status_port,
-             1u);
+    imd_init(&imd, &pin, 1000u, &status_port, 1u);
     fake_tick = UINT32_MAX - 20u;
-    imd_capture_event(&imd, fake_tick);
+    CHECK(pulse_in_isr(&imd.pulse, &htim, fake_tick));
     CHECK(imd_read_at(&imd, 30u) == 0);
     CHECK(imd_read_at(&imd,
                       (uint32_t)(fake_tick + AMS_IMD_CAPTURE_TIMEOUT_MS + 1u)) != 0);
@@ -141,15 +102,8 @@ static void test_imd_capture_validation(void)
     fake_tick = 2000u;
     fake_tim_total_capture = 100u;
     fake_tim_high_capture = 50u;
-    imd_init(&app.board.imd,
-             1000u,
-             &htim,
-             NULL,
-             TIM_CHANNEL_2,
-             TIM_CHANNEL_1,
-             &status_port,
-             1u);
-    imd_capture_event(&app.board.imd, fake_tick);
+    imd_init(&app.board.imd, &pin, 1000u, &status_port, 1u);
+    CHECK(pulse_in_isr(&app.board.imd.pulse, &htim, fake_tick));
     CHECK(imd_task_update(&app, fake_tick));
     CHECK(app.imd_valid == true);
     CHECK(app.imd_ok == true);

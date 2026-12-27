@@ -14,18 +14,19 @@ static void test_periods_and_driver_edge_cases(void){
 
     init_fake_app(); app.bms_state=true; fake_tick=100; run_one_error_task_iteration(&app); CHECK(fake_tick == 100u + (1000u / ERR_FREQ));
 
-    fan_t fan={0}; uint32_t ccr=1234; static TIM_HandleTypeDef htim;
-    CHECK(fan_init(&fan, NULL, &htim, 1000u, &ccr, 1) == 0);
-    CHECK(set_fan_percent(&fan, NAN) == 0); CHECK(ccr == 0u && fan.duty_cycle == 0.0f);
-    CHECK(set_fan_percent(&fan, INFINITY) == 0); CHECK(ccr == 0u && fan.duty_cycle == 0.0f);
-    CHECK(set_fan_percent(&fan, -INFINITY) == 0); CHECK(ccr == 0u && fan.duty_cycle == 0.0f);
+    static TIM_TypeDef timer; static TIM_HandleTypeDef htim = { .Instance = &timer }; timer.CCR1 = 1234u;
+    static const pwm_pin_t pin = { &htim, TIM_CHANNEL_1, 1000u, PWM_OFF }; pwm_t fan = {0};
+    CHECK(pwm_start(&fan, &pin) == HAL_OK);
+    CHECK(pwm_set(&fan, NAN) == 0); CHECK(timer.CCR1 == 0u && fan.percent == 0.0f);
+    CHECK(pwm_set(&fan, INFINITY) == 0); CHECK(timer.CCR1 == 0u && fan.percent == 0.0f);
+    CHECK(pwm_set(&fan, -INFINITY) == 0); CHECK(timer.CCR1 == 0u && fan.percent == 0.0f);
 	fake_tim_pwm_start_status = HAL_ERROR;
-	ccr = 1234u;
-	CHECK(fan_init(&fan, NULL, &htim, 1000u, &ccr, 1) != 0);
-	CHECK(fan.initialized == false);
-	CHECK(fan.init_status == HAL_ERROR);
-	CHECK(ccr == 0u);
-	CHECK(set_fan_percent(&fan, 50.0f) != 0);
+	timer.CCR1 = 1234u;
+	CHECK(pwm_start(&fan, &pin) != HAL_OK);
+	CHECK(fan.started == false);
+	CHECK(fan.status == HAL_ERROR);
+	CHECK(timer.CCR1 == 0u);
+	CHECK(pwm_set(&fan, 50.0f) != 0);
 	fake_tim_pwm_start_status = HAL_OK;
 
 	accumulator_t timer_acc;

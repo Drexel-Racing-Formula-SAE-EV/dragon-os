@@ -203,7 +203,7 @@ void fan_task_fn(void *argument)
         data->fan_fault = false;
         for(int i = 0; i < NFANS; i++)
         {
-            if(set_fan_percent(&data->board.fans[i], percent) != 0)
+            if(pwm_set(&data->board.fans[i], percent) != HAL_OK)
             {
                 data->fan_fault = true;
 				sat_count(&data->fan_set_fail_count);

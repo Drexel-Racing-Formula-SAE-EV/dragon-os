@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "config/ams_build_profile.h"
+#include "platform/hw/pulse_in.h"
 #include "stm32f7xx_hal.h"
 
 #ifndef AMS_ENABLE_IMD
@@ -66,27 +67,11 @@ typedef struct
 {
     bool OK_HS;
     imd_status_t status;
-	uint32_t clock_freq;
-	TIM_HandleTypeDef *htim;
-	TIM_TypeDef *tim;
-	uint32_t high_channel;
-	uint32_t total_channel;
 	GPIO_TypeDef *status_port;
 	uint16_t status_pin;
-	uint32_t high_count;
-	uint32_t total_count;
+	pulse_in_t pulse;	/* the PWM signal, written by its interrupt */
 	float duty;
 	float freq;
-	bool capture_started;
-	volatile bool capture_seen;
-	/* The ISR publishes one period/high/timestamp tuple under this sequence
-	 * counter. Even values are stable; odd values mean a write is in progress. */
-	volatile uint32_t capture_sequence;
-	volatile uint32_t captured_high_count;
-	volatile uint32_t captured_total_count;
-	volatile uint32_t capture_count;
-	volatile uint32_t last_capture_tick;
-	HAL_StatusTypeDef init_status;
 	int ret;
 } imd_t;
 
@@ -96,10 +81,10 @@ typedef struct
 *
 * imd: a pointer to and imd_t we want to initialize
 */
-void imd_init(imd_t *dev, uint32_t clock_freq, TIM_HandleTypeDef *htim, TIM_TypeDef *tim, uint32_t high_channel, uint32_t total_channel, GPIO_TypeDef *status_port, uint16_t status_pin);
+void imd_init(imd_t *dev, const pulse_in_pin_t *pin, uint32_t clock_hz, GPIO_TypeDef *status_port, uint16_t status_pin);
 
+/* The interrupt calls pulse_in_isr() for dev->pulse. */
 int imd_read(imd_t *dev);
 int imd_read_at(imd_t *dev, uint32_t now);
-void imd_capture_event(imd_t *dev, uint32_t now);
 
 #endif

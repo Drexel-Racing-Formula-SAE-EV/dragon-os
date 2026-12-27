@@ -96,7 +96,7 @@ static void test_can_telemetry_pacing_and_snapshot(void)
      * the values captured before transmission began. */
     for(uint8_t fan = 0u; fan < NFANS; fan++)
     {
-        app.board.fans[fan].duty_cycle = 10.0f;
+        app.board.fans[fan].percent = 10.0f;
     }
     app.temp_warning = false;
     app.temp_fan_max = false;
@@ -118,7 +118,7 @@ static void test_can_telemetry_pacing_and_snapshot(void)
     CHECK(tx_log[2].data[6] == 10u);
     CHECK(tx_log[2].data[7] == 0u);
     CHECK(app.temp_warning == true);
-    CHECK(app.board.fans[0].duty_cycle == 100.0f);
+    CHECK(app.board.fans[0].percent == 100.0f);
     fake_can_mutate_after_tx_count = 0u;
 }
 
@@ -229,7 +229,7 @@ static void test_logger_can_contract_packets(void){
     app.current_fault_reason = CURRENT_FAULT_REASON_NONE;
     app.current_fault_latched_reason = CURRENT_FAULT_REASON_NONE;
     app.current_fault_mode = CURRENT_FAULT_MODE_DRIVE;
-    for(int i=0;i<NFANS;i++) app.board.fans[i].duty_cycle = (float)(i * 15);
+    for(int i=0;i<NFANS;i++) app.board.fans[i].percent = (float)(i * 15);
 
     for(int ic=0; ic<NSMBS; ic++){
         for(int c=0;c<NCELLS;c++) app.acc.smb_ics[ic].cell.c_codes[c] = code_for_volts(3.500f + 0.001f * (float)(ic * NCELLS + c));

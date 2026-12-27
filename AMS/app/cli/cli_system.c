@@ -48,13 +48,13 @@ int get_fan_diag(int argc, char *argv[])
 
     for(int i = 0; i < NFANS; i++)
     {
-		const fan_t *fan = &data->board.fans[i];
+		const pwm_t *fan = &data->board.fans[i];
 		snprintf(outline, CLI_LINESZ,
 				 "  fan%-2d duty:%.1f%% initialized:%d status:%s",
 				 i,
-				 (double)fan->duty_cycle,
-				 fan->initialized,
-				 cli_hal_status_str(fan->init_status));
+				 (double)fan->percent,
+				 fan->started,
+				 cli_hal_status_str(fan->status));
         ret |= cli_printline(cli, outline);
     }
 
@@ -308,16 +308,16 @@ int get_imd_diag(int argc, char *argv[])
     last_valid = data->imd_last_valid_tick;
     now = osKernelGetTickCount();
     taskEXIT_CRITICAL();
-    uint32_t age = snapshot.capture_seen ? now - snapshot.last_capture_tick : UINT32_MAX;
-    bool fresh = snapshot.capture_seen && age <= AMS_IMD_CAPTURE_TIMEOUT_MS;
+    uint32_t age = (snapshot.pulse.captures != 0u) ? now - snapshot.pulse.when_ms : UINT32_MAX;
+    bool fresh = (snapshot.pulse.captures != 0u) && age <= AMS_IMD_CAPTURE_TIMEOUT_MS;
     int ret = 0;
     int freq_whole, freq_dec, duty_whole, duty_dec;
     /* Derive signal telemetry from the coherent ISR tuple, not partially
      * processed driver fields if this CLI preempted the IMD task. */
-    float freq = snapshot.captured_total_count ?
-        (float)snapshot.clock_freq / (float)snapshot.captured_total_count : 0.0f;
-    float duty = snapshot.captured_total_count ?
-        100.0f * (float)snapshot.captured_high_count / (float)snapshot.captured_total_count : 0.0f;
+    float freq = snapshot.pulse.period ?
+        (float)snapshot.pulse.clock_hz / (float)snapshot.pulse.period : 0.0f;
+    float duty = snapshot.pulse.period ?
+        100.0f * (float)snapshot.pulse.high / (float)snapshot.pulse.period : 0.0f;
     cli_fixed1(freq, &freq_whole, &freq_dec);
     cli_fixed1(duty, &duty_whole, &duty_dec);
     snprintf(outline, CLI_LINESZ,
@@ -327,20 +327,20 @@ int get_imd_diag(int argc, char *argv[])
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
              "IMD map status:PC5 PWM:PA5 TIM2_CH1 period/CH2 high init:%s started:%d",
-             cli_hal_status_str(snapshot.init_status), snapshot.capture_started);
+             cli_hal_status_str(snapshot.pulse.status), snapshot.pulse.started);
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
              "IMD latest signal freq:%d.%01dHz duty:%d.%01d%% clock:%luHz period:%lu high:%lu",
              freq_whole, freq_dec, duty_whole, duty_dec,
-             (unsigned long)snapshot.clock_freq, (unsigned long)snapshot.captured_total_count,
-             (unsigned long)snapshot.captured_high_count);
+             (unsigned long)snapshot.pulse.clock_hz, (unsigned long)snapshot.pulse.period,
+             (unsigned long)snapshot.pulse.high);
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ,
              "IMD latest capture count:%lu seen:%d fresh:%d age:%lums timeout:%ums period:%lu high:%lu",
-             (unsigned long)snapshot.capture_count, snapshot.capture_seen, fresh,
+             (unsigned long)snapshot.pulse.captures, snapshot.pulse.captures != 0u, fresh,
              (unsigned long)age, (unsigned)AMS_IMD_CAPTURE_TIMEOUT_MS,
-             (unsigned long)snapshot.captured_total_count,
-             (unsigned long)snapshot.captured_high_count);
+             (unsigned long)snapshot.pulse.period,
+             (unsigned long)snapshot.pulse.high);
     ret |= cli_printline(cli, outline);
     snprintf(outline, CLI_LINESZ, "IMD last_valid_tick:%lu now:%lu ret:%d",
              (unsigned long)last_valid, (unsigned long)now, snapshot.ret);

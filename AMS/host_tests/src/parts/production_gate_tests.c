@@ -163,7 +163,7 @@ static void test_production_safety_gates(void)
      * PWM/status result is produced. */
     imd_t imd;
     memset(&imd, 0xA5, sizeof(imd));
-    imd_init(&imd, 1000000u, NULL, NULL, TIM_CHANNEL_1, TIM_CHANNEL_2, NULL, 0u);
+    imd_init(&imd, NULL, 1000000u, NULL, 0u);
     CHECK(imd.ret != 0);
     CHECK(imd.OK_HS == false);
     CHECK(imd.status == IMD_UNKNOWN);

@@ -157,10 +157,10 @@ static uint8_t logger_max_fan_decipct(const app_data_t *data)
 
     for(uint8_t fan = 0u; fan < NFANS; fan++)
     {
-        if(isfinite(data->board.fans[fan].duty_cycle) &&
-           (data->board.fans[fan].duty_cycle > max_duty))
+        if(isfinite(data->board.fans[fan].percent) &&
+           (data->board.fans[fan].percent > max_duty))
         {
-            max_duty = data->board.fans[fan].duty_cycle;
+            max_duty = data->board.fans[fan].percent;
         }
     }
 

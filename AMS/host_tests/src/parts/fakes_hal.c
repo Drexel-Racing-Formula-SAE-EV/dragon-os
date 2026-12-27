@@ -206,7 +206,7 @@ HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan, const CAN_TxHead
     if((fake_can_mutate_after_tx_count != 0u) &&
        (tx_count == fake_can_mutate_after_tx_count))
     {
-        for(uint8_t fan = 0u; fan < NFANS; fan++) app.board.fans[fan].duty_cycle = 100.0f;
+        for(uint8_t fan = 0u; fan < NFANS; fan++) app.board.fans[fan].percent = 100.0f;
         app.temp_warning = true;
         app.temp_fan_max = true;
         app.temp_charge_stop = true;

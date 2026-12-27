@@ -41,6 +41,8 @@
 // Include actual implementation files so static helpers in canbus_task are testable.
 #include "drivers/charger.c"
 #include "drivers/fans.c"
+#include "platform/hw/pwm.c"
+#include "platform/hw/pulse_in.c"
 #include "drivers/current_sensor.c"
 #include "logic/current/current_fault.c"
 #include "logic/cells/voltage_fault.c"

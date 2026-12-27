@@ -17,14 +17,14 @@
 #include "drivers/current_sensor.h"
 #include "logic/cells/accumulator.h"
 #include "drivers/charger.h"
+#include "platform/hw/pwm.h"
 
 #define NFANS 6
 
 typedef struct
 {
 	stm32f767z_t stm32f767z;
-	// todo: change actual fan struct org. this is a demo
-	fan_t fans[NFANS];
+	pwm_t fans[NFANS];
 	imd_t imd;
 	cli_device_t cli;
 	canbus_device_t canbus;

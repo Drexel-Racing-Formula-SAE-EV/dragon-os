@@ -317,7 +317,7 @@ static uint16_t fan_percent_for_ecu(const app_data_t *data, uint8_t fan)
         return 0u;
     }
 
-    return sat_u16_scaled(data->board.fans[fan].duty_cycle, 10.0f);
+    return sat_u16_scaled(data->board.fans[fan].percent, 10.0f);
 }
 
 static uint16_t ecu_pack_voltage_deci_v(const app_data_t *data)
@@ -344,10 +344,10 @@ static uint8_t ecu_max_fan_percent(const app_data_t *data)
 
     for(uint8_t fan = 0u; fan < NFANS; fan++)
     {
-        if(isfinite(data->board.fans[fan].duty_cycle) &&
-           (data->board.fans[fan].duty_cycle > max_duty))
+        if(isfinite(data->board.fans[fan].percent) &&
+           (data->board.fans[fan].percent > max_duty))
         {
-            max_duty = data->board.fans[fan].duty_cycle;
+            max_duty = data->board.fans[fan].percent;
         }
     }
 

@@ -7,6 +7,7 @@
  */
 
 #include "board/stm32f767z.h"
+#include "platform/hw/adc.h"
 
 #define ADC_POLL_TIMEOUT_MS 5u
 
@@ -50,29 +51,10 @@ void stm32f767z_init(stm32f767z_t * dev)
 
 stm32f767z_adc_read_result_t stm32f767z_adc_read_checked(ADC_HandleTypeDef *hadc, uint32_t timeout_ms)
 {
+    /* A converter that does not stop does not spoil the reading. */
+    const adc_t input = { hadc, ADC_FIXED_CHANNEL, 0u, timeout_ms, true };
     stm32f767z_adc_read_result_t result = { HAL_ERROR, 0u };
-
-    if(hadc == NULL)
-    {
-        return result;
-    }
-
-    if(HAL_ADC_Start(hadc) != HAL_OK)
-    {
-        return result;
-    }
-
-    if(HAL_ADC_PollForConversion(hadc, timeout_ms) == HAL_OK)
-    {
-        result.count = (uint16_t)HAL_ADC_GetValue(hadc);
-        result.status = HAL_OK;
-    }
-    else
-    {
-        result.status = HAL_TIMEOUT;
-    }
-
-    (void)HAL_ADC_Stop(hadc);
+    result.status = adc_sample(&input, &result.count);
     return result;
 }
 
@@ -83,14 +65,6 @@ uint16_t stm32f767z_adc_read(ADC_HandleTypeDef *hadc)
 
 HAL_StatusTypeDef stm32f767z_adc_switch_channel(ADC_HandleTypeDef *hadc, uint32_t channel)
 {
-    if(hadc == NULL)
-    {
-        return HAL_ERROR;
-    }
-
-	ADC_ChannelConfTypeDef sConfig = {0};
-	sConfig.Channel = channel;
-	sConfig.Rank = 1;
-	sConfig.SamplingTime = AMS_CURRENT_ADC_SAMPLING_TIME;
-	return HAL_ADC_ConfigChannel(hadc, &sConfig);
+    const adc_t input = { hadc, channel, AMS_CURRENT_ADC_SAMPLING_TIME, ADC_POLL_TIMEOUT_MS, true };
+    return adc_select(&input);
 }

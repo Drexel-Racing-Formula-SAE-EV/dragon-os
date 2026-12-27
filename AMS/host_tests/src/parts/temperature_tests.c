@@ -80,14 +80,14 @@ static void test_system_sil_temperature_fan_ramp_warning_and_recovery(void)
     CHECK(app.temp_valid == true);
     CHECK(app.temp_fault == false);
     CHECK(app.fan_state == false);
-    for(int i = 0; i < NFANS; i++) CHECK(app.board.fans[i].duty_cycle == 0.0f);
+    for(int i = 0; i < NFANS; i++) CHECK(app.board.fans[i].percent == 0.0f);
 
     sil_set_all_temps(&app, 42.5f, (1UL << NTEMPS) - 1UL);
     run_one_fan_task_iteration(&app);
     CHECK(app.temp_fault == false);
     CHECK(app.temp_warning == false);
     CHECK(app.fan_state == true);
-    for(int i = 0; i < NFANS; i++) CHECK(app.board.fans[i].duty_cycle > 49.0f && app.board.fans[i].duty_cycle < 51.0f);
+    for(int i = 0; i < NFANS; i++) CHECK(app.board.fans[i].percent > 49.0f && app.board.fans[i].percent < 51.0f);
 
     sil_set_all_temps(&app, TEMP_FAN_MAX_C, (1UL << NTEMPS) - 1UL);
     app.bms_state = true;
@@ -99,7 +99,7 @@ static void test_system_sil_temperature_fan_ramp_warning_and_recovery(void)
     CHECK(app.temp_charge_stop == true);
     CHECK(app.temp_fault_reason == TEMPERATURE_FAULT_REASON_HOT_FAN_MAX);
     CHECK(app.bms_state == true);
-    for(int i = 0; i < NFANS; i++) CHECK(app.board.fans[i].duty_cycle == 100.0f);
+    for(int i = 0; i < NFANS; i++) CHECK(app.board.fans[i].percent == 100.0f);
 
     sil_set_all_temps(&app, 25.0f, (1UL << NTEMPS) - 1UL);
     run_one_fan_task_iteration(&app);

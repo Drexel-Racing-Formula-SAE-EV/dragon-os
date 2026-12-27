@@ -163,7 +163,7 @@ static unsigned supply_n; void chip_supply_init(void) {} void chip_supply_sample
 HAL_StatusTypeDef HAL_TIM_Base_Start(TIM_HandleTypeDef *h) { (void)h; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
 HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; } HAL_StatusTypeDef HAL_TIM_IC_Start(TIM_HandleTypeDef *h, uint32_t c) { (void)h; (void)c; return HAL_OK; }
 /* IMD PWM: no signal, or imd_hz with 50 % duty (50 Hz = ground fault). */
-uint32_t HAL_TIM_ReadCapturedValue(const TIM_HandleTypeDef *h, uint32_t c) { (void)h; const uint32_t total = Flt.imd_hz ? app.board.imd.clock_freq / (uint32_t)Flt.imd_hz : 0u; return c == app.board.imd.total_channel ? total : total / 2u; }
+uint32_t HAL_TIM_ReadCapturedValue(const TIM_HandleTypeDef *h, uint32_t c) { (void)h; const uint32_t total = Flt.imd_hz ? app.board.imd.pulse.clock_hz / (uint32_t)Flt.imd_hz : 0u; return c == app.board.imd.pulse.pin->period_channel ? total : total / 2u; }
 uint32_t HAL_RCC_GetPCLK2Freq(void) { return 108000000u; } uint32_t HAL_RCC_GetPCLK1Freq(void) { return 54000000u; } void HAL_RCC_GetClockConfig(RCC_ClkInitTypeDef *c, uint32_t *l) { c->APB1CLKDivider = RCC_HCLK_DIV4; *l = 7; }
 HAL_StatusTypeDef HAL_UART_Transmit_IT(UART_HandleTypeDef *h, const uint8_t *p, uint16_t n) { (void)h; (void)p; (void)n; return HAL_OK; } HAL_StatusTypeDef HAL_UART_Receive_IT(UART_HandleTypeDef *h, uint8_t *p, uint16_t n) { (void)h; (void)p; (void)n; return HAL_OK; }
 uint32_t HAL_UART_GetError(const UART_HandleTypeDef *h) { (void)h; return 0; } HAL_StatusTypeDef HAL_UART_AbortTransmit(UART_HandleTypeDef *h) { (void)h; return HAL_OK; } HAL_StatusTypeDef HAL_UART_AbortReceive(UART_HandleTypeDef *h) { (void)h; return HAL_OK; }
@@ -270,7 +270,7 @@ static void plant_ms(void)
   const bool nz = Nz.on && t >= T_INJ && fabs(amps) > 2; Nz.pec = nz ? .1 : 0; Nz.amps = nz ? 40 : 0; Nz.mv = nz ? 60 : 0; Nz.can_short = nz && t % 1000u < 5u; if(noise_a > 0) { memset(&Nz, 0, sizeof Nz); Nz.amps = t >= T_INJ ? noise_a : 0; } if(t >= T_INJ + 10000u) { limit_sum += app.power_can_snapshot.discharge_current_a[1]; limit_n++; }
   static uint32_t fed; RCC->CSR |= RCC_CSR_LSIRDY; if(IWDG->KR == 0xAAAAu || !fed) { fed = t; IWDG->KR = 0; } if(IWDG->RLR && t - fed > AMS_IWDG_TIMEOUT_MS * 7 / 10) rule("watchdog about to reset the AMS");
   if(Flt.can_noack || Flt.can_dead || Flt.can_short || Nz.can_short || Flt.busload > .4) blocked = t;   /* frames still waiting in a mailbox */
-  if(Flt.imd_hz && t % 20u == 0) imd_capture_event(&app.board.imd, MS + base_tick);
+  if(Flt.imd_hz && t % 20u == 0) (void)pulse_in_isr(&app.board.imd.pulse, &htim2, MS + base_tick);
   if(!running) return;
   reset_rules(t);
   if(counting && bms && app.power_can_snapshot.discharge_power_w_1s <= 0) no_limit_ms++;

@@ -13,7 +13,27 @@
 #include "drivers/charger.h"
 #include "platform/health/chip_supply.h"
 
-#define FAN_MAX 3360
+extern TIM_HandleTypeDef htim2;
+extern TIM_HandleTypeDef htim3;
+extern TIM_HandleTypeDef htim4;
+extern TIM_HandleTypeDef htim5;
+
+/* Asked for something that is not a number, a fan goes off. */
+#define FAN_MAX 3360u
+static const pwm_pin_t FAN_PINS[NFANS] =
+{
+	{ &htim3, TIM_CHANNEL_2, FAN_MAX, PWM_OFF },
+	{ &htim3, TIM_CHANNEL_4, FAN_MAX, PWM_OFF },
+	{ &htim4, TIM_CHANNEL_3, FAN_MAX, PWM_OFF },
+	{ &htim4, TIM_CHANNEL_4, FAN_MAX, PWM_OFF },
+	{ &htim5, TIM_CHANNEL_1, FAN_MAX, PWM_OFF },
+	{ &htim5, TIM_CHANNEL_2, FAN_MAX, PWM_OFF },
+};
+
+/* TIM2 is configured in PWM-input/reset mode: CH1 captures the period and CH2
+ * captures high time.  TIM5 belongs to fan outputs and must not be used for
+ * IMD capture. */
+static const pulse_in_pin_t IMD_PULSE = { &htim2, TIM_CHANNEL_1, TIM_CHANNEL_2, AMS_IMD_CAPTURE_TIMEOUT_MS };
 /* Rechecked net path: C_SNS_L=PC0/ADC2_IN10/50A, C_SNS_H=PA3/ADC1_IN3/800A. */
 #define CUR_SEN_CH_L ADC_CHANNEL_10
 #define CUR_SEN_CH_H ADC_CHANNEL_3
@@ -43,12 +63,10 @@ void board_init(board_t *board)
 
 	if(AMS_ENABLE_FAN_TASK)
 	{
-		fan_init(&board->fans[0], TIM3, board->stm32f767z.htim3, FAN_MAX, &TIM3->CCR2, 2);
-		fan_init(&board->fans[1], TIM3, board->stm32f767z.htim3, FAN_MAX, &TIM3->CCR4, 4);
-		fan_init(&board->fans[2], TIM4, board->stm32f767z.htim4, FAN_MAX, &TIM4->CCR3, 3);
-		fan_init(&board->fans[3], TIM4, board->stm32f767z.htim4, FAN_MAX, &TIM4->CCR4, 4);
-		fan_init(&board->fans[4], TIM5, board->stm32f767z.htim5, FAN_MAX, &TIM5->CCR1, 1);
-		fan_init(&board->fans[5], TIM5, board->stm32f767z.htim5, FAN_MAX, &TIM5->CCR2, 2);
+		for(uint8_t i = 0u; i < NFANS; i++)
+		{
+			(void)pwm_start(&board->fans[i], &FAN_PINS[i]);
+		}
 	}
 
 
@@ -65,17 +83,8 @@ void board_init(board_t *board)
 
 	if(AMS_ENABLE_IMD)
 	{
-		/* TIM2 is configured in PWM-input/reset mode: CH1 captures the period and
-		 * CH2 captures high time.  TIM5 belongs to fan outputs and must not be used
-		 * for IMD capture. */
-		imd_init(&board->imd,
-		         board_apb1_timer_clock_hz(),
-		         board->stm32f767z.htim2,
-		         TIM2,
-		         TIM_CHANNEL_2,
-		         TIM_CHANNEL_1,
-		         IMD_STAT_GPIO_Port,
-		         IMD_STAT_Pin);
+		imd_init(&board->imd, &IMD_PULSE, board_apb1_timer_clock_hz(),
+		         IMD_STAT_GPIO_Port, IMD_STAT_Pin);
 	}
 
 	return;

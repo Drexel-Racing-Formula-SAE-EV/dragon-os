@@ -108,8 +108,9 @@ static uint32_t host_publish_measurement_snapshot(app_data_t *d,
 
 static ADC_HandleTypeDef sil_adc_high;
 static ADC_HandleTypeDef sil_adc_low;
-static TIM_HandleTypeDef sil_fan_htim;
-static uint32_t sil_fan_ccr[NFANS];
+static TIM_TypeDef sil_fan_timer;
+static TIM_HandleTypeDef sil_fan_htim = { .Instance = &sil_fan_timer };
+static const pwm_pin_t sil_fan_pin = { &sil_fan_htim, TIM_CHANNEL_1, 1000u, PWM_OFF };
 
 static void sil_attach_current_adcs(app_data_t *d)
 {
@@ -123,11 +124,7 @@ static void sil_attach_fans(app_data_t *d)
     CHECK(d != NULL);
     for(uint8_t i = 0u; i < NFANS; i++)
     {
-        d->board.fans[i].CCR = &sil_fan_ccr[i];
-        d->board.fans[i].max_timer_val = 1000u;
-        d->board.fans[i].htim = &sil_fan_htim;
-		d->board.fans[i].initialized = true;
-		d->board.fans[i].init_status = HAL_OK;
+        d->board.fans[i] = (pwm_t){ .pin = &sil_fan_pin, .started = true, .status = HAL_OK };
     }
 }
 
