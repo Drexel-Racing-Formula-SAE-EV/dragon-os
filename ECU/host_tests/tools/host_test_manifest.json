@@ -1,0 +1,390 @@
+{
+  "app/app.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/headless-build",
+    "rationale": "Hardware output ownership and RTOS startup orchestration."
+  },
+  "app/board.c": {
+    "status": "host-executed",
+    "target": "board-integration"
+  },
+  "app/can/ecu_broadcast.c": {
+    "status": "host-executed",
+    "target": "broadcast"
+  },
+  "app/cli.c": {
+    "status": "host-executed",
+    "target": "drivers/cross-stress"
+  },
+  "app/cli/cli_ams.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "CLI commands for AMS status and updates."
+  },
+  "app/cli/cli_common.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "CLI argument parsing."
+  },
+  "app/cli/cli_cooling.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "CLI cooling command."
+  },
+  "app/cli/cli_drive.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "CLI commands for the pedals, brakes, RTD, inverter and power limits."
+  },
+  "app/cli/cli_status.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "CLI commands for ECU status, CAN, tasks, clock and faults."
+  },
+  "app/cli/cli_storage.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "CLI commands for the SD card and data logger."
+  },
+  "app/logging/crash_dump.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Off by default; checked on the image in the ARM emulator with CrashDebug and GDB."
+  },
+  "app/logging/ecu_crash.c": {
+    "status": "host-executed",
+    "target": "ecu-crash-test"
+  },
+  "app/logging/ecu_data_logger.c": {
+    "status": "host-executed",
+    "target": "logger-storage-test"
+  },
+  "app/logging/ecu_event_log.c": {
+    "status": "host-executed",
+    "target": "logger-storage-test"
+  },
+  "app/logging/ecu_pin_log.c": {
+    "status": "host-executed",
+    "target": "pin-log-test"
+  },
+  "app/logging/ecu_reg_table.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Table of register addresses."
+  },
+  "app/tasks/acc_task.c": {
+    "status": "host-executed",
+    "target": "acc-task-test"
+  },
+  "app/tasks/apps_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS loop and ADC ownership."
+  },
+  "app/tasks/bppc_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS loop and discrete-input ownership."
+  },
+  "app/tasks/bse_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS loop and multiplexed ADC ownership."
+  },
+  "app/tasks/canbus_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS/CAN ISR coordination and final torque commit."
+  },
+  "app/tasks/can_rx_task.c": {
+    "status": "host-executed",
+    "target": "can-fuzz-test"
+  },
+  "app/tasks/cli_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS CLI and UART interaction."
+  },
+  "app/tasks/cool_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS cooling sensor/actuator ownership."
+  },
+  "app/tasks/dashboard_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS dashboard UART ownership."
+  },
+  "app/tasks/error_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "Top-level safety aggregation and watchdog ownership."
+  },
+  "app/tasks/rtd_task.c": {
+    "status": "target-and-static",
+    "target": "task-contract-gate/core-host-syntax/headless-build",
+    "rationale": "RTOS ready-to-drive output sequencing."
+  },
+  "shared/diag/crash_flash.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Flash registers; identical to the AMS file."
+  },
+  "app/update/dfu_sender.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "CAN update sender. Exercised by the flashing emulator and simulation kept with the AMS sources; no test in this repository."
+  },
+  "app/update/ecu_ams_flash.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "AMS update over CAN; takes over the CAN peripheral and resets."
+  },
+  "app/update/ecu_ams_link.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "Carries AMS CLI text over CAN."
+  },
+  "app/update/ecu_dfu.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "Restart into the bootloader and flash confirmation; writes target flash."
+  },
+  "board/Core/Src/freertos.c": {
+    "status": "target-and-static",
+    "target": "static-allocation-gate/headless-build",
+    "rationale": "CubeMX FreeRTOS bootstrap and target hooks."
+  },
+  "board/Core/Src/main.c": {
+    "status": "target-and-static",
+    "target": "sdcard-contract-gate/fault-path-gate/headless-build",
+    "rationale": "Generated target clock, peripheral, and GPIO initialization."
+  },
+  "board/Core/Src/stm32f7xx_hal_msp.c": {
+    "status": "target-build",
+    "target": "headless-build",
+    "rationale": "Generated target MSP configuration."
+  },
+  "board/Core/Src/stm32f7xx_hal_timebase_tim.c": {
+    "status": "target-build",
+    "target": "headless-build",
+    "rationale": "Generated target HAL timebase."
+  },
+  "board/Core/Src/stm32f7xx_it.c": {
+    "status": "target-and-static",
+    "target": "fault-path-gate/headless-build",
+    "rationale": "Target exception and interrupt vectors."
+  },
+  "board/Core/Src/syscalls.c": {
+    "status": "target-build",
+    "target": "headless-build",
+    "rationale": "Newlib target syscall glue."
+  },
+  "board/Core/Src/sysmem.c": {
+    "status": "target-build",
+    "target": "headless-build",
+    "rationale": "Target heap boundary glue; dynamic RTOS allocation remains disabled."
+  },
+  "board/Core/Src/system_stm32f7xx.c": {
+    "status": "target-build",
+    "target": "headless-build",
+    "rationale": "Vendor CMSIS system startup."
+  },
+  "board/i2c2_bus.c": {
+    "status": "host-executed",
+    "target": "i2c-bus-test"
+  },
+  "board/stm32f767.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "Cortex-M DWT, HAL ADC, and CMSIS mutex integration."
+  },
+  "drivers/ams_link/ams.c": {
+    "status": "host-executed",
+    "target": "unit/system-sil/cross-stress"
+  },
+  "drivers/ams_link/ams_power_consumer.c": {
+    "status": "host-executed",
+    "target": "power-consumer/power-integration"
+  },
+  "drivers/can_rx_queue.c": {
+    "status": "host-executed",
+    "target": "can-fuzz-test"
+  },
+  "drivers/canbus.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration/cross-stress"
+  },
+  "shared/diag/call_stack.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Reads the stacks of the tasks; checked on the image in the ARM emulator."
+  },
+  "shared/diag/chip_supply.c": {
+    "status": "host-executed",
+    "target": "logger-storage-test"
+  },
+  "drivers/cm200.c": {
+    "status": "host-executed",
+    "target": "unit/system-sil/cross-stress"
+  },
+  "shared/diag/fpu_flags.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Reads a register at a task change; checked on the image in the ARM emulator."
+  },
+  "shared/diag/late_timer.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Table of register addresses."
+  },
+  "drivers/outputs/dashboard.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration"
+  },
+  "drivers/outputs/pwm.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration/cross-stress"
+  },
+  "drivers/sensors/flow_sensor.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration/cross-stress"
+  },
+  "drivers/sensors/map.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration/cross-stress"
+  },
+  "drivers/sensors/mpu6050.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration"
+  },
+  "drivers/sensors/sensor.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration"
+  },
+  "drivers/sensors/poten.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration/cross-stress"
+  },
+  "drivers/sensors/pressure_sensor.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration/cross-stress"
+  },
+  "drivers/storage/sdcard_service.c": {
+    "status": "host-executed",
+    "target": "sdcard-service"
+  },
+  "logic/cooling/cooling_control.c": {
+    "status": "host-executed",
+    "target": "drivers/board-integration"
+  },
+  "drivers/task_time.c": {
+    "status": "target-build",
+    "target": "STM32 build",
+    "rationale": "Runs at a task change; checked on the image in the ARM emulator."
+  },
+  "shared/log/crash_log.c": {
+    "status": "host-executed",
+    "target": "ecu-crash-test"
+  },
+  "shared/log/run_stats.c": {
+    "status": "host-executed",
+    "target": "logger-storage-test"
+  },
+  "logic/faults/ecu_safety.c": {
+    "status": "host-executed",
+    "target": "unit/system-sil/cross-stress"
+  },
+  "shared/log/reg_check.c": {
+    "status": "host-executed",
+    "target": "reg-check-test"
+  },
+  "logic/pedals/ecu_pedal_event.c": {
+    "status": "host-executed",
+    "target": "unit/fault-rig"
+  },
+  "logic/torque/ecu_characterization_limiter.c": {
+    "status": "host-executed",
+    "target": "characterization-limiter"
+  },
+  "logic/torque/ecu_current_residual_monitor.c": {
+    "status": "host-executed",
+    "target": "residual-monitor"
+  },
+  "logic/torque/ecu_pack_current_calibration.c": {
+    "status": "host-executed",
+    "target": "calibration-artifact"
+  },
+  "logic/torque/ecu_pack_current_model.c": {
+    "status": "host-executed",
+    "target": "torque-clamp/rev7-invariants/current-model-differential"
+  },
+  "logic/torque/ecu_torque_clamp.c": {
+    "status": "host-executed",
+    "target": "torque-clamp/rev7-invariants"
+  },
+  "logic/torque/torque_chain.c": {
+    "status": "host-executed",
+    "target": "torque-chain"
+  },
+  "shared/boot/dfu_link.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "USB frame format shared with the bootloader. Exercised by the flashing emulator and simulation kept with the AMS sources; no test in this repository."
+  },
+  "shared/boot/dfu_shared.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "Image checks shared with the bootloader. Exercised by the flashing emulator and simulation kept with the AMS sources; no test in this repository."
+  },
+  "shared/hw/pre_kernel_tick.c": {
+    "status": "target-and-static",
+    "target": "core-host-syntax/headless-build",
+    "rationale": "Pre-scheduler HAL timebase uses Cortex-M DWT and interrupt mask registers."
+  },
+  "app/values_table.c": {
+    "status": "host-executed",
+    "target": "values-rig-test/can-fuzz-test"
+  },
+  "shared/values/values.c": {
+    "status": "host-executed",
+    "target": "values-test"
+  },
+  "shared/diag/timeline.c": {
+    "status": "host-executed",
+    "target": "rtos-log-test"
+  },
+  "shared/diag/task_wait.c": {
+    "status": "host-executed",
+    "target": "rtos-log-test"
+  },
+  "shared/diag/lock_wait.c": {
+    "status": "host-executed",
+    "target": "rtos-log-test"
+  },
+  "shared/diag/interrupts_off.c": {
+    "status": "target-and-static",
+    "target": "headless-build",
+    "rationale": "Bench only: wraps the critical sections of the kernel."
+  },
+  "app/logging/ecu_rtos_log.c": {
+    "status": "host-executed",
+    "target": "logger-storage-test"
+  },
+  "app/tasks/side_task_guard.c": {
+    "status": "host-executed",
+    "target": "kernel-test"
+  },
+  "app/logging/logger_guard.c": {
+    "status": "host-executed",
+    "target": "kernel-test"
+  },
+  "app/logging/ecu_log_row.c": {
+    "status": "host-executed",
+    "target": "logger-storage-test"
+  },
+  "app/logging/log_feed.c": {
+    "status": "host-executed",
+    "target": "logger-storage-test"
+  }
+}

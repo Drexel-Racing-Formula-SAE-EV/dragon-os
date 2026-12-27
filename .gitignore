@@ -73,3 +73,27 @@ AMS/host_tests/sop/sop_benchmark
 AMS/host_tests/sop/*_asan
 AMS/host_tests/sop/*_test
 sim/models/fuse_replay/fuse_replay
+
+# ECU
+.settings/
+
+Debug/
+Release/
+build/
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+*.lst
+*.su
+*.o
+*.d
+
+ECU/host_tests/build/
+ECU/host_tests/*.out
+ECU/host_tests/*.log
+
+*.pyc
+.pytest_cache/
+
