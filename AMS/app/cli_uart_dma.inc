@@ -92,8 +92,8 @@ static bool cli_dma_rx_ambiguous(cli_device_t *d,uint32_t remaining)
         d->rx_dma_recover_pending=true;ambiguous=true;
     }
     if(ambiguous) {
-        if(!cli_dma_overrun_latched) {d->rx_dma_overruns++;d->rx_drop_count++;}
-        cli_dma_overrun_latched=true;d->index=0;d->rx_discard_line=true;
+        if(!cli_dma_overrun_latched) {d->rx_dma_overruns++;d->rx.dropped++;}
+        cli_dma_overrun_latched=true;cli_lines_damaged(&d->rx);
         if(remaining<=CLI_DMA_RX_BYTES)
             cli_dma_rx_position=(uint16_t)((CLI_DMA_RX_BYTES-remaining)%CLI_DMA_RX_BYTES);
     } else cli_dma_overrun_latched=false;
@@ -105,7 +105,7 @@ void cli_uart_dma_rx_event(cli_device_t *d)
        d->huart->RxState!=HAL_UART_STATE_BUSY_RX) return;
     uint32_t remaining=__HAL_DMA_GET_COUNTER(&cli_dma_rx_handle);
     if(remaining>CLI_DMA_RX_BYTES) {
-        d->rx_dma_recover_pending=true;d->rx_discard_line=true;d->index=0;return;
+        d->rx_dma_recover_pending=true;cli_lines_damaged(&d->rx);return;
     }
     uint16_t position=(uint16_t)((CLI_DMA_RX_BYTES-remaining)%CLI_DMA_RX_BYTES);
     /* Live NDTR, not callback Size: a delayed HT callback after IDLE must not

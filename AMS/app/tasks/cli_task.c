@@ -212,7 +212,7 @@ void cli_task_fn(void *arg)
         if(!local_cli->stop_requested)
         {
             taskENTER_CRITICAL();
-            have_line=local_cli->msg_pending && cli_take_line(local_cli,buf);
+            have_line=cli_take_line(local_cli,buf);
 #if AMS_CAN_BOOT
             local_cli->can_session=!have_line && can_link_take_line(buf);
             have_line=have_line || local_cli->can_session;
@@ -255,7 +255,7 @@ void cli_task_fn(void *arg)
             /* Until a line, a UART error or an applied STOP wakes it. Another line may wait
              * already, so this comes only after a pass without one. */
             const bool busy=local_cli->stop_requested || local_cli->stop_ack_pending ||
-                local_cli->tx_used!=0u;
+                cli_ring_used(&local_cli->tx)!=0u;
             (void)task_wait_wake(pdMS_TO_TICKS(busy ? (1000u / CLI_FREQ) : CLI_IDLE_MS));
 		}
 	}
@@ -316,10 +316,7 @@ static bool cli_disturbs_measurement(int argc, char *argv[])
 
 int cli_handle_cmd(int argc, char *argv[])
 {
-	int i;
 	int ret = 0;
-	bool cmd_found = false;
-	int num_cmds = sizeof(cmds) / sizeof(command_t);
 
     if((argc <= 0) || (argv[0] == NULL))
     {
@@ -335,17 +332,10 @@ int cli_handle_cmd(int argc, char *argv[])
             "REFUSED: could open the AIRs while pack current is above 5 A or unknown");
     }
 
-	for(i = 0; i < num_cmds; i++)
-	{
-		if(!strncmp(cmds[i].name, argv[0], CLI_LINESZ))
-		{
-			ret = cmds[i].func(argc, argv);
-			cli->msg_valid++;
-			cmd_found = true;
-			break;
-		}
-	}
-	if(!cmd_found) return cmd_not_found(argc, argv);
+	const command_t *const command = cli_find(cmds, sizeof(cmds) / sizeof(cmds[0]), argv[0]);
+	if(command == NULL) return cmd_not_found(argc, argv);
+	ret = command->func(argc, argv);
+	cli->msg_valid++;
 	cli->ret = ret;
 	return ret;
 }

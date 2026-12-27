@@ -227,8 +227,8 @@ static void test_cli_contract(void)
     cli_t cli;
     memset(&cli, 0xA5, sizeof(cli));
     cli_device_init(&cli, &uart);
-    EXPECT_EQ_U32(cli.index, 0u);
-    EXPECT_FALSE(cli.msg_pending);
+    EXPECT_EQ_U32(cli.rx.index, 0u);
+    EXPECT_EQ_U32(cli.rx.count, 0u);
     EXPECT_EQ_U32(cli.line[0], 0u);
 
     char line[] = "sdcard   soak 100";

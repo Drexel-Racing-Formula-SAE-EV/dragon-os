@@ -45,23 +45,21 @@ static void cli_unlock(uint32_t mask)
 }
 static void cli_tx_kick(cli_device_t *d)
 {
-    if(d->tx_discard_pending && d->tx_active_len==0u)
+    if(d->tx_discard_pending && d->tx.sending==0u)
     {
-        d->tx_head=d->tx_tail=d->tx_used=0u;d->tx_discard_pending=false;
+        cli_ring_clear(&d->tx);d->tx_discard_pending=false;
         d->tx_start_blocked=false;
     }
-    if(d->tx_active_len || !d->tx_used)return;
-    uint16_t n=(uint16_t)(CLI_TX_QUEUE_BYTES-d->tx_tail);
-    if(n>d->tx_used)n=d->tx_used;
-    if(n>64u)n=64u;
-    d->tx_active_len=n;
-    #if AMS_CLI_UART_DMA
-    if(cli_dma_tx_start(d,&d->tx_queue[d->tx_tail],n)!=HAL_OK)
+    const uint8_t *piece;
+    const uint16_t n=(uint16_t)cli_ring_next(&d->tx,&piece);
+    if(n==0u)return;
+#if AMS_CLI_UART_DMA
+    if(cli_dma_tx_start(d,piece,n)!=HAL_OK)
 #else
-    if(HAL_UART_Transmit_IT(d->huart,&d->tx_queue[d->tx_tail],n)!=HAL_OK)
+    if(HAL_UART_Transmit_IT(d->huart,piece,n)!=HAL_OK)
 #endif
     {
-        d->tx_active_len=0u;
+        cli_ring_refused(&d->tx);
         d->tx_errors++;
         if(!d->tx_start_blocked)
         {
@@ -78,9 +76,8 @@ static void cli_tx_kick(cli_device_t *d)
 void cli_uart_tx_complete(cli_device_t *d)
 {
     if(!d)return;
-    uint32_t mask=cli_lock();uint16_t n=d->tx_active_len;
-    d->tx_tail=(uint16_t)((d->tx_tail+n)%CLI_TX_QUEUE_BYTES);
-    d->tx_used-=n;d->tx_bytes+=n;d->tx_active_len=0u;
+    uint32_t mask=cli_lock();
+    d->tx_bytes+=cli_ring_sent(&d->tx);
     cli_tx_kick(d);cli_unlock(mask);
 }
 void cli_uart_service_tx(cli_device_t *d)
@@ -88,9 +85,9 @@ void cli_uart_service_tx(cli_device_t *d)
     if(!d || !d->huart)return;
     uint32_t mask=cli_lock();
     uint32_t now=osKernelGetTickCount();
-    bool active_timeout=d->tx_active_len != 0u &&
+    bool active_timeout=d->tx.sending != 0u &&
         (uint32_t)(now-d->tx_start_tick)>CLI_TX_STALL_MS;
-    bool start_timeout=d->tx_used != 0u && d->tx_active_len == 0u && d->tx_start_blocked &&
+    bool start_timeout=cli_ring_used(&d->tx) != 0u && d->tx.sending == 0u && d->tx_start_blocked &&
         (uint32_t)(now-d->tx_start_blocked_tick)>CLI_TX_STALL_MS;
     if(active_timeout || start_timeout)
     {
@@ -99,7 +96,7 @@ void cli_uart_service_tx(cli_device_t *d)
 #else
         (void)HAL_UART_AbortTransmit(d->huart);
 #endif
-        d->tx_active_len=0u;d->tx_head=d->tx_tail=d->tx_used=0u;
+        cli_ring_clear(&d->tx);
         d->tx_start_blocked=false;
         if(active_timeout)d->tx_active_timeouts++;
         else d->tx_start_timeouts++;
@@ -117,11 +114,9 @@ void cli_device_init(cli_device_t *dev, UART_HandleTypeDef *huart)
     }
 
     memset(dev,0,sizeof(*dev));dev->huart=huart;
-    dev->index = 0;
-    dev->msg_pending = false;
-    dev->msg_count = 0;
-    dev->msg_proc = 0;
-    dev->msg_valid = 0;
+    cli_lines_init(&dev->rx,dev->line,&dev->rx_queue[0][0],CLI_LINESZ,CLI_RX_QUEUE_DEPTH);
+    dev->rx.urgent=cli_urgent_line;
+    cli_ring_init(&dev->tx,dev->tx_queue,CLI_TX_QUEUE_BYTES,64u);
     dev->ret = HAL_OK;
     dev->report_buffer = NULL;
     dev->report_capacity = 0u;
@@ -150,7 +145,7 @@ void cli_uart_diag_clear(cli_device_t *dev)
     dev->rx_recovery_count = 0u;
     dev->rx_rearm_fail_count = 0u;
     dev->rx_busy_count = 0u;
-    dev->rx_drop_count = 0u;
+    dev->rx.dropped = 0u;
     dev->rx_last_status = HAL_OK;
 }
 
@@ -259,9 +254,7 @@ HAL_StatusTypeDef cli_uart_force_recover(cli_device_t *dev)
      * discard any partially received line because it may contain a damaged
      * byte from the UART fault. */
     uint32_t recover_mask=cli_lock();
-    dev->index = 0u;
-    dev->line[0] = '\0';
-    dev->rx_discard_line = true;
+    cli_lines_damaged(&dev->rx);
 
 #if AMS_CLI_UART_DMA
     if(cli_dma_stop(false)!=HAL_OK) {cli_unlock(recover_mask);return HAL_ERROR;}
@@ -391,15 +384,13 @@ int cli_printline(cli_device_t *dev, char *line)
             cli_uart_service_tx(dev);
             uint32_t mask=cli_lock();
             if(dev->report_cancel){cli_unlock(mask);return HAL_BUSY;}
-            if(CLI_TX_QUEUE_BYTES-dev->tx_used>=line_len+2u)
+            if(cli_ring_free(&dev->tx)>=line_len+2u)
             {
                 for(size_t i=0;i<line_len+2u;i++)
                 {
-                    dev->tx_queue[dev->tx_head]=(i<line_len)?(uint8_t)line[i]:(uint8_t)nl[i-line_len];
-                    dev->tx_head=(uint16_t)((dev->tx_head+1u)%CLI_TX_QUEUE_BYTES);
+                    cli_ring_put(&dev->tx,(i<line_len)?(uint8_t)line[i]:(uint8_t)nl[i-line_len]);
                 }
-                dev->tx_used+=(uint16_t)(line_len+2u);
-                if(dev->tx_used>dev->tx_high_water)dev->tx_high_water=dev->tx_used;
+                if(cli_ring_used(&dev->tx)>dev->tx_high_water)dev->tx_high_water=cli_ring_used(&dev->tx);
                 cli_tx_kick(dev);cli_unlock(mask);break;
             }
             cli_unlock(mask);
@@ -416,30 +407,4 @@ int cli_printline(cli_device_t *dev, char *line)
         }
 	}
 	return ret;
-}
-
-int tokenize(char *s, char *toks[], int maxtoks, char *delim)
-{
-    int count = 0;
-
-    if((s == NULL) || (toks == NULL) || (delim == NULL) || (maxtoks <= 0))
-    {
-        return 0;
-    }
-
-    toks[0] = NULL;
-    if(maxtoks <= 1)
-    {
-        return 0;
-    }
-
-    char *tok = strtok(s, delim);
-    while((tok != NULL) && (count < (maxtoks - 1)))
-    {
-        toks[count++] = tok;
-        tok = strtok(NULL, delim);
-    }
-    toks[count] = NULL;
-
-    return count;
 }

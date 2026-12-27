@@ -227,8 +227,7 @@ int charger_power_control(int argc, char *argv[])
         cli->stop_requested = true;
         cli->report_cancel = true;
         cli->tx_discard_pending = true;
-        cli->rx_head = cli->rx_tail = cli->rx_count = 0u;
-        cli->msg_pending = false;
+        cli_lines_clear(&cli->rx);
         taskEXIT_CRITICAL();
         return 0; /* Supervisor acknowledges STOP. */
     }

@@ -298,24 +298,24 @@ int get_uart_diag(int argc, char *argv[])
              (unsigned long)cli->rx_recovery_count,
              (unsigned long)cli->rx_rearm_fail_count,
              (unsigned long)cli->rx_busy_count,
-             (unsigned long)cli->rx_drop_count);
+             (unsigned long)cli->rx.dropped);
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,
              "CLI msg count:%u processed:%u valid:%u pending:%d index:%u",
-             cli->msg_count,
+             (unsigned)cli->rx.lines,
              cli->msg_proc,
              cli->msg_valid,
-             cli->msg_pending,
-             cli->index);
+             cli->rx.count != 0u,
+             cli->rx.index);
     ret |= cli_printline(cli, outline);
 
     snprintf(outline, CLI_LINESZ,"CLI RX queued:%u overflow:%lu long:%lu stop:%lu",
-             cli->rx_count,(unsigned long)cli->rx_queue_overflow,
-             (unsigned long)cli->rx_line_overflow,(unsigned long)cli->stop_count);
+             cli->rx.count,(unsigned long)cli->rx.queue_full,
+             (unsigned long)cli->rx.too_long,(unsigned long)cli->stop_count);
     ret |= cli_printline(cli,outline);
     snprintf(outline, CLI_LINESZ,"CLI TX queued:%u peak:%lu drop:%lu err:%lu abort:%lu",
-             cli->tx_used,(unsigned long)cli->tx_high_water,(unsigned long)cli->tx_dropped,
+             (unsigned)cli_ring_used(&cli->tx),(unsigned long)cli->tx_high_water,(unsigned long)cli->tx_dropped,
              (unsigned long)cli->tx_errors,(unsigned long)cli->tx_aborts);
     ret |= cli_printline(cli,outline);
     snprintf(outline,CLI_LINESZ,"CLI DMA:%u RX events/overruns:%lu/%lu recover_pending:%u ADC paired_start:%u",

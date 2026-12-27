@@ -87,23 +87,23 @@ static void feed(const char *s){
 }
 int main(void){
     reset();producer=0;char out[CLI_LINESZ];
-    feed("one\r\ntwo\r");assert(d.rx_count==2);
-    cli_uart_dma_rx_event(&d);assert(d.rx_count==2); /* delayed callback no replay */
+    feed("one\r\ntwo\r");assert(d.rx.count==2);
+    cli_uart_dma_rx_event(&d);assert(d.rx.count==2); /* delayed callback no replay */
     assert(cli_take_line(&d,out) && !strcmp(out,"one"));
     assert(cli_take_line(&d,out) && !strcmp(out,"two"));
     for(unsigned i=0;i<100;i++) {feed("test\r");assert(cli_take_line(&d,out) && !strcmp(out,"test"));}
-    assert(producer>256 && d.rx_count==0);
-    feed("state stop\r");assert(d.stop_requested && d.report_cancel && d.rx_count==0);
+    assert(producer>256 && d.rx.count==0);
+    feed("state stop\r");assert(d.stop_requested && d.report_cancel && d.rx.count==0);
     assert(invalidates>100 && cleaninvalidates);
     puts("PASS real circular RX parser: wrap, IDLE/HT duplicate suppression, stop bypass, cache alignment");
     reset();producer=0;feed("partial");dma_regs.LISR=DMA_LISR_HTIF1|DMA_LISR_TCIF1;
     cli_uart_dma_rx_event(&d); /* IDLE wins the race against delayed DMA IRQ */
-    assert(d.rx_dma_overruns==1 && d.rx_discard_line && d.index==0);
+    assert(d.rx_dma_overruns==1 && d.rx.discard && d.rx.index==0);
     cli_uart_dma_irq(&d);dma_regs.LISR=0;
-    assert(d.rx_dma_overruns==1 && d.rx_discard_line && d.index==0);
+    assert(d.rx_dma_overruns==1 && d.rx.discard && d.rx.index==0);
     feed("damaged\rvalid\r");assert(cli_take_line(&d,out) && !strcmp(out,"valid"));
     d.rx_dma_recover_pending=true;assert(cli_uart_service_rx(&d)==HAL_OK);
-    assert(!d.rx_dma_recover_pending && d.rx_recovery_count==1 && d.rx_discard_line);
+    assert(!d.rx_dma_recover_pending && d.rx_recovery_count==1 && d.rx.discard);
     rx_regs.CR=0;assert(cli_uart_service_rx(&d)==HAL_OK && d.rx_recovery_count==2);
     puts("PASS ambiguous delayed RX discarded through delimiter; task-side error/stopped-stream recovery");
     reset();char msg[]="123456789012345678901234567890";
@@ -112,9 +112,9 @@ int main(void){
     assert(wire_n==32000 && d.tx_bytes==wire_n && cleans>0);
     for(unsigned i=0;i<32000;i+=32)assert(!memcmp(wire+i,msg,30) && wire[i+30]=='\r' && wire[i+31]=='\n');
     assert(cli_printline(&d,msg)==HAL_OK);tick+=251;cli_uart_service_tx(&d);
-    assert(!pending && !d.tx_used && d.tx_aborts==1);
+    assert(!pending && !cli_ring_used(&d.tx) && d.tx_aborts==1);
     /* A late completion after abort cannot consume queue data. */
-    cli_uart_tx_complete(&d);assert(d.tx_used==0);
+    cli_uart_tx_complete(&d);assert(cli_ring_used(&d.tx)==0);
     cli_dma_quarantined=true;assert(cli_printline(&d,msg)==HAL_BUSY); /* canceled report */
     puts("PASS real DMA TX queue: 32KB ordering, wrap/backpressure, finite stall shutdown and late callback");
     reset();rx_regs.CR=DMA_SxCR_EN;stuck_stream=true;d.rx_dma_recover_pending=true;

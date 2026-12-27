@@ -246,7 +246,7 @@ void TIM7_IRQHandler(void)
 #if AMS_ENABLE_CLI
 static void wake_cli(const cli_device_t *cli)
 {
-    if(cli->msg_pending) task_wake_isr(app.cli_task);
+    if(cli->rx.count != 0u) task_wake_isr(app.cli_task);
 }
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
@@ -312,7 +312,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
     /* HAL may already be aborting RX DMA asynchronously. Task service owns
      * reinitialization; never start another DMA inside that error callback. */
     cli->rx_dma_recover_pending=true;
-    cli->index=0;cli->rx_discard_line=true;
+    cli_lines_damaged(&cli->rx);
     cli_uart_note_error(cli,HAL_UART_GetError(huart));
     task_wake_isr(app.cli_task);
     return;
@@ -322,9 +322,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 
     /* Preserve a completed pending command, but discard a partial command
      * because a framing/noise/overrun event may have corrupted it. */
-    cli->index = 0u;
-    cli->line[0] = '\0';
-    cli->rx_discard_line = true;
+    cli_lines_damaged(&cli->rx);
 
     __HAL_UART_CLEAR_FLAG(huart,
                           UART_CLEAR_OREF | UART_CLEAR_NEF |

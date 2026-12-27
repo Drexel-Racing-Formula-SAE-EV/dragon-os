@@ -123,7 +123,7 @@ WARN := \
 	-Wno-int-to-pointer-cast
 
 CFLAGS_COMMON := -std=c11 -g -O0 $(WARN) $(COMMON_DEFS) $(INC)
-PLATFORM_LIB := $(AMS_ROOT)/../platform/lib/crc.c # every test may use it
+PLATFORM_LIB := $(AMS_ROOT)/../platform/lib/crc.c $(AMS_ROOT)/../platform/cli/cli_core.c # every test may use it
 LDLIBS := $(PLATFORM_LIB) -lm
 
 .PHONY: help check-root check-core-root unit flight-recorder-test runtime-manifest-test bounded-io-gate can-tx-scheduler-test temp-ack-decoder-test apm-hardening-test can-logger-contract-test testday-lock-test can-load-budget can-v4-contract-gate can-irq-contract-gate rtos-fail-low-order-gate can-clock-contract-gate adbms-v05-contract-gate power-core power-metamorphic power-sensitivity power-oracle power-resources fuse-oracle fuse-replay dashboard-decoder thermistor-validate system-test observer-safety-test estimator-topology-test release-identity-gate static-allocation-gate state-ownership-gate ci asan ubsan clang-analyze clean make-build-dir

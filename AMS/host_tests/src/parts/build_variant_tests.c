@@ -461,10 +461,10 @@ static void test_charge_review_project(void)
     cli_device_t *console=&app.board.cli;
     const char *queued="state charge\r";
     for(const char *c=queued;*c;c++)cli_rx_byte(console,(uint8_t)*c);
-    CHECK(console->rx_count==1u);
+    CHECK(console->rx.count==1u);
     const char *stop="state stop\r";
     for(const char *c=stop;*c;c++)cli_rx_byte(console,(uint8_t)*c);
-    CHECK(console->stop_requested && console->rx_count==0u);
+    CHECK(console->stop_requested && console->rx.count==0u);
     error_task_update(&app,fake_tick);
     CHECK(!console->stop_requested && console->stop_count==1u);
     CHECK(app.bms_output_inhibit && !app.bms_state);
@@ -485,7 +485,7 @@ static void test_charge_review_project(void)
     app.board.charger.shutdown_pending=false;
     for(const char *c="bmsok release\r";*c;c++)cli_rx_byte(console,(uint8_t)*c);
     for(const char *c="chargerpower off\r";*c;c++)cli_rx_byte(console,(uint8_t)*c);
-    CHECK(console->stop_requested && console->rx_count==0u);
+    CHECK(console->stop_requested && console->rx.count==0u);
     error_task_update(&app,fake_tick);
     CHECK(app.state==STATE_START && app.bms_output_inhibit && !app.bms_state);
     CHECK(app.board.charger.shutdown_pending);

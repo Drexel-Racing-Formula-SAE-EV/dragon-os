@@ -24,8 +24,6 @@ extern cli_t *cli;
 extern bool s_ams_session; /* every line typed goes to the AMS until `exit` */
 
 /* cli_common.c */
-bool cli_parse_int_range(const char *arg, int min_value, int max_value, int *value_out);
-bool cli_parse_u32(const char *arg, int base, uint32_t *value_out);
 bool cli_parse_datetime(const char *arg, int *month, int *day, int *year,
                         int *hour, int *minute, int *second);
 

@@ -360,10 +360,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 	                             UART_CLEAR_PEF | UART_CLEAR_FEF);
 	if(huart->RxState == HAL_UART_STATE_READY)
 	{
-		if(!cli->msg_pending)
-		{
-			cli->index = 0u;
-		}
+		cli_lines_damaged(&cli->rx);
 		app.cli_fault = (HAL_UART_Receive_IT(cli->huart, (uint8_t *)&cli->c, 1) != HAL_OK);
 	}
 }
@@ -382,42 +379,8 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
 
 	if((cli->huart != NULL) && (cli->huart->Instance == huart->Instance))
 	{
-		/* Preserve a completed command until the CLI task has copied it.  New
-		 * bytes are discarded while pending instead of overwriting that line. */
-		if(cli->msg_pending)
-		{
-			/* Nothing to mutate. */
-		}
-		else if(cli->c == '\r')
-		{
-			cli->line[cli->index] = '\0';
-			cli->index = 0u;
-			if(strnlen(cli->line, CLI_LINESZ) > 0u)
-			{
-				cli->msg_pending = true;
-				cli->msg_count++;
-				task_wake_isr(app.cli_task);
-			}
-		}
-		else if(cli->c == '\n')
-		{
-			/* Ignore line-feed. Carriage-return terminates CLI commands. */
-		}
-		else if((cli->c == 127u) || (cli->c == '\b'))
-		{
-			if(cli->index != 0u)
-			{
-				cli->index--;
-				cli->line[cli->index] = '\0';
-			}
-		}
-		else if((cli->c >= 32u) && (cli->c <= 126u))
-		{
-			if(cli->index < (CLI_LINESZ - 1u))
-			{
-				cli->line[cli->index++] = (char)cli->c;
-			}
-		}
+		cli_lines_byte(&cli->rx, cli->c);
+		if(cli->rx.count != 0u) task_wake_isr(app.cli_task);
 
 		ret = HAL_UART_Receive_IT(cli->huart, (uint8_t *)&cli->c, 1);
 		app.cli_fault = (ret != HAL_OK);

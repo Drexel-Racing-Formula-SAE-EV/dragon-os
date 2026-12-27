@@ -12,7 +12,7 @@ extern uint32_t now_ms; void world(void); void pump(void);'
 cat > "$T/e/app/app.h" <<C
 $common
 #define CLI_LINESZ 256
-typedef struct { volatile bool msg_pending; } cli_t;
+typedef struct { struct { volatile unsigned char count; } rx; } cli_t;
 typedef struct { uint32_t id; uint8_t data[8]; } canbus_packet_t;
 typedef struct { volatile uint32_t link_pending; volatile bool link_sent; } canbus_t;
 typedef struct { int x; } app_data_t;

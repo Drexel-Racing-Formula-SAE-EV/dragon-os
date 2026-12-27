@@ -100,22 +100,17 @@ void cli_task_fn(void *arg)
     char *tokens[MAXTOKS];
     int n;
     int ret = 0;
-    size_t len;
 	
 	cli_printline(cli, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 	cli_printline(cli, "Type 'help' for list of commands");
 
 	for(;;)
 	{
-		if(cli->msg_pending == true)
+		taskENTER_CRITICAL();
+		const bool have_line = cli_lines_take(&cli->rx, buf);
+		taskEXIT_CRITICAL();
+		if(have_line)
 		{
-			taskENTER_CRITICAL();
-			len = strnlen(cli->line, CLI_LINESZ - 1);
-			memcpy(buf, cli->line, len + 1);
-			memset(cli->line, 0, len + 1);
-			cli->msg_pending = false;
-			taskEXIT_CRITICAL();
-			buf[len] = '\0';
 			if(s_ams_session)
 			{
 				if(!strcmp(buf, "exit"))
@@ -145,27 +140,23 @@ void cli_task_fn(void *arg)
 
 int cli_handle_cmd(int argc, char *argv[])
 {
-	int i;
 	int ret = 0;
-	bool cmd_found = false;
-	int num_cmds = sizeof(cmds) / sizeof(command_t);
 
 	if((argc <= 0) || (argv == NULL) || (argv[0] == NULL))
 	{
 		return 0;
 	}
 
-	for(i = 0; i < num_cmds; i++)
+	const command_t *const command = cli_find(cmds, sizeof(cmds) / sizeof(cmds[0]), argv[0]);
+	if(command != NULL)
 	{
-		if(!strncmp(cmds[i].name, argv[0], CLI_LINESZ))
-		{
-			ret = cmds[i].func(argc, argv);
-			cli->msg_valid++;
-			cmd_found = true;
-			break;
-		}
+		ret = command->func(argc, argv);
+		cli->msg_valid++;
 	}
-	if(!cmd_found) cmd_not_found(argc, argv);
+	else
+	{
+		cmd_not_found(argc, argv);
+	}
 	cli->ret = ret;
 	return ret;
 }

@@ -2,7 +2,7 @@
 * @file cli_common.c
 * @author Mahad Faisal* (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
-* @brief Helpers that read numbers, dates and times typed by the user.
+* @brief Helpers that read dates and times typed by the user.
 * @version 0.1
 * @date 2023-10-24
 *
@@ -13,50 +13,6 @@
 #include "app/cli/cli_internal.h"
 #include <errno.h>
 #include <stdlib.h>
-
-bool cli_parse_int_range(const char *arg, int min_value, int max_value, int *value_out)
-{
-    char *end = NULL;
-    long parsed;
-
-    if((arg == NULL) || (value_out == NULL) || (min_value > max_value))
-    {
-        return false;
-    }
-
-    errno = 0;
-    parsed = strtol(arg, &end, 10);
-    if((errno == ERANGE) || (end == arg) || (end == NULL) || (*end != '\0') ||
-       (parsed < (long)min_value) || (parsed > (long)max_value))
-    {
-        return false;
-    }
-
-    *value_out = (int)parsed;
-    return true;
-}
-
-bool cli_parse_u32(const char *arg, int base, uint32_t *value_out)
-{
-    char *end = NULL;
-    unsigned long parsed;
-
-    if((arg == NULL) || (value_out == NULL) || (*arg == '\0') || (*arg == '-'))
-    {
-        return false;
-    }
-
-    errno = 0;
-    parsed = strtoul(arg, &end, base);
-    if((errno == ERANGE) || (end == arg) || (end == NULL) || (*end != '\0') ||
-       (parsed > (unsigned long)UINT32_MAX))
-    {
-        return false;
-    }
-
-    *value_out = (uint32_t)parsed;
-    return true;
-}
 
 bool cli_parse_datetime(const char *arg, int *month, int *day, int *year,
                         int *hour, int *minute, int *second)

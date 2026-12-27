@@ -11,7 +11,6 @@
 */
 
 #include "app/cli/cli_internal.h"
-#include <errno.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -118,28 +117,6 @@ uint8_t smb_ic_count(const adbms6830_driver_t *smb)
     }
 
     return (smb->num_ics > NSMBS) ? (uint8_t)NSMBS : (uint8_t)smb->num_ics;
-}
-
-bool cli_parse_int_range(const char *arg, int min_value, int max_value, int *value_out)
-{
-    char *end = NULL;
-    long parsed;
-
-    if((arg == NULL) || (value_out == NULL) || (min_value > max_value))
-    {
-        return false;
-    }
-
-    errno = 0;
-    parsed = strtol(arg, &end, 10);
-    if((errno == ERANGE) || (end == arg) || (*end != '\0') ||
-       (parsed < (long)min_value) || (parsed > (long)max_value))
-    {
-        return false;
-    }
-
-    *value_out = (int)parsed;
-    return true;
 }
 
 int cli_scaled_int(float value, int scale)

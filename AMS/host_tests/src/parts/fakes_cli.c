@@ -81,20 +81,3 @@ void cli_uart_diag_clear(cli_device_t *dev)
         dev->rx_recovery_count = 0u;
     }
 }
-
-int tokenize(char *s, char *toks[], int maxtoks, char *delim)
-{
-    int count = 0;
-    if((s == NULL) || (toks == NULL) || (delim == NULL) || (maxtoks <= 0))
-    {
-        return 0;
-    }
-    char *tok = strtok(s, delim);
-    while((tok != NULL) && (count < (maxtoks - 1)))
-    {
-        toks[count++] = tok;
-        tok = strtok(NULL, delim);
-    }
-    toks[count] = NULL;
-    return count;
-}

@@ -283,6 +283,10 @@
     "target": "STM32 build",
     "rationale": "Runs at a task change; checked on the image in the ARM emulator."
   },
+  "platform/cli/cli_core.c": {
+    "status": "host-executed",
+    "target": "platform/host_tests cli_core_test"
+  },
   "platform/lib/crc.c": {
     "status": "host-executed",
     "target": "platform/host_tests lib_test"

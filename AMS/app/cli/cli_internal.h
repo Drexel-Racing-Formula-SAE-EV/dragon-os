@@ -19,7 +19,6 @@ int cli_spi_report_finish(int result);
 int cli_service_action_refused(const char *action);
 const char *ams_state_to_str(state_t state);
 uint8_t smb_ic_count(const adbms6830_driver_t *smb);
-bool cli_parse_int_range(const char *arg, int min_value, int max_value, int *value_out);
 int cli_scaled_int(float value, int scale);
 void cli_fixed1(float value, int *whole, int *decimal);
 void cli_fixed3(float value, int *whole, int *decimal);

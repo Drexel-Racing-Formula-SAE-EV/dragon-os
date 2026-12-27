@@ -20,6 +20,7 @@
 
 #include "stm32f7xx_hal.h"
 #include "config/ams_build_profile.h"
+#include "platform/cli/cli_core.h"
 
 #define CLI_LINESZ 128
 #define MAXTOKS (CLI_LINESZ / 2)
@@ -57,23 +58,18 @@ static inline size_t cli_bounded_strlen(const char *s, size_t max_len)
 
 typedef struct {
     uint8_t c;
-    volatile unsigned int index;
 	UART_HandleTypeDef *huart;
-    volatile bool msg_pending;
-    volatile unsigned int msg_count;
-    volatile unsigned int msg_proc;
-    volatile unsigned int msg_valid;
+    cli_lines_t rx;
     char line[CLI_LINESZ];
     char rx_queue[CLI_RX_QUEUE_DEPTH][CLI_LINESZ];
-    volatile uint8_t rx_head, rx_tail, rx_count, rx_most;
-    volatile bool rx_discard_line;
-    volatile uint32_t rx_line_overflow, rx_queue_overflow;
+    unsigned int msg_proc;
+    unsigned int msg_valid;
     volatile bool stop_requested, stop_ack_pending, report_cancel;
     volatile uint32_t stop_count, stop_applied_tick;
     uint32_t command_stop_count;
     uint32_t command_last_ms, command_max_ms;
     uint8_t tx_queue[CLI_TX_QUEUE_BYTES];
-    volatile uint16_t tx_head, tx_tail, tx_used, tx_active_len;
+    cli_ring_t tx;
     volatile uint32_t tx_start_tick, tx_bytes, tx_dropped, tx_errors, tx_aborts, tx_high_water;
     volatile uint32_t tx_start_blocked_tick, tx_start_timeouts, tx_active_timeouts;
     volatile bool tx_start_blocked;
@@ -104,7 +100,6 @@ typedef struct {
     volatile uint32_t rx_recovery_count;
     volatile uint32_t rx_rearm_fail_count;
     volatile uint32_t rx_busy_count;
-    volatile uint32_t rx_drop_count;
     volatile uint32_t transport_failures;
     volatile HAL_StatusTypeDef rx_last_status;
 } cli_device_t;
@@ -128,46 +123,22 @@ static inline bool cli_stop_line(const char *s)
     s+=len; while(*s==' ' || *s=='\t')s++;
     return *s=='\0';
 }
-static inline void cli_rx_byte(cli_device_t *d, uint8_t c)
+/* A stop line does not wait behind other lines: it takes their place. */
+static inline bool cli_urgent_line(cli_lines_t *in, const char *line)
 {
-    if(c=='\r' || c=='\n')
-    {
-        if(d->rx_discard_line){d->rx_discard_line=false;d->index=0u;return;}
-        if(d->index==0u)return;
-        d->line[d->index]='\0'; d->index=0u; d->msg_count++;
-        if(cli_stop_line(d->line))
-        {
-            d->stop_requested=true;d->report_cancel=true;d->tx_discard_pending=true;
-            d->rx_head=d->rx_tail=d->rx_count=0u;d->msg_pending=false;
-            return;
-        }
-        if(d->rx_count==CLI_RX_QUEUE_DEPTH){d->rx_queue_overflow++;d->rx_drop_count++;return;}
-        memcpy(d->rx_queue[d->rx_head],d->line,CLI_LINESZ);
-        d->rx_head=(uint8_t)((d->rx_head+1u)%CLI_RX_QUEUE_DEPTH);
-        d->rx_count++;d->msg_pending=true;
-        if(d->rx_count>d->rx_most)d->rx_most=d->rx_count;
-    }
-    else if(d->rx_discard_line)return;
-    else if(c<32u && c!='\t' && c!='\b')
-    {d->rx_discard_line=true;d->rx_drop_count++;}
-    else if(c=='\b' || c==127u){if(d->index)d->index--;}
-    else if(d->index<CLI_LINESZ-1u)d->line[d->index++]=(char)c;
-    else {d->rx_discard_line=true;d->rx_line_overflow++;d->rx_drop_count++;}
-}
-static inline bool cli_take_line(cli_device_t *d, char out[CLI_LINESZ])
-{
-    if(d->rx_count==0u || d->stop_requested)return false;
-    memcpy(out,d->rx_queue[d->rx_tail],CLI_LINESZ);
-    d->rx_tail=(uint8_t)((d->rx_tail+1u)%CLI_RX_QUEUE_DEPTH);
-    d->rx_count--;d->msg_pending=d->rx_count!=0u;d->msg_proc++;
+    cli_device_t *const d=(cli_device_t *)((char *)in-offsetof(cli_device_t,rx));
+    if(!cli_stop_line(line))return false;
+    d->stop_requested=true;d->report_cancel=true;d->tx_discard_pending=true;
+    cli_lines_clear(in);
     return true;
 }
-
-typedef struct {
-    char *name;
-    int (*func)(int argc, char *argv[]);
-    char *desc;
-} command_t;
+static inline void cli_rx_byte(cli_device_t *d, uint8_t c) { cli_lines_byte(&d->rx,c); }
+static inline bool cli_take_line(cli_device_t *d, char out[CLI_LINESZ])
+{
+    if(d->stop_requested || !cli_lines_take(&d->rx,out))return false;
+    d->msg_proc++;
+    return true;
+}
 
 void cli_device_init(cli_device_t *dev, UART_HandleTypeDef *huart);
 HAL_StatusTypeDef cli_uart_start_rx(cli_device_t *dev);
@@ -184,6 +155,5 @@ void cli_uart_dma_irq(cli_device_t *dev);
 void cli_uart_dma_tx_irq(cli_device_t *dev);
 #endif
 void cli_uart_service_tx(cli_device_t *dev);
-int tokenize(char *s, char *toks[], int maktoks, char *delim);
 
 #endif

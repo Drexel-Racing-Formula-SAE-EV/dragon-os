@@ -172,7 +172,7 @@ int ecu_ams_cli(cli_t *cli, const char *line)
                 return 0;
             }
         }
-        if(cli->msg_pending)
+        if(cli->rx.count != 0u)
         {
             break; /* the next line, for example `stop`, must not wait */
         }

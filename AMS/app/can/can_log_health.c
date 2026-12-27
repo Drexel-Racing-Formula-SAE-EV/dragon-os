@@ -402,7 +402,7 @@ static bool rtos_page(const canbus_device_t *canbus, const app_data_t *data, uin
                                                             CANBUS_RX_QUEUE_DEPTH - 1u, canbus->rx_queue_drop_count} :
             (page == (uint8_t)CAN_SEND_LOG) ? (rtos_queue_t){canbus->tx_aux_most,
                                                              AMS_CAN_TX_AUX_DEPTH - 1u, canbus->tx_aux_full_count} :
-            (page == (uint8_t)CLI_LINES) ? (rtos_queue_t){cli->rx_most, CLI_RX_QUEUE_DEPTH, cli->rx_queue_overflow} :
+            (page == (uint8_t)CLI_LINES) ? (rtos_queue_t){cli->rx.most, CLI_RX_QUEUE_DEPTH, cli->rx.queue_full} :
                                            (rtos_queue_t){cli->tx_high_water, CLI_TX_QUEUE_BYTES, cli->tx_dropped};
         rtos_page_encode(RTOS_QUEUE, page, q.most, q.size, q.lost, payload);
         return true;
