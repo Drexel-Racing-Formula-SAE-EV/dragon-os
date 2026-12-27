@@ -1,4 +1,4 @@
-# dragon-os
+# gimmick-os
 
 Firmware for the DER26 car, one repository for both boards.
 
