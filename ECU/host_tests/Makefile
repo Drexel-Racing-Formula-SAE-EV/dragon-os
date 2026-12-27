@@ -72,7 +72,7 @@ DRIVER_PROD_SRC := \
 	$(ECU_ROOT)/app/cli.c \
 	$(ECU_ROOT)/drivers/outputs/dashboard.c \
 	$(ECU_ROOT)/drivers/sensors/mpu6050.c \
-	$(ECU_ROOT)/drivers/canbus.c
+	$(ECU_ROOT)/drivers/canbus.c $(ECU_ROOT)/../platform/can/can_tx.c $(ECU_ROOT)/../platform/host_tests/can/can_pc.c
 DRIVER_SRC := drivers/ecu_driver_test_runner.c support/fake_hal.c $(DRIVER_PROD_SRC)
 DRIVER_BIN := $(BUILD_DIR)/ecu_driver_tests
 
@@ -109,7 +109,7 @@ CROSS_STRESS_SRC := stress/ecu_cross_module_stress.c support/fake_hal.c \
 	$(ECU_ROOT)/../platform/hw/pwm.c \
 	$(ECU_ROOT)/../platform/hw/pulse_in.c \
 	$(ECU_ROOT)/app/cli.c \
-	$(ECU_ROOT)/drivers/canbus.c $(CORE_SRC)
+	$(ECU_ROOT)/drivers/canbus.c $(ECU_ROOT)/../platform/can/can_tx.c $(ECU_ROOT)/../platform/host_tests/can/can_pc.c $(CORE_SRC)
 CROSS_STRESS_BIN := $(BUILD_DIR)/ecu_cross_module_stress
 
 CURRENT_MODEL_VECTOR_SRC := power/current_model_vector_dump.c \
