@@ -1,6 +1,6 @@
 # gimmick-os
 
-Firmware for the DER26 car, one repository for both boards.
+Firmware for the DER car, one repository for both boards.
 
 | Folder | What is in it |
 | --- | --- |
