@@ -349,5 +349,5 @@ void set_ssa(int duty)
 {
 	if(duty > 100) duty = 100;
 	else if(duty < 0) duty = 0;
-	pwm_set_percent(&app.board.ssa, duty);
+	(void)pwm_set(&app.board.ssa, (float)duty);
 }

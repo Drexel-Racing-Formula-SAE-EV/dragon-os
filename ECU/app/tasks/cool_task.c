@@ -6,14 +6,13 @@
 #include "app/values_table.h"
 #include "main.h"
 #include "config/ecu_config.h"
-#include "drivers/sensors/sensor.h"
+#include "board/sensors.h"
 #include "logic/cooling/cooling_control.h"
 #include "platform/health/task_wait.h"
 
 #include <math.h>
 
 #define ADC3_MUTEX_TIMEOUT_MS 10u
-#define COOLANT_FLOW_STALE_TIMEOUT_MS 1000u
 
 void cool_task_fn(void *arg);
 
@@ -60,9 +59,7 @@ void cool_task_fn(void *arg)
         return;
     }
 
-    flow_sensor_t *flow = &data->board.cool_flow;
-    static sensor_reading_t coolant[SENSOR_COUNT];
-    ADC_HandleTypeDef *const adc = data->board.stm32f767.hadc3;
+    static sensor_value_t coolant[SENSOR_COUNT];
     pwm_t *pump = &data->board.cool_pump;
     ecu_cooling_monitor_t monitor;
     ecu_cooling_monitor_init(&monitor);
@@ -90,13 +87,13 @@ void cool_task_fn(void *arg)
                 adc_ok = true;
                 for(sensor_id_t i = SENSOR_COOLANT_PRESSURE; i <= SENSOR_COOLANT_OUT; i++)
                 {
-                    sensor_read(i, adc, &coolant[i]);
+                    coolant[i] = sensor_read(&ecu_sensors[i], NULL);
                     adc_ok = adc_ok && (coolant[i].state != SENSOR_NO_READING);
                 }
                 osMutexRelease(data->board.stm32f767.adc3_mutex);
-                sample.pressure_psi = coolant[SENSOR_COOLANT_PRESSURE].value;
-                sample.temp_in_c = coolant[SENSOR_COOLANT_IN].value;
-                sample.temp_out_c = coolant[SENSOR_COOLANT_OUT].value;
+                sample.pressure_psi = coolant[SENSOR_COOLANT_PRESSURE].now;
+                sample.temp_in_c = coolant[SENSOR_COOLANT_IN].now;
+                sample.temp_out_c = coolant[SENSOR_COOLANT_OUT].now;
                 sample.pressure_valid = coolant[SENSOR_COOLANT_PRESSURE].state == SENSOR_OK;
                 sample.temp_in_valid = coolant[SENSOR_COOLANT_IN].state == SENSOR_OK;
                 sample.temp_out_valid = coolant[SENSOR_COOLANT_OUT].state == SENSOR_OK;
@@ -117,14 +114,10 @@ void cool_task_fn(void *arg)
         if(der_held(&ecu_values, ECU_HOLD_COOLANT_OUT, HAL_GetTick(), &held) && sample.temp_out_valid)
             sample.temp_out_c = fmaxf(sample.temp_out_c, held);
 
-        taskENTER_CRITICAL();
-        /* Capture ISR stamps HAL_GetTick(); compare on the same clock. */
-        flow_sensor_update_stale(flow, HAL_GetTick(), COOLANT_FLOW_STALE_TIMEOUT_MS);
-        const float flow_frequency = flow->freq;
-        const bool flow_input_valid = flow->valid && !flow->stale;
-        taskEXIT_CRITICAL();
+        /* The capture interrupt stamps HAL_GetTick(); compare on the same clock. */
+        const pulse_in_value_t flow = pulse_in_read(&data->board.cool_flow, HAL_GetTick());
         sample.flow_lpm = ecu_coolant_flow_bv2000_from_hz(
-            flow_frequency, flow_input_valid, &sample.flow_valid);
+            flow.hz, flow.state == PULSE_OK, &sample.flow_valid);
 
         uint8_t pump_mode;
         float manual_percent;
@@ -173,10 +166,10 @@ void cool_task_fn(void *arg)
         }
         ecu_coolant_pump_command_t pump_command =
             ecu_coolant_pump_command(requested_pct, failsafe_max, manual);
-        if(pwm_set_percent(pump, pump_command.mcu_gate_duty_pct) != 0)
+        if(pwm_set(pump, pump_command.mcu_gate_duty_pct) != HAL_OK)
         {
             pump_command = ecu_coolant_pump_command(NAN, true, manual);
-            (void)pwm_set_percent(pump, 0.0f);
+            (void)pwm_set(pump, 0.0f);
         }
         sample.pump_command_pct = pump_command.requested_pct;
 

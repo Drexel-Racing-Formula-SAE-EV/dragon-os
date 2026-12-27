@@ -22,8 +22,8 @@
 #include "app/cli.h"
 #include "drivers/sensors/mpu6050.h"
 #include "drivers/outputs/dashboard.h"
-#include "drivers/sensors/flow_sensor.h"
-#include "drivers/outputs/pwm.h"
+#include "platform/hw/pulse_in.h"
+#include "platform/hw/pwm.h"
 #include "drivers/ams_link/ams.h"
 #include "drivers/cm200.h"
 
@@ -49,7 +49,7 @@ typedef struct {
 	poten_t apps2;
 	pressure_sensor_t bse1;
 	pressure_sensor_t bse2;
- 	flow_sensor_t cool_flow;
+ 	pulse_in_t cool_flow;
  	pwm_t cool_pump;
  	canbus_t canbus;
 	cli_t cli;

@@ -125,6 +125,22 @@
     "target": "task-contract-gate/core-host-syntax/headless-build",
     "rationale": "RTOS ready-to-drive output sequencing."
   },
+  "platform/hw/adc.c": {
+    "status": "host-executed",
+    "target": "platform/drivers"
+  },
+  "platform/hw/pulse_in.c": {
+    "status": "host-executed",
+    "target": "platform/drivers/board-integration/cross-stress"
+  },
+  "platform/hw/pwm.c": {
+    "status": "host-executed",
+    "target": "platform/drivers/board-integration/cross-stress"
+  },
+  "platform/sensor/sensor.c": {
+    "status": "host-executed",
+    "target": "platform/drivers"
+  },
   "platform/health/crash_flash.c": {
     "status": "target-build",
     "target": "STM32 build",
@@ -242,14 +258,6 @@
     "status": "host-executed",
     "target": "drivers/board-integration"
   },
-  "drivers/outputs/pwm.c": {
-    "status": "host-executed",
-    "target": "drivers/board-integration/cross-stress"
-  },
-  "drivers/sensors/flow_sensor.c": {
-    "status": "host-executed",
-    "target": "drivers/board-integration/cross-stress"
-  },
   "drivers/sensors/map.c": {
     "status": "host-executed",
     "target": "drivers/board-integration/cross-stress"
@@ -258,7 +266,7 @@
     "status": "host-executed",
     "target": "drivers/board-integration"
   },
-  "drivers/sensors/sensor.c": {
+  "board/sensors.c": {
     "status": "host-executed",
     "target": "drivers/board-integration"
   },

@@ -12,6 +12,14 @@ typedef enum {
 } HAL_StatusTypeDef;
 
 typedef struct { uintptr_t tag; } ADC_HandleTypeDef;
+typedef struct { uint32_t Channel, Rank, SamplingTime, Offset; } ADC_ChannelConfTypeDef;
+#define ADC_REGULAR_RANK_1 1u
+#define ADC_SAMPLETIME_56CYCLES 3u
+HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *hadc, ADC_ChannelConfTypeDef *config);
+HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *hadc);
+HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *hadc, uint32_t timeout);
+uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *hadc);
+HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *hadc);
 typedef struct { uintptr_t tag; volatile uint16_t TxXferCount; } UART_HandleTypeDef;
 typedef struct { uintptr_t tag; } I2C_HandleTypeDef;
 typedef struct { uint32_t ESR; } CAN_TypeDef;
@@ -41,6 +49,8 @@ typedef uint32_t HAL_TIM_ActiveChannel;
 #define TIM_CHANNEL_2 0x00000004u
 #define TIM_CHANNEL_3 0x00000008u
 #define TIM_CHANNEL_4 0x0000000Cu
+#define __HAL_TIM_SET_COMPARE(handle, channel, value) \
+    (*(&(handle)->Instance->CCR1 + ((channel) / 4u)) = (value))
 
 #define CAN_ID_STD 0u
 #define CAN_RTR_DATA 0u

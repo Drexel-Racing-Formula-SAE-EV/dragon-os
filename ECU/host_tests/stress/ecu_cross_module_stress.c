@@ -5,10 +5,10 @@
 #include "app/cli.h"
 #include "drivers/cm200.h"
 #include "logic/faults/ecu_safety.h"
-#include "drivers/sensors/flow_sensor.h"
+#include "platform/hw/pulse_in.h"
+#include "platform/hw/pwm.h"
 #include "drivers/sensors/poten.h"
 #include "drivers/sensors/pressure_sensor.h"
-#include "drivers/outputs/pwm.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -51,27 +51,31 @@ int main(void)
 {
     host_hal_reset();
     ADC_HandleTypeDef adc = {0};
-    TIM_HandleTypeDef htim = {.Instance=&host_tim5};
+    static TIM_HandleTypeDef htim = {.Instance=&host_tim5};
+    static const pwm_pin_t pwm_pin = {&htim, TIM_CHANNEL_1, 65535u, PWM_KEEP};
+    static const pulse_in_pin_t flow_pin = {&htim, TIM_CHANNEL_1, TIM_CHANNEL_2, 1000u};
     CAN_HandleTypeDef hcan = {0};
     CAN_TxHeaderTypeDef txh = {0};
     poten_t pot;
     pressure_sensor_t pressure;
     pwm_t pwm;
-    flow_sensor_t flow;
+    pulse_in_t flow;
     canbus_t bus;
     ams_t ams;
     cm200_t cm;
-    volatile uint32_t ccr = 0u;
 
     poten_init(&pot, 200u, 3800u, &adc);
     pressure_sensor_init(&pressure, 300u, 3700u, &adc, 1u);
-    if(pwm_device_init(&pwm, &host_tim3, &htim, 65535u, &ccr, 1) != 0)
+    if(pwm_start(&pwm, &pwm_pin) != HAL_OK)
     {
         puts("FAIL stress setup: PWM");
         return 1;
     }
-    flow_sensor_init(&flow, 108000000u, &htim, &host_tim5,
-                     TIM_CHANNEL_2, TIM_CHANNEL_1);
+    if(pulse_in_start(&flow, &flow_pin, 108000000u) != HAL_OK)
+    {
+        puts("FAIL stress setup: flow");
+        return 1;
+    }
     canbus_device_init(&bus, &hcan, &txh);
     ams_init(&ams);
     cm200_init(&cm);
@@ -96,36 +100,32 @@ int main(void)
         if((cycle % 997u) == 0u) requested = NAN;
         else if((cycle % 991u) == 0u) requested = INFINITY;
         else requested = ((float)(int32_t)r / 10000000.0f);
-        uint32_t old_ccr = ccr;
-        int pwm_ret = pwm_set_percent(&pwm, requested);
+        uint32_t old_ccr = host_tim5.CCR1;
+        HAL_StatusTypeDef pwm_ret = pwm_set(&pwm, requested);
         if(!isfinite(requested))
         {
-            if(pwm_ret == 0 || ccr != old_ccr) failures++;
+            if(pwm_ret == HAL_OK || host_tim5.CCR1 != old_ccr) failures++;
         }
         else
         {
-            if(pwm_ret != 0 || ccr > 65535u || pwm.duty_cycle < 0.0f ||
-               pwm.duty_cycle > 100.0f) failures++;
+            if(pwm_ret != HAL_OK || host_tim5.CCR1 > 65535u || pwm.percent < 0.0f ||
+               pwm.percent > 100.0f) failures++;
         }
 
         uint32_t total = rng32() & 0xFFFFu;
         uint32_t high = rng32() & 0xFFFFu;
         host_hal.capture[0] = total;
         host_hal.capture[1] = high;
-        int flow_ret = flow_sensor_read(&flow);
-        if(total == 0u)
+        if(!pulse_in_isr(&flow, &htim, cycle)) failures++;
+        const pulse_in_value_t pulse = pulse_in_read(&flow, cycle);
+        if((total == 0u) || (high > total))
         {
-            if(flow_ret != 0 || flow.valid || !flow.stale) failures++;
-        }
-        else if(high > total)
-        {
-            if(flow_ret == 0 || flow.valid || !flow.stale) failures++;
+            if(pulse.state != PULSE_WRONG || pulse.hz != 0.0f) failures++;
         }
         else
         {
-            if(flow_ret != 0 || !flow.valid || flow.stale ||
-               !isfinite(flow.duty) || !isfinite(flow.freq) ||
-               flow.duty < 0.0f || flow.duty > 100.0f) failures++;
+            if(pulse.state != PULSE_OK || !isfinite(pulse.hz) ||
+               !(pulse.high_percent >= 0.0f) || pulse.high_percent > 100.0f) failures++;
         }
 
         const uint32_t faults = rng32() & rng32() & rng32() & ((1u << ECU_FAULT_COUNT) - 1u);

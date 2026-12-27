@@ -13,6 +13,7 @@
 #include "main.h"
 #include "board/stm32f767.h"
 #include "drivers/canbus.h"
+#include "platform/hw/adc.h"
 #include "semphr.h"
 
 static StaticSemaphore_t can1_mutex_cb;
@@ -163,44 +164,15 @@ uint16_t stm32f767_adc_read(ADC_HandleTypeDef *hadc)
 	return count;
 }
 
+/* For the pedal and brake tasks, which select their channels themselves. */
 HAL_StatusTypeDef stm32f767_adc_read_checked(ADC_HandleTypeDef *hadc, uint16_t *count)
 {
-	HAL_StatusTypeDef status;
-
-	if((hadc == NULL) || (count == NULL))
-	{
-		return HAL_ERROR;
-	}
-
-	status = HAL_ADC_Start(hadc);
-	if(status != HAL_OK)
-	{
-		return status;
-	}
-
-	status = HAL_ADC_PollForConversion(hadc, 10u);
-	if(status == HAL_OK)
-	{
-		*count = (uint16_t)HAL_ADC_GetValue(hadc);
-	}
-
-	if((HAL_ADC_Stop(hadc) != HAL_OK) && (status == HAL_OK))
-	{
-		status = HAL_ERROR;
-	}
-	return status;
+	const adc_t input = { hadc, ADC_FIXED_CHANNEL, 0u, 10u, false };
+	return adc_sample(&input, count);
 }
 
 HAL_StatusTypeDef stm32f767_adc_switch_channel(ADC_HandleTypeDef *hadc, uint32_t channel)
 {
-	if(hadc == NULL)
-	{
-		return HAL_ERROR;
-	}
-
-	ADC_ChannelConfTypeDef sConfig = {0};
-	sConfig.Channel = channel;
-	sConfig.Rank = ADC_REGULAR_RANK_1;
-	sConfig.SamplingTime = ADC_SAMPLETIME_56CYCLES;
-	return HAL_ADC_ConfigChannel(hadc, &sConfig);
+	const adc_t input = { hadc, channel, ADC_SAMPLETIME_56CYCLES, 10u, false };
+	return adc_select(&input);
 }

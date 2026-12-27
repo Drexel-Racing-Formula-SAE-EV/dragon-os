@@ -9,6 +9,7 @@ host_fake_hal_t host_hal;
 TIM_TypeDef host_tim3;
 TIM_TypeDef host_tim4;
 TIM_TypeDef host_tim5;
+ADC_HandleTypeDef hadc3;
 
 void host_hal_reset(void)
 {
@@ -288,4 +289,34 @@ HAL_StatusTypeDef stm32f767_adc_read_checked(ADC_HandleTypeDef *hadc, uint16_t *
     (void)hadc;
     if(host_hal.adc_status == HAL_OK) *count = host_hal.adc_count;
     return host_hal.adc_status;
+}
+
+HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *hadc, ADC_ChannelConfTypeDef *config)
+{
+    return stm32f767_adc_switch_channel(hadc, config->Channel);
+}
+
+HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *hadc)
+{
+    (void)hadc;
+    return HAL_OK;
+}
+
+HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *hadc, uint32_t timeout)
+{
+    (void)hadc;
+    (void)timeout;
+    return host_hal.adc_status;
+}
+
+uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *hadc)
+{
+    (void)hadc;
+    return host_hal.adc_count;
+}
+
+HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *hadc)
+{
+    (void)hadc;
+    return HAL_OK;
 }

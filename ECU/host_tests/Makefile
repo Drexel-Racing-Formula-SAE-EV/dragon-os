@@ -65,10 +65,10 @@ DRIVER_PROD_SRC := \
 	$(ECU_ROOT)/drivers/sensors/map.c \
 	$(ECU_ROOT)/drivers/sensors/poten.c \
 	$(ECU_ROOT)/drivers/sensors/pressure_sensor.c \
-	$(ECU_ROOT)/drivers/outputs/pwm.c \
-	$(ECU_ROOT)/drivers/sensors/flow_sensor.c \
+	$(ECU_ROOT)/../platform/hw/pwm.c \
+	$(ECU_ROOT)/../platform/hw/pulse_in.c \
 	$(ECU_ROOT)/logic/cooling/cooling_control.c \
-	$(ECU_ROOT)/drivers/sensors/sensor.c \
+	$(ECU_ROOT)/board/sensors.c $(ECU_ROOT)/../platform/sensor/sensor.c $(ECU_ROOT)/../platform/hw/adc.c \
 	$(ECU_ROOT)/app/cli.c \
 	$(ECU_ROOT)/drivers/outputs/dashboard.c \
 	$(ECU_ROOT)/drivers/sensors/mpu6050.c \
@@ -106,8 +106,8 @@ CROSS_STRESS_SRC := stress/ecu_cross_module_stress.c support/fake_hal.c \
 	$(ECU_ROOT)/drivers/sensors/map.c \
 	$(ECU_ROOT)/drivers/sensors/poten.c \
 	$(ECU_ROOT)/drivers/sensors/pressure_sensor.c \
-	$(ECU_ROOT)/drivers/outputs/pwm.c \
-	$(ECU_ROOT)/drivers/sensors/flow_sensor.c \
+	$(ECU_ROOT)/../platform/hw/pwm.c \
+	$(ECU_ROOT)/../platform/hw/pulse_in.c \
 	$(ECU_ROOT)/app/cli.c \
 	$(ECU_ROOT)/drivers/canbus.c $(CORE_SRC)
 CROSS_STRESS_BIN := $(BUILD_DIR)/ecu_cross_module_stress

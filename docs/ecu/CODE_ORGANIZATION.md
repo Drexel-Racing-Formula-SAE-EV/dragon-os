@@ -40,7 +40,7 @@ Each source file sits next to its header, in the folder for its layer. The firmw
 - `canbus.c`: the CAN peripheral.
 - `can_rx_queue.c`: received messages between the interrupt and `can_rx_task.c`.
 - `ams_link/`: what the ECU receives from the AMS.
-- `sensors/`: pedals and brakes (`poten`, `pressure_sensor`, `map`), coolant (`sensor`: one table row for each analog sensor, `flow_sensor`) and the IMU (`mpu6050`).
+- `sensors/`: pedals and brakes (`poten`, `pressure_sensor`, `map`), and the IMU (`mpu6050`). The coolant sensors are rows in `board/sensors.c`, read by `platform/sensor`. Coolant flow and the pump use `platform/hw/pulse_in` and `platform/hw/pwm`, with their pins in `app/board.c`.
 - `outputs/`: PWM and dashboard.
 - `storage/`: SD card service and clock.
 

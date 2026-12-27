@@ -290,7 +290,7 @@ void TIM5_IRQHandler(void)
   /* USER CODE BEGIN TIM5_IRQn 0 */
 	extern app_data_t app;
 
-	TIM_HandleTypeDef *htim5 = app.board.cool_flow.htim;
+	TIM_HandleTypeDef *htim5 = app.board.stm32f767.htim5;
 #if 0
   /* USER CODE END TIM5_IRQn 0 */
   HAL_TIM_IRQHandler(&htim5);
@@ -632,11 +632,6 @@ void HAL_CAN_TxMailbox2AbortCallback(CAN_HandleTypeDef *hcan)
 
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim) {
 	extern app_data_t app;
-	flow_sensor_t *cool_flow = &app.board.cool_flow;
-
-	if((htim != NULL) && (cool_flow->htim != NULL) &&
-	   (htim->Instance == cool_flow->htim->Instance)){
-		flow_sensor_read(cool_flow);
-	}
+	(void)pulse_in_isr(&app.board.cool_flow, htim, HAL_GetTick());
 }
 /* USER CODE END 1 */

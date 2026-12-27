@@ -2,6 +2,7 @@
 #include "app/board.h"
 #include "config/ecu_config.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,9 +16,9 @@ static CAN_HandleTypeDef can1;
 static I2C_HandleTypeDef i2c2;
 static RTC_HandleTypeDef rtc;
 static SPI_HandleTypeDef spi6;
-static TIM_HandleTypeDef tim3 = {.Instance=&host_tim3};
-static TIM_HandleTypeDef tim4 = {.Instance=&host_tim4};
-static TIM_HandleTypeDef tim5 = {.Instance=&host_tim5};
+TIM_HandleTypeDef htim3 = {.Instance=&host_tim3};
+TIM_HandleTypeDef htim4 = {.Instance=&host_tim4};
+TIM_HandleTypeDef htim5 = {.Instance=&host_tim5};
 static UART_HandleTypeDef uart3, uart7;
 
 void chip_supply_init(void) { }
@@ -32,9 +33,9 @@ void stm32f767_init(stm32f767_t *dev)
     dev->hi2c2 = &i2c2;
     dev->hrtc = &rtc;
     dev->hspi6 = &spi6;
-    dev->htim3 = &tim3;
-    dev->htim4 = &tim4;
-    dev->htim5 = &tim5;
+    dev->htim3 = &htim3;
+    dev->htim4 = &htim4;
+    dev->htim5 = &htim5;
     dev->huart3 = &uart3;
     dev->huart7 = &uart7;
     dev->initialized = true;
@@ -62,21 +63,29 @@ static void test_board_init_wires_every_device(void)
     EXPECT_EQ_U32(board.bse1.channel, BSE1_ADC_CH);
     EXPECT_EQ_U32(board.bse2.channel, BSE2_ADC_CH);
 
-    EXPECT_TRUE(board.cool_flow.htim == &tim5);
-    EXPECT_EQ_U32(board.cool_flow.clock_freq, 108000000u);
-    EXPECT_EQ_U32(board.cool_flow.high_channel, TIM_CHANNEL_2);
-    EXPECT_EQ_U32(board.cool_flow.total_channel, TIM_CHANNEL_1);
-    EXPECT_TRUE(board.cool_flow.stale);
+#if ECU_COOLANT_FLOW_SENSOR_REQUIRED
+    EXPECT_TRUE(board.cool_flow.started);
+    EXPECT_TRUE(board.cool_flow.pin->timer == &htim5);
+    EXPECT_EQ_U32(board.cool_flow.clock_hz, 108000000u);
+    EXPECT_EQ_U32(board.cool_flow.pin->high_channel, TIM_CHANNEL_2);
+    EXPECT_EQ_U32(board.cool_flow.pin->period_channel, TIM_CHANNEL_1);
+    EXPECT_EQ_U32(board.cool_flow.pin->timeout_ms, 1000u);
+#else
+    EXPECT_TRUE(!board.cool_flow.started);
+#endif
+    EXPECT_EQ_U32(pulse_in_read(&board.cool_flow, 0u).state, PULSE_NONE);
     EXPECT_EQ_U32(host_hal.tim_ic_it_calls, ECU_COOLANT_FLOW_SENSOR_REQUIRED ? 1u : 0u);
 
-    EXPECT_TRUE(board.cool_pump.htim == &tim4);
-    EXPECT_TRUE(board.cool_pump.CCR == &host_tim4.CCR3);
-    EXPECT_EQ_U32(board.cool_pump.channel, 3u);
+    /* The right pin moves, over the full range, and keeps its value for a number that is none. */
     EXPECT_EQ_U32(host_tim4.CCR3, 0u);
-    EXPECT_TRUE(board.ssa.htim == &tim3);
-    EXPECT_TRUE(board.ssa.CCR == &host_tim3.CCR4);
-    EXPECT_EQ_U32(board.ssa.channel, 4u);
     EXPECT_EQ_U32(host_tim3.CCR4, 0u);
+    EXPECT_TRUE(pwm_set(&board.cool_pump, 100.0f) == HAL_OK);
+    EXPECT_EQ_U32(host_tim4.CCR3, 59999u);
+    EXPECT_TRUE(pwm_set(&board.cool_pump, NAN) != HAL_OK);
+    EXPECT_EQ_U32(host_tim4.CCR3, 59999u);
+    EXPECT_EQ_U32(host_tim3.CCR4, 0u);
+    EXPECT_TRUE(pwm_set(&board.ssa, 100.0f) == HAL_OK);
+    EXPECT_EQ_U32(host_tim3.CCR4, 65535u);
     EXPECT_EQ_U32(host_hal.tim_pwm_calls, 2u);
 
     EXPECT_TRUE(board.canbus.hcan == &can1);

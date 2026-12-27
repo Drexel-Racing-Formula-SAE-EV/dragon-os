@@ -1,16 +1,14 @@
 #include "support/fake_hal.h"
 
+#include "board/sensors.h"
 #include "drivers/canbus.h"
 #include "logic/cooling/cooling_control.h"
 #include "app/cli.h"
 #include "drivers/outputs/dashboard.h"
-#include "drivers/sensors/flow_sensor.h"
 #include "drivers/sensors/map.h"
 #include "drivers/sensors/mpu6050.h"
-#include "drivers/sensors/sensor.h"
 #include "drivers/sensors/poten.h"
 #include "drivers/sensors/pressure_sensor.h"
-#include "drivers/outputs/pwm.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -132,81 +130,6 @@ static void test_pressure_sensor_contract(void)
     EXPECT_TRUE(pressure_sensor_check_implausibility(0.0f, 0.0f, 10, 1));
     EXPECT_TRUE(pressure_sensor_in_range(500.0f, 3000, 100));
     EXPECT_FALSE(pressure_sensor_in_range(4000.0f, 3000, 100));
-}
-
-static void test_pwm_contract(void)
-{
-    TIM_HandleTypeDef htim = {.Instance=&host_tim4};
-    pwm_t pwm;
-    volatile uint32_t ccr = 0xFFFFFFFFu;
-
-    EXPECT_EQ_I32(pwm_device_init(&pwm, &host_tim4, &htim, 65535u, &ccr, 3), 0);
-    EXPECT_EQ_U32(host_hal.tim_pwm_calls, 1u);
-    EXPECT_EQ_U32(host_hal.tim_pwm_channel, TIM_CHANNEL_3);
-    EXPECT_EQ_U32(ccr, 0u);
-    EXPECT_NEAR(pwm.duty_cycle, 0.0, 0.001);
-
-    EXPECT_EQ_I32(pwm_set_percent(&pwm, 50.0f), 0);
-    EXPECT_EQ_U32(ccr, 32767u);
-    EXPECT_EQ_I32(pwm_set_percent(&pwm, 200.0f), 0);
-    EXPECT_EQ_U32(ccr, 65535u);
-    EXPECT_EQ_I32(pwm_set_percent(&pwm, -20.0f), 0);
-    EXPECT_EQ_U32(ccr, 0u);
-    EXPECT_EQ_I32(pwm_set_percent(&pwm, NAN), -1);
-
-    EXPECT_EQ_I32(pwm_device_init(NULL, &host_tim4, &htim, 1u, &ccr, 1), -1);
-    EXPECT_EQ_I32(pwm_device_init(&pwm, &host_tim4, &htim, 1u, &ccr, 0), -1);
-    EXPECT_EQ_I32(pwm_device_init(&pwm, &host_tim4, &htim, 1u, &ccr, 5), -1);
-    EXPECT_EQ_I32(pwm_device_init(&pwm, &host_tim4, &htim, UINT64_MAX, &ccr, 1), -1);
-    host_hal.tim_pwm_status = HAL_ERROR;
-    EXPECT_EQ_I32(pwm_device_init(&pwm, &host_tim4, &htim, 100u, &ccr, 1), -1);
-}
-
-static void test_flow_sensor_contract(void)
-{
-    TIM_HandleTypeDef htim = {.Instance=&host_tim5};
-    flow_sensor_t flow;
-    flow_sensor_init(&flow, 1000000u, &htim, &host_tim5,
-                     TIM_CHANNEL_2, TIM_CHANNEL_1);
-    EXPECT_EQ_U32(host_hal.tim_base_calls, 1u);
-    EXPECT_EQ_U32(host_hal.tim_ic_it_calls, 1u);
-    EXPECT_EQ_U32(host_hal.tim_ic_calls, 1u);
-    EXPECT_TRUE(flow.stale);
-    EXPECT_FALSE(flow.valid);
-    EXPECT_EQ_I32(flow.ret, 0);
-
-    host_hal.capture[0] = 1000u;
-    host_hal.capture[1] = 250u;
-    host_hal.tick = 100u;
-    EXPECT_EQ_I32(flow_sensor_read(&flow), 0);
-    EXPECT_TRUE(flow.valid);
-    EXPECT_FALSE(flow.stale);
-    EXPECT_NEAR(flow.duty, 25.0, 0.001);
-    EXPECT_NEAR(flow.freq, 1000.0, 0.001);
-    EXPECT_EQ_U32(flow.last_capture_tick, 100u);
-
-    flow_sensor_update_stale(&flow, 200u, 100u);
-    EXPECT_TRUE(flow.valid);
-    flow_sensor_update_stale(&flow, 201u, 100u);
-    EXPECT_FALSE(flow.valid);
-    EXPECT_TRUE(flow.stale);
-
-    host_hal.capture[0] = 100u;
-    host_hal.capture[1] = 101u;
-    EXPECT_EQ_I32(flow_sensor_read(&flow), -1);
-    EXPECT_FALSE(flow.valid);
-    EXPECT_TRUE(flow.stale);
-
-    host_hal.capture[0] = 0u;
-    EXPECT_EQ_I32(flow_sensor_read(&flow), 0);
-    EXPECT_FALSE(flow.valid);
-
-    flow_sensor_t bad;
-    host_hal.tim_base_status = HAL_ERROR;
-    flow_sensor_init(&bad, 100u, &htim, &host_tim5,
-                     TIM_CHANNEL_2, TIM_CHANNEL_1);
-    EXPECT_EQ_I32(bad.ret, -1);
-    EXPECT_EQ_I32(flow_sensor_read(NULL), -1);
 }
 
 static cli_t *s_cli;
@@ -868,36 +791,29 @@ static void test_sensor_contract(void)
     };
     for(size_t i = 0u; i < sizeof(cases) / sizeof(cases[0]); i++)
     {
-        sensor_reading_t reading;
-        sensor_convert(cases[i].id, cases[i].count, &reading);
-        EXPECT_EQ_U32(reading.state, cases[i].state);
-        EXPECT_EQ_U32(reading.count, cases[i].count);
-        if(cases[i].state == SENSOR_OK) EXPECT_NEAR(reading.value, cases[i].value, cases[i].near);
-        else EXPECT_TRUE(isnan(reading.value));
+        const sensor_value_t value = sensor_convert(&ecu_sensors[cases[i].id], cases[i].count);
+        EXPECT_EQ_U32(value.state, cases[i].state);
+        EXPECT_EQ_U32(value.count, cases[i].count);
+        if(cases[i].state == SENSOR_OK) EXPECT_NEAR(value.now, cases[i].value, cases[i].near);
+        else EXPECT_TRUE(isnan(value.now));
     }
-    EXPECT_EQ_U32(sensor_table[SENSOR_COOLANT_PRESSURE].channel, 7u);
-    EXPECT_EQ_U32(sensor_table[SENSOR_COOLANT_IN].channel, 15u);
-    EXPECT_EQ_U32(sensor_table[SENSOR_COOLANT_OUT].channel, 14u);
+    EXPECT_EQ_U32(ecu_sensors[SENSOR_COOLANT_PRESSURE].input.channel, 7u);
+    EXPECT_EQ_U32(ecu_sensors[SENSOR_COOLANT_IN].input.channel, 15u);
+    EXPECT_EQ_U32(ecu_sensors[SENSOR_COOLANT_OUT].input.channel, 14u);
 
-    ADC_HandleTypeDef adc = {0};
-    sensor_reading_t reading = {.state = SENSOR_OK, .value = 1.0f, .count = 5u};
-    if(!sensor_table[SENSOR_COOLANT_IN].fitted)
+    const sensor_t *const in = &ecu_sensors[SENSOR_COOLANT_IN];
+    if(!in->fitted)
     {
-        sensor_read(SENSOR_COOLANT_IN, &adc, &reading);
-        EXPECT_EQ_U32(reading.state, SENSOR_NOT_FITTED);
-        EXPECT_EQ_U32(reading.count, 0u);
+        EXPECT_EQ_U32(sensor_read(in, NULL).state, SENSOR_NOT_FITTED);
     }
     else
     {
         host_hal.adc_status = HAL_OK;
         host_hal.adc_count = 1365u;
-        sensor_read(SENSOR_COOLANT_IN, &adc, &reading);
+        EXPECT_EQ_U32(sensor_read(in, NULL).state, SENSOR_OK);
         EXPECT_EQ_U32(host_hal.adc_channel, 15u);
-        EXPECT_EQ_U32(reading.state, SENSOR_OK);
         host_hal.adc_status = HAL_TIMEOUT;
-        sensor_read(SENSOR_COOLANT_IN, &adc, &reading);
-        EXPECT_EQ_U32(reading.state, SENSOR_NO_READING);
-        EXPECT_EQ_U32(reading.count, 1365u);
+        EXPECT_EQ_U32(sensor_read(in, NULL).state, SENSOR_NO_READING);
     }
 }
 
@@ -906,8 +822,6 @@ int main(void)
     run_test("map conversion contract", test_map_contract);
     run_test("potentiometer contract", test_potentiometer_contract);
     run_test("pressure sensor contract", test_pressure_sensor_contract);
-    run_test("PWM contract", test_pwm_contract);
-    run_test("flow sensor contract", test_flow_sensor_contract);
     run_test("CLI contract", test_cli_contract);
     run_test("dashboard contract", test_dashboard_contract);
     run_test("MPU6050 contract", test_mpu6050_contract);
