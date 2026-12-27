@@ -133,7 +133,7 @@ int main(void) {
     return 0;
 }
 '''
-incs=['host_tests/include','.','board/Core/Inc','board/Drivers/CMSIS/Include','board/Drivers/CMSIS/Device/ST/STM32F7xx/Include','board/Drivers/STM32F7xx_HAL_Driver/Inc','board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy','board/Middlewares/Third_Party/FreeRTOS/Source/include','board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2','board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1']
+incs=['host_tests/include','.','board/Core/Inc','board/Drivers/CMSIS/Include','board/Drivers/CMSIS/Device/ST/STM32F7xx/Include','board/Drivers/STM32F7xx_HAL_Driver/Inc','board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy','../third_party/FreeRTOS/include','../third_party/FreeRTOS/CMSIS_RTOS_V2','../third_party/FreeRTOS/portable/GCC/ARM_CM7/r0p1']
 with tempfile.TemporaryDirectory() as tmp:
     c=Path(tmp)/'post.c'; exe=Path(tmp)/'post'; c.write_text(pre+functions+post)
     subprocess.run(['cc','-std=c11','-Werror','-Wno-pointer-to-int-cast','-Wno-int-to-pointer-cast','-DSTM32F767xx','-DUSE_HAL_DRIVER','-DAMS_HOST_TEST=1','-DAMS_BUILD_PROFILE=5','-DAMS_BENCH_VALIDATION_SINGLE_SMB=1']+['-I'+str(root/x) for x in incs]+[str(c),'-o',str(exe)],check=True)

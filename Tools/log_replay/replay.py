@@ -243,7 +243,7 @@ def build_runner(out, cc="gcc"):
                "DER26_CAN_BITRATE_KBPS=1000", *(f"{k}={v}" for k, v in preset),
                *(f'{k}="log-replay"' for k in ("AMS_BUILD_GIT_COMMIT", "AMS_BUILD_INPUT_SHA256",
                                                "AMS_BUILD_TYPE_NAME", "AMS_CURRENT_CALIBRATION_REVISION"))]
-    hal, rtos = "board/Drivers", "board/Middlewares/Third_Party/FreeRTOS/Source"
+    hal, rtos = "board/Drivers", "../third_party/FreeRTOS"
     includes = ["host_tests/rig", ".", "board/Core/Inc", f"{hal}/STM32F7xx_HAL_Driver/Inc",
                 f"{hal}/STM32F7xx_HAL_Driver/Inc/Legacy", f"{hal}/CMSIS/Device/ST/STM32F7xx/Include",
                 f"{hal}/CMSIS/Include", f"{hal}/CMSIS/DSP/Include", f"{hal}/CMSIS/DSP/PrivateInclude",

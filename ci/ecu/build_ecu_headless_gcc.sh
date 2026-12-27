@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FW_DIR="$ROOT_DIR/ECU"
+. "$ROOT_DIR/ci/scripts/build_common.sh"
 BUILD_DIR="$FW_DIR/build"
 # A setting out of range, a broken rule or an old header stops the build here.
 python3 "$ROOT_DIR/Tools/settings.py" check
@@ -119,26 +120,14 @@ ECU_OPT="${ECU_OPT:-2}"
 [[ "$ECU_OPT" =~ ^[0-3sg]$ ]] || { echo "ECU_OPT must be 0, 1, 2, 3, s or g" >&2; exit 2; }
 
 CFLAGS=(
-  -mcpu=cortex-m7
-  -mthumb
-  -mfpu=fpv5-d16
-  -mfloat-abi=hard
-  -std=gnu11
+  "${COMMON_CFLAGS[@]}"
   "-O$ECU_OPT"
   -ffp-contract=off
   -fno-strict-aliasing
   -g3
-  -ffunction-sections
-  -fdata-sections
-  -Wall
-  -Wextra
-  -Wno-unused-parameter
-  -Wno-missing-field-initializers
   -Werror=implicit-function-declaration
   -Werror=int-conversion
   -DDEBUG
-  -DUSE_HAL_DRIVER
-  -DSTM32F767xx
   "-DECU_PEDAL_SQUARED=${ECU_PEDAL_SQUARED:-0}"
   "-DECU_PI_BROADCAST=${ECU_PI_BROADCAST:-0}" # the ECU's own values on CAN, for a logger
   "-DECU_FIRMWARE_COMMIT=0x$(git -C "$ROOT_DIR" rev-parse --short=8 HEAD 2>/dev/null | cut -c1-8 || echo 0)u"
@@ -194,124 +183,50 @@ if [[ "$ECU_WHEELS_UP_60S" == 1 ]]; then
 fi
 
 INCLUDES=(
-  -I"$FW_DIR"
-  -I"$ROOT_DIR"
-  -I"$FW_DIR/board/Core/Inc"
-  -I"$FW_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc"
-  -I"$FW_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
-  -I"$FW_DIR/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include"
-  -I"$FW_DIR/board/Drivers/CMSIS/Include"
-  -I"$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/include"
-  -I"$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"
-  -I"$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
+  "${COMMON_INCLUDES[@]}"
   -I"$FW_DIR/board/FATFS/App"
   -I"$FW_DIR/board/FATFS/Target"
   -I"$FW_DIR/board/Middlewares/Third_Party/FatFs/src"
-  -I"$FW_DIR/board/Middlewares/Third_Party/CmBacktrace"
   -I"$FW_DIR/board/Middlewares/Third_Party/CrashCatcher"
 )
 
-SOURCES=()
-while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR"/{app,logic,drivers,config,board/Core/Src} "$FW_DIR"/board/*.c "$ROOT_DIR"/platform -name "*.c" ! -path "*/platform/host_tests/*" ! -name "boot_*.c" -print | sort)
-while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
-while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR/board/FATFS" -name "*.c" -print | sort)
-while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR/board/Middlewares/Third_Party/FatFs/src" -name "*.c" -print | sort)
-
+add_sources "$FW_DIR"/{app,logic,drivers,config,board/Core/Src} "$FW_DIR"/board/*.c "$ROOT_DIR"/platform \
+  ! -path "*/platform/host_tests/*" ! -name "boot_*.c"
+add_sources "$FW_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src"
+add_sources "$FW_DIR/board/FATFS"
+add_sources "$FW_DIR/board/Middlewares/Third_Party/FatFs/src"
 SOURCES+=("$FW_DIR/board/Middlewares/Third_Party/CmBacktrace/cm_backtrace.c")
 [[ "${ECU_CRASH_DUMP:-0}" != 1 ]] || SOURCES+=("$FW_DIR/board/Middlewares/Third_Party/CrashCatcher/CrashCatcher.c")
-
-FREERTOS_SOURCES=(
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/croutine.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/event_groups.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/list.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/queue.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/stream_buffer.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
-  "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1/port.c"
-)
-
 if [[ "${ECU_LOGGER_CONTAINED:-0}" == 1 ]]; then
   # The kernel port with memory protection instead of the normal one.
-  P="$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable"
-  FREERTOS_SOURCES=("${FREERTOS_SOURCES[@]/%GCC\/ARM_CM7\/r0p1\/port.c/GCC/ARM_CM4_MPU/port.c}"
-    "$P/GCC/ARM_CM4_MPU/mpu_wrappers_v2_asm.c" "$P/Common/mpu_wrappers_v2.c")
-  INCLUDES=("${INCLUDES[@]/ARM_CM7\/r0p1/ARM_CM4_MPU}")
+  RTOS_PORT=GCC/ARM_CM4_MPU
   python3 "$ROOT_DIR/ci/ecu/logger_contained_ld.py" "$linker_script" "$BUILD_DIR/logger_contained.ld"
   linker_script="$BUILD_DIR/logger_contained.ld"
 fi
+add_freertos
+[[ "${ECU_LOGGER_CONTAINED:-0}" != 1 ]] ||
+  SOURCES+=("$RTOS_DIR/portable/GCC/ARM_CM4_MPU/mpu_wrappers_v2_asm.c" "$RTOS_DIR/portable/Common/mpu_wrappers_v2.c")
 
-FREERTOS_CONFIG="$FW_DIR/board/Core/Inc/FreeRTOSConfig.h"
-if grep -Eq '^[[:space:]]*#define[[:space:]]+configSUPPORT_DYNAMIC_ALLOCATION[[:space:]]+1([[:space:]]|$)' \
-    "$FREERTOS_CONFIG"; then
-  FREERTOS_SOURCES+=(
-    "$FW_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_4.c"
-  )
-elif grep -Eq '^[[:space:]]*#define[[:space:]]+configSUPPORT_DYNAMIC_ALLOCATION[[:space:]]+0([[:space:]]|$)' \
-    "$FREERTOS_CONFIG"; then
-  echo "FreeRTOS static-only build: heap_4.c excluded."
-else
-  echo "Unable to resolve configSUPPORT_DYNAMIC_ALLOCATION in $FREERTOS_CONFIG"
-  exit 1
-fi
+file_flags() {
+  case "$1" in
+    */CmBacktrace/*|*/CrashCatcher/*) FILE_FLAGS=(-w) ;; # unchanged library file
+    # What runs as the contained logger calls the kernel through its wrappers.
+    */app/logging/ecu_data_logger.c|*/drivers/storage/sdcard_service.c) FILE_FLAGS=(-DLOGGER_KERNEL_CALLS) ;;
+  esac
+}
+compile_all
 
-for src in "${FREERTOS_SOURCES[@]}"; do
-  if [[ -f "$src" ]]; then
-    SOURCES+=("$src")
-  else
-    echo "Missing expected FreeRTOS source: $src"
-    exit 1
-  fi
-done
-
-OBJECTS=()
-echo "Compiling ${#SOURCES[@]} C files (ECU profile ${ECU_BUILD_PROFILE})..."
-for src in "${SOURCES[@]}"; do
-  rel="${src#$FW_DIR/}"; rel="${rel#$ROOT_DIR/}"
-  obj="$BUILD_DIR/${rel//\//_}.o"
-  quiet=(); [[ "$src" != */CmBacktrace/* && "$src" != */CrashCatcher/* ]] || quiet=(-w) # unchanged library file
-  # What runs as the contained logger calls the kernel through its wrappers.
-  own=(); [[ "$src" != */app/logging/ecu_data_logger.c && "$src" != */drivers/storage/sdcard_service.c ]] || own=(-DLOGGER_KERNEL_CALLS)
-  arm-none-eabi-gcc "${CFLAGS[@]}" "${quiet[@]}" "${own[@]}" "${INCLUDES[@]}" -c "$src" -o "$obj"
-  OBJECTS+=("$obj")
-done
-
-STARTUP="$FW_DIR/board/Core/Startup/startup_stm32f767zitx.s"
-STARTUP_OBJ="$BUILD_DIR/startup_stm32f767zitx.o"
-arm-none-eabi-gcc "${CFLAGS[@]}" "${INCLUDES[@]}" -x assembler-with-cpp -c "$STARTUP" -o "$STARTUP_OBJ"
-OBJECTS+=("$STARTUP_OBJ")
-
-LDFLAGS=(
-  -mcpu=cortex-m7
-  -mthumb
-  -mfpu=fpv5-d16
-  -mfloat-abi=hard
-  -T"$linker_script"
-  -Wl,-Map="$BUILD_DIR/DER26-ECU.map"
-  -Wl,--gc-sections
-  -specs=nano.specs
-  -u _printf_float
-  -specs=nosys.specs
-  -lc
-  -lm
-  -lnosys
-)
-
+LDFLAGS=("${COMMON_LDFLAGS[@]}" -u _printf_float)
 [[ "${ECU_BENCH_INTERRUPTS_OFF:-0}" != 1 ]] || LDFLAGS+=(-Wl,--wrap=vPortEnterCritical -Wl,--wrap=vPortExitCritical)
 
-echo "Linking DER26-ECU.elf..."
-arm-none-eabi-gcc "${OBJECTS[@]}" "${LDFLAGS[@]}" -o "$BUILD_DIR/DER26-ECU.elf"
-arm-none-eabi-size "$BUILD_DIR/DER26-ECU.elf"
-arm-none-eabi-objcopy -O binary --gap-fill 0xFF -R .dfu_header "$BUILD_DIR/DER26-ECU.elf" "$BUILD_DIR/DER26-ECU.bin"
+link_elf DER26-ECU
+make_bin DER26-ECU
 if [[ "$ECU_USB_BOOT" == 1 ]]; then
-  bash "$ROOT_DIR/ci/ecu/build_ecu_bootloader.sh" "$BUILD_DIR"
-  python3 "$ROOT_DIR/Tools/flash/dfu_pack.py" --board ecu --app "$BUILD_DIR/DER26-ECU.bin" --elf "$BUILD_DIR/DER26-ECU.elf" \
-    --boot "$BUILD_DIR/ECU-bootloader.bin" --out "$BUILD_DIR" \
-    --cells "$((ECU_AMS_SEGMENT_COUNT * 15))" --profile "$ECU_BUILD_PROFILE" \
-    --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) $([[ "$ECU_WHEELS_UP_60S" == 1 ]] && echo wheels-up-60s || { [[ "$ECU_DRIVE_60S" == 1 ]] && echo drive-60s || echo "profile$ECU_BUILD_PROFILE"; })"
+  name="profile$ECU_BUILD_PROFILE"
+  [[ "$ECU_WHEELS_UP_60S" != 1 ]] || name=wheels-up-60s
+  [[ "$ECU_DRIVE_60S" != 1 ]] || name=drive-60s
+  pack_image ecu "$((ECU_AMS_SEGMENT_COUNT * 15))" "$ECU_BUILD_PROFILE" "$name"
 fi
-arm-none-eabi-objcopy -O ihex "$BUILD_DIR/DER26-ECU.elf" "$BUILD_DIR/DER26-ECU.hex"
-arm-none-eabi-objdump -h -S "$BUILD_DIR/DER26-ECU.elf" > "$BUILD_DIR/DER26-ECU.list"
+make_hex_and_list DER26-ECU
 
 echo "Headless STM32 ARM-GCC build complete."

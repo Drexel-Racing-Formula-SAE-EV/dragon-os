@@ -11,6 +11,7 @@ required_paths=(
   "AMS/board/Core"
   "AMS/board/Drivers"
   "AMS/board/Middlewares"
+  "third_party/FreeRTOS"
   "AMS/host_tests/Makefile"
   "AMS/app/app.h"
   "AMS/app/app.c"

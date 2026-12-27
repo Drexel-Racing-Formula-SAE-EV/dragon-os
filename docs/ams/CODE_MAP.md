@@ -19,5 +19,5 @@ Paths are under `AMS/`. Each header sits next to its source file, and includes s
 | CAN | `drivers/can/` (`canbus.c` start-up and filters, `canbus_tx.c` sending, `canbus_rx.c` receiving, `canbus_errors.c` faults and recovery), `app/tasks/canbus_task.c`, `app/can/` (`can_ecu_frames.c` for the ECU, `can_log_frames.c` pack and cells, `can_log_estimator.c`, `can_log_health.c` the AMS itself) | protected and passive CAN publication |
 | CAN update | `app/update/`, `platform/boot/` | update receiver and bootloader |
 | Diagnostics | `app/cli.c`, `app/tasks/cli_task.c`, `app/cli/`, `app/diagnostics/` | service and bench observability |
-| Pins and MCU | `board/` | CubeMX start-up code, `stm32f767z.c`, HAL and FreeRTOS |
+| Pins and MCU | `board/` | CubeMX start-up code, `stm32f767z.c`, HAL. FreeRTOS is in `third_party/` |
 | Tests | `host_tests/`, the main test program is `host_tests/src/` | host unit, stress, profile and source checks, and the fault simulator |

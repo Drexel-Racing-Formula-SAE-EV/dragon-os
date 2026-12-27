@@ -34,7 +34,7 @@ required_paths=(
   "ECU/board/Core/Startup/startup_stm32f767zitx.s"
   "ECU/board/Drivers/CMSIS"
   "ECU/board/Drivers/STM32F7xx_HAL_Driver"
-  "ECU/board/Middlewares/Third_Party/FreeRTOS"
+  "third_party/FreeRTOS"
   "ECU/board/STM32F767ZITX_FLASH.ld"
   "ECU/host_tests/Makefile"
   "ECU/host_tests/power/ams_power_consumer_test.c"

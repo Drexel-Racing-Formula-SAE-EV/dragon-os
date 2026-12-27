@@ -9,7 +9,7 @@ Where the ECU's files are.
 │   ├── board/                     CubeIDE and CubeMX project, startup, linker scripts
 │   │   ├── Core/                  CubeMX-generated source
 │   │   ├── Drivers/               STM32 HAL/CMSIS vendor code
-│   │   ├── Middlewares/           FreeRTOS and FatFs
+│   │   ├── Middlewares/           FatFs, crash decoding (FreeRTOS: third_party/)
 │   │   └── FATFS/                 FatFs integration
 │   └── host_tests/                tests that run on a PC, and source checks in tools/
 ├── platform/                      code both boards use

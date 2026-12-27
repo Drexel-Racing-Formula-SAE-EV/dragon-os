@@ -1,6 +1,6 @@
 # Code Organization
 
-The firmware in `AMS/` is split into layers. ST HAL, CMSIS and FreeRTOS code stays under `AMS/board/`.
+The firmware in `AMS/` is split into layers. ST HAL and CMSIS code stays under `AMS/board/`, FreeRTOS is in `third_party/` for both boards.
 
 | Layer | Holds | May include |
 |---|---|---|

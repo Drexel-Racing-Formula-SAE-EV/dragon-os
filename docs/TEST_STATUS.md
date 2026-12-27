@@ -11,10 +11,11 @@ As of 2026-12-27. The AMS and ECU firmware have previously undergone hardware br
 - ECU fault rig against tag `platform-base`: 298 runs in each of 10 builds, every inverter message the same
 - Release builds of all 6 presets and the ECU bench build
 - Structure and layer checks
+- One FreeRTOS folder and `ci/scripts/build_common.sh`: the images of all 6 presets, of the default ECU build, the ECU build with the contained logger and an AMS bench build are byte for byte the same as before, with commit, time, source hash and the FreeRTOS path in texts held equal
 
 ## Still to run on the consolidated revision
 
-- [ ] The CubeIDE projects after the folder changes
+- [ ] The CubeIDE projects after the folder changes. The kernel is now the linked folder `third_party`: import both projects again, then a clean build of each
 - [ ] A release from GitHub. Its CI passes since 04078d3
 
 On a board:

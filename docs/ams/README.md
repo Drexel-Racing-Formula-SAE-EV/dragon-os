@@ -37,5 +37,5 @@ Start with the [main README](../../README.md) for the folder map, build and flas
 - [Repository layout](REPOSITORY_LAYOUT.md)
 - [Changelog](CHANGELOG.md)
 - [Attribution](ATTRIBUTION.md)
-- [FreeRTOS source record](FREERTOS_PROVENANCE.md)
+- [FreeRTOS source record](../FREERTOS_PROVENANCE.md)
 - [History](history/README.md): simulation reports and older notes

@@ -3,6 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 AMS_DIR="$ROOT_DIR/AMS"
+FW_DIR="$AMS_DIR"
+. "$ROOT_DIR/ci/scripts/build_common.sh"
 # A setting out of range, a broken rule or an old header stops the build here.
 python3 "$ROOT_DIR/Tools/settings.py" check
 # CI only: sets every release flag of the driving build without evidence. The
@@ -234,7 +236,7 @@ for tool in arm-none-eabi-gcc arm-none-eabi-size arm-none-eabi-objcopy arm-none-
 done
 PYTHON3="${PYTHON3:-python3}"
 command -v "$PYTHON3" >/dev/null || { echo "Missing required tool: $PYTHON3" >&2; exit 2; }
-"$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py"
+"$PYTHON3" "$ROOT_DIR/ci/scripts/check_freertos_provenance.py"
 
 # Folders with our own code. Shared bootloader files are added only for the CAN/USB boot build.
 SOURCE_DIRS=(app config drivers logic)
@@ -244,7 +246,7 @@ SOURCE_DIRS=(app config drivers logic)
 # is detached from Git, and makes the provenance record identify immutable
 # source/configuration bytes rather than only a human version string.
 SOURCE_INPUT_TREE_SHA256="$({
-  find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$ROOT_DIR/platform" "$ROOT_DIR/can/generated" "$AMS_DIR/board/Drivers" "$AMS_DIR/board/Middlewares" "$AMS_DIR/board/Core" -type f -print0
+  find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$ROOT_DIR/platform" "$ROOT_DIR/can/generated" "$ROOT_DIR/third_party" "$AMS_DIR/board/Drivers" "$AMS_DIR/board/Middlewares" "$AMS_DIR/board/Core" -type f -print0
   printf '%s\0' "$AMS_DIR"/board/stm32f767z.{c,h} "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" "$AMS_DIR/board/DER26-AMS-60S-250.ioc" "$AMS_DIR/board/.cproject"
 } | LC_ALL=C sort -z | while IFS= read -r -d '' file; do
   rel="${file#$ROOT_DIR/}"
@@ -282,30 +284,18 @@ echo "Build artifacts: $BUILD_DIR"
   fi
   echo "compiler=$(arm-none-eabi-gcc --version | head -n 1)"
   echo "firmware_revision=$(awk '/^#define AMS_VERSION_MAJOR /{maj=$3} /^#define AMS_VERSION_MINOR /{min=$3} /^#define AMS_VERSION_PATCH /{pat=$3} /^#define AMS_RELEASE_DATE /{gsub(/"/, "", $3); date=$3} END{printf "DER26-AMS-v%s.%s.%s-%s", maj,min,pat,date}' "$AMS_DIR/config/ams_version.h")"
-  "$PYTHON3" "$AMS_DIR/host_tests/tools/check_freertos_provenance.py" --manifest
+  "$PYTHON3" "$ROOT_DIR/ci/scripts/check_freertos_provenance.py" --manifest
   echo "linker_script_sha256=$(sha256sum "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" | awk '{print $1}')"
   echo "cubemx_ioc_sha256=$(sha256sum "$AMS_DIR/board/DER26-AMS-60S-250.ioc" | awk '{print $1}')"
   echo "cubeide_cproject_sha256=$(sha256sum "$AMS_DIR/board/.cproject" | awk '{print $1}')"
 } > "$BUILD_DIR/BUILD_PROVENANCE.txt"
 
 CFLAGS=(
-  -mcpu=cortex-m7
-  -mthumb
-  -mfpu=fpv5-d16
-  -mfloat-abi=hard
-  -std=gnu11
+  "${COMMON_CFLAGS[@]}"
   "${MODE_FLAGS[@]}"
   -fstack-usage
   "-ffile-prefix-map=$ROOT_DIR=."
   "-fdebug-prefix-map=$ROOT_DIR=."
-  -ffunction-sections
-  -fdata-sections
-  -Wall
-  -Wextra
-  -Wno-unused-parameter
-  -Wno-missing-field-initializers
-  -DUSE_HAL_DRIVER
-  -DSTM32F767xx
   -DAMS_BUILD_PROFILE="$AMS_BUILD_PROFILE"
   -DAMS_ECU_CAN_BENCH="$AMS_ECU_CAN_BENCH"
   -DAMS_WHEELS_UP_60S="$AMS_WHEELS_UP_60S"
@@ -342,134 +332,56 @@ fi
 if [[ "$AMS_VEHICLE_60S" == 1 ]] &&
    git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
    source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
-     "${SOURCE_DIRS[@]/#/AMS/}" platform can/generated AMS/board ci/ams/build_ams_headless_gcc.sh)" &&
+     "${SOURCE_DIRS[@]/#/AMS/}" platform can/generated third_party AMS/board \
+     ci/ams/build_ams_headless_gcc.sh ci/scripts/build_common.sh)" &&
    [[ -z "$source_status" ]]; then
   source_commit="$(git -C "$ROOT_DIR" rev-parse --verify HEAD)"
   CFLAGS+=("-DAMS_BUILD_GIT_COMMIT=\"$source_commit\"")
 fi
 
 INCLUDES=(
-  -I"$AMS_DIR"
-  -I"$ROOT_DIR"
-  -I"$AMS_DIR/board/Core/Inc"
-  -I"$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc"
-  -I"$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
-  -I"$AMS_DIR/board/Drivers/CMSIS/Device/ST/STM32F7xx/Include"
-  -I"$AMS_DIR/board/Drivers/CMSIS/Include"
+  "${COMMON_INCLUDES[@]}"
   -I"$AMS_DIR/board/Drivers/CMSIS/DSP/Include"
   -I"$AMS_DIR/board/Drivers/CMSIS/DSP/PrivateInclude"
-  -I"$AMS_DIR/board/Middlewares/Third_Party/CmBacktrace"
-  -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/include"
-  -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"
-  -I"$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1"
 )
-
-SOURCES=()
 
 # Our code and the CubeMX files.
-while IFS= read -r src; do
-  SOURCES+=("$src")
-done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$ROOT_DIR/platform" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" ! -path "*/platform/boot/*" ! -path "*/platform/host_tests/*" -print | sort)
+add_sources "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$ROOT_DIR/platform" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" \
+  ! -path "*/platform/boot/*" ! -path "*/platform/host_tests/*"
 PROJECT_SOURCE_COUNT="${#SOURCES[@]}"
-
-while IFS= read -r src; do
-  SOURCES+=("$src")
-done < <(find "$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
-
+add_sources "$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src"
 [[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$ROOT_DIR/platform/boot/dfu_shared.c" "$ROOT_DIR/platform/boot/dfu_app.c")
-
-FREERTOS_SOURCES=(
-  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_bitreversal2.c"
-  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_cfft_f32.c"
-  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_cfft_radix8_f32.c"
-  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_common_tables_2048.c"
-  "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_rfft_fast_f32.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/CmBacktrace/cm_backtrace.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/croutine.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/event_groups.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/list.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/queue.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/stream_buffer.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/tasks.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/timers.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM7/r0p1/port.c"
-  "$AMS_DIR/board/Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_4.c"
-)
-
-for src in "${FREERTOS_SOURCES[@]}"; do
-  if [[ -f "$src" ]]; then
-    SOURCES+=("$src")
-  else
-    echo "Missing expected FreeRTOS source: $src"
-    exit 1
-  fi
+for name in arm_bitreversal2 arm_cfft_f32 arm_cfft_radix8_f32 arm_common_tables_2048 arm_rfft_fast_f32; do
+  SOURCES+=("$AMS_DIR/board/Drivers/CMSIS/DSP/Source/$name.c")
 done
+SOURCES+=("$AMS_DIR/board/Middlewares/Third_Party/CmBacktrace/cm_backtrace.c")
+add_freertos
 
-OBJECTS=()
+file_flags() {
+  if [[ "$AMS_WARNINGS_AS_ERRORS" == 1 && "$2" -lt "$PROJECT_SOURCE_COUNT" ]]; then FILE_FLAGS=(-Werror); fi
+  [[ "$1" != */CmBacktrace/* ]] || FILE_FLAGS=(-w) # unchanged library file
+}
+compile_all
 
-echo "Compiling ${#SOURCES[@]} C files..."
-
-for i in "${!SOURCES[@]}"; do
-  src="${SOURCES[$i]}"
-  rel="${src#$AMS_DIR/}"; rel="${rel#$ROOT_DIR/}"
-  obj="$BUILD_DIR/${rel//\//_}.o"
-  PROJECT_FLAGS=()
-  if [[ "$AMS_WARNINGS_AS_ERRORS" == 1 && "$i" -lt "$PROJECT_SOURCE_COUNT" ]]; then
-    PROJECT_FLAGS=(-Werror)
-  fi
-  [[ "$src" != */CmBacktrace/* ]] || PROJECT_FLAGS=(-w) # unchanged library file
-  arm-none-eabi-gcc "${CFLAGS[@]}" "${PROJECT_FLAGS[@]}" "${INCLUDES[@]}" -c "$src" -o "$obj"
-  OBJECTS+=("$obj")
-done
-
-STARTUP="$AMS_DIR/board/Core/Startup/startup_stm32f767zitx.s"
-STARTUP_OBJ="$BUILD_DIR/startup_stm32f767zitx.o"
-
-arm-none-eabi-gcc "${CFLAGS[@]}" "${INCLUDES[@]}" -x assembler-with-cpp -c "$STARTUP" -o "$STARTUP_OBJ"
-OBJECTS+=("$STARTUP_OBJ")
-
-LDFLAGS=(
-  -mcpu=cortex-m7
-  -mthumb
-  -mfpu=fpv5-d16
-  -mfloat-abi=hard
-  -T"$linker_script"
-  -Wl,-Map="$BUILD_DIR/DER26-AMS.map"
-  -Wl,--gc-sections
-  -specs=nano.specs
-  -specs=nosys.specs
-  -lc
-  -lm
-  -lnosys
-)
+LDFLAGS=("${COMMON_LDFLAGS[@]}")
 # Bench/charger profiles carry the service CLI, which formats floats; newlib-nano
 # prints %f as empty unless float printf is linked. A vehicle image
 # without the CLI stays without the extra ~15 KB.
 if [[ "$AMS_BUILD_PROFILE" != 3 || "$AMS_VEHICLE_CLI" =~ ^(read|full)$ ]]; then
   LDFLAGS+=(-u _printf_float)
 fi
-
-echo "Linking DER26-AMS.elf..."
-
 [[ "${AMS_BENCH_INTERRUPTS_OFF:-0}" != 1 ]] || LDFLAGS+=(-Wl,--wrap=vPortEnterCritical -Wl,--wrap=vPortExitCritical)
-arm-none-eabi-gcc "${OBJECTS[@]}" "${LDFLAGS[@]}" -o "$BUILD_DIR/DER26-AMS.elf"
 
-arm-none-eabi-size "$BUILD_DIR/DER26-AMS.elf"
+link_elf DER26-AMS
 if [[ "$AMS_DRIVE_TEST" == 1 ]]; then
   rm -f "$BUILD_DIR/DER26-AMS.elf"
   echo "$AMS_BUILD_PROFILE_NAME compiles and links. Test only: no image is kept."
   exit 0
 fi
-arm-none-eabi-objcopy -O binary --gap-fill 0xFF -R .dfu_header "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.bin"
-if [[ "$AMS_CAN_BOOT" == 1 ]]; then
-  bash "$ROOT_DIR/ci/ams/build_ams_bootloader.sh" "$BUILD_DIR"
-  python3 "$ROOT_DIR/Tools/flash/dfu_pack.py" --board ams --app "$BUILD_DIR/DER26-AMS.bin" --elf "$BUILD_DIR/DER26-AMS.elf" \
-    --boot "$BUILD_DIR/AMS-bootloader.bin" --out "$BUILD_DIR" --cells 60 --profile "$AMS_BUILD_PROFILE" \
-    --version "$(git -C "$ROOT_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo nogit) ${AMS_BUILD_PROFILE_NAME%-1m}$([[ "$AMS_VEHICLE_60S" == 1 ]] && echo " usb:$AMS_VEHICLE_CLI")"
-fi
-arm-none-eabi-objcopy -O ihex "$BUILD_DIR/DER26-AMS.elf" "$BUILD_DIR/DER26-AMS.hex"
-arm-none-eabi-objdump -h -S "$BUILD_DIR/DER26-AMS.elf" > "$BUILD_DIR/DER26-AMS.list"
+make_bin DER26-AMS
+[[ "$AMS_CAN_BOOT" != 1 ]] || pack_image ams 60 "$AMS_BUILD_PROFILE" \
+  "${AMS_BUILD_PROFILE_NAME%-1m}$([[ "$AMS_VEHICLE_60S" == 1 ]] && echo " usb:$AMS_VEHICLE_CLI")"
+make_hex_and_list DER26-AMS
 
 (
   cd "$BUILD_DIR"
