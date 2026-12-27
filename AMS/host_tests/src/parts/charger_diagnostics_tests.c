@@ -231,7 +231,7 @@ static void test_ssa_diagnostics(void)
     CHECK(app.bms_supervisor_blockers == AMS_BMS_BLOCK_CURRENT_FRESH);
 
     charger_init(&app.board.charger, &app.board.canbus);
-    app.board.canbus.initialized = true;
+    app.board.canbus.initialized = app.board.canbus.started = app.board.canbus.notification_active = true;
     tx_count = 0u;
     tx_free_level = 3u;
     CHECK(canbus_publish_charger_command(&app.board.canbus, 0u, CANBUS_TX_TAG_CHARGER_NORMAL,

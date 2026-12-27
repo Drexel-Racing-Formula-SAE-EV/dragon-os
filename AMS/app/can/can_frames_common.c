@@ -40,6 +40,7 @@ HAL_StatusTypeDef canbus_send(canbus_device_t *canbus,
      * firmware so production code can never bypass the asynchronous service. */
     if(!canbus->tx_builder.active)
     {
+        if(!canbus->initialized) return HAL_ERROR;
         const uint8_t busy = can_busy();
         can_frame_t frame = { .id = id, .dlc = DATALEN, .ext = ide == CAN_ID_EXT };
         memcpy(frame.data, payload, DATALEN);
