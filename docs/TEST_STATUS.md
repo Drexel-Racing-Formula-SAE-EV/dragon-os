@@ -45,7 +45,15 @@ On the bench, both boards on one bus:
 
 A lost message holds ECU torque off, as before. ST's driver could miss a loss and the new one counts every loss, so torque can drop in a rare case where it does not today.
 
-Still by hand: the logger messages 0x690 to 0x6C0 on both boards, and the IDs in `ECU/drivers/ams_link/ams.h` and `Tools/dashboard_logger`.
+The AMS logger messages (0x690 to 0x6CA) are generated from the same list, for both boards and for the PC tools (`Tools/logs/can_list.py`). Compared with the hand-written code on a PC:
+
+- AMS packing: 6,170,195 messages of 20,000 random states, every byte the same
+- ECU reading: 1,200,000 random messages, the same state after each
+- Log decoder: 523,720 random messages, the same output for every page the boards send
+
+The number that tells whether two boards have the same list changed once with this. A new board next to an old one shows the "different lists of messages" warning in `der`, although the bytes are the same.
+
+Still by hand: the fault snapshot 0x6CB, which is a stream of bits, and the IDs in `ECU/drivers/ams_link/ams.h` and `Tools/dashboard_logger`.
 
 ## Small differences from the separate repositories
 

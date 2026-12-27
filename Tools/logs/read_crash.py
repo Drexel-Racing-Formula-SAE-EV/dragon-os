@@ -18,8 +18,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
-from decode_can_log import (AMS_PANIC_REASONS, AMS_WATCHDOG_REASONS, HEADER_SIZE, be_u16, be_u32,
-                            iter_records, name_of)
+from decode_can_log import (AMS_PANIC_REASONS, AMS_WATCHDOG_REASONS, HEADER_SIZE, iter_records, name_of)
 
 # ecu_crash_reason_t and ecu_crash_watchdog_t of the ECU, in order.
 ECU_CRASH_REASONS = ("none", "hard fault", "memory fault", "bus fault", "usage fault", "assert",
@@ -75,7 +74,7 @@ def from_can(raw: bytes, where: str) -> list[dict]:
         if can_id not in (0x6C5, 0x6F1) or dlc != 8 or data[0] & 0x0F > 6:
             continue
         have = parts.setdefault((can_id, data[1]), {})
-        have[data[0] & 0x0F] = (be_u16(data, 2), be_u32(data, 4))
+        have[data[0] & 0x0F] = (int.from_bytes(data[2:4], "big"), int.from_bytes(data[4:8], "big"))
         if len(have) < 7:
             continue
         del parts[can_id, data[1]]

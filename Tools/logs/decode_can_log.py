@@ -13,9 +13,13 @@ import argparse
 import csv
 import json
 import struct
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from can_list import read, values  # noqa: E402
 
 HEADER_SIZE = 32
 RECORD = struct.Struct("<IIIBB8sH")
@@ -110,38 +114,6 @@ ID_NAMES = {
 }
 
 
-def be_u16(data: bytes, offset: int = 0) -> int:
-    return int.from_bytes(data[offset:offset + 2], "big", signed=False)
-
-
-def be_i16(data: bytes, offset: int = 0) -> int:
-    return int.from_bytes(data[offset:offset + 2], "big", signed=True)
-
-
-def be_u24(data: bytes, offset: int = 0) -> int:
-    return int.from_bytes(data[offset:offset + 3], "big", signed=False)
-
-
-def be_u32(data: bytes, offset: int = 0) -> int:
-    return int.from_bytes(data[offset:offset + 4], "big", signed=False)
-
-
-def be_i32(data: bytes, offset: int = 0) -> int:
-    return int.from_bytes(data[offset:offset + 4], "big", signed=True)
-
-
-def valid_i16(value: int) -> int | None:
-    return None if value == -32768 else value
-
-
-def valid_cell_mv(value: int) -> int | None:
-    return valid_u16(value) if value != 0 else None
-
-
-def valid_u16(value: int) -> int | None:
-    return None if value == 0xFFFF else value
-
-
 @dataclass
 class SnapshotContext:
     version: int | None = None
@@ -211,425 +183,244 @@ def name_of(names: tuple[str, ...], number: int) -> str:
     return names[number] if number < len(names) else f"number {number}"
 
 
+def known(value: int, missing: int) -> int | None:
+    return None if value == missing else value
+
+
+NO_I16, NO_U16 = -0x8000, 0xFFFF
+# The columns of these messages: the field of can/messages.toml, with the number that means "no value",
+# or the number of a byte that is shown whole.
+COLUMNS: dict[int, dict[str, Any]] = {
+    0x681: {"pack_voltage_0p1V": "pack_voltage", "pack_current_0p1A": "pack_current", "min_cell_mV": "min_cell",
+            "max_cell_mV": "max_cell"},
+    0x682: {"max_temp_0p1C": "max_temp", "min_temp_0p1C": "min_temp", "avg_temp_0p1C": "avg_temp",
+            "max_fan_pct": "max_fan", "flags": 7},
+    0x683: {"max_cell_segment": "max_cell_segment", "max_cell_index": "max_cell_index",
+            "min_cell_segment": "min_cell_segment", "min_cell_index": "min_cell_index",
+            "max_temp_segment": "max_temp_segment", "max_temp_index": "max_temp_index",
+            "usable_cell_count": "usable_cells", "usable_temp_count": "usable_temps"},
+    0x68B: {"source": "source", "quality": "quality", "physical_boundary_valid": "boundary", "source_epoch": "epoch",
+            "sample_sequence": "sequence", "sample_age_ms": "sample_age"},
+    0x69D: {"panic_count": "panics", "bms_output_block_count": "blocked_bms_ok", "panic_active": "panic_active",
+            "bms_output_inhibit": "bms_inhibited", "balance_inhibit": "balance_inhibited", "bms_ok": "bms_ok",
+            "hard_fault": "hard_fault", "task_heartbeat_fault": "task_fault",
+            "logger_heartbeat_fault": "log_task_fault"},
+    0x69E: {"runtime_enabled": "enabled", "hardware_started": "started", "feeding": "feeding", "feed_count": "feeds",
+            "block_count": "blocks", "since_last_feed_0p1s": "since_last_feed"},
+    0x6A0: {"segment": "segment", "start_cell": "first_cell", "cell0_mV": ("cell_0", NO_U16),
+            "cell1_mV": ("cell_1", NO_U16), "cell2_mV": ("cell_2", NO_U16)},
+    0x6A1: {"segment": "segment", "start_sensor": "first_sensor", "temp0_0p1C": ("temp_0", NO_I16),
+            "temp1_0p1C": ("temp_1", NO_I16), "temp2_0p1C": ("temp_2", NO_I16)},
+    0x6A2: {"segment": "segment", "updated_mask": "updated", "usable_mask": "usable", "stale_mask": "stale"},
+    0x6A3: {"segment": "segment", "updated_mask": "updated", "usable_mask": "usable"},
+    0x6A4: {"segment": "segment", "stale_mask": "stale", "invalid_mask": "invalid"},
+    0x6A5: {"segment": "segment", "pec_mask": "bad_checksum", "pec_count": "bad_cells"},
+    0x6A9: {"segment": "segment", "open_mask": "open", "short_mask": "short", "counts_nibbles": 7},
+    0x6AA: {"segment": "segment", "jump_mask": "jump", "rate_mask": "fast_rise", "counts_nibbles": 7},
+    0x6AB: {"segment": "segment", "voltage_jump_mask": "jump", "voltage_stuck_mask": "stuck",
+            "jump_count": "jump_count", "stuck_count": "stuck_count", "flags": 7},
+    0x6AD: {"protocol_version": "version", "logger_sequence": "sequence", "phase": "part", "phase_count": "parts",
+            "measurement_sequence": "measurement_sequence"},
+    0x6AE: {"i1_0p01A": ("current_1", NO_I16), "i2_0p01A": ("current_2", NO_I16), "v1_0p1V": ("voltage_1", NO_U16),
+            "v2_0p1V": ("voltage_2", NO_U16)},
+    0x6AF: {"flags": 0, "stage": "stage", "reason": "reason", "device_id": "device",
+            "conversion_count": "conversions", "age_ms": "age"},
+    0x6B0: {"i1_raw": "current_1", "vb1_raw": "voltage_1", "conversion_phase": "phase",
+            "calibration_profile": "calibration"},
+    0x6B3: {"protected_deadline_miss": "late_protected", "detail_superseded": "replaced_detail",
+            "detail_discarded_recovery": "dropped_detail", "protected_superseded": "replaced_protected",
+            "tx_suspended": "suspended", "tx_latched_inhibit": "latched_inhibit", "busoff": "bus_off",
+            "recover_pending": "recovering", "flags": 7},
+    0x6B4: {"active_index": "segment", "raw_valid": "raw_valid", "avg8_valid": "avg8_valid", "iir_valid": "iir_valid",
+            "selected_source": "source", "avg8_minus_raw_mV": "avg8_minus_raw", "iir_minus_raw_mV": "iir_minus_raw",
+            "measurement_sequence_low16": "sequence"},
+    0x6B5: {"segment": "segment", "tuning_sequence": "sequence", "soc_0p01pct": ("charge", NO_U16), "vp1_mV": "vp1",
+            "vp2_mV": "vp2"},
+    0x6B6: {"segment": "segment", "tuning_sequence": "sequence", "measured_segment_mV": ("measured", NO_U16),
+            "predicted_segment_mV": ("predicted", NO_U16), "innovation_mV": "innovation"},
+    0x6B7: {"segment": "segment", "page": "page", "tuning_sequence": "sequence", "p_soc_1e9": ("p_soc", NO_U16),
+            "p_vp1_1e9": ("p_vp1", NO_U16), "p_vp2_1e9": ("p_vp2", NO_U16), "p_r0_1e12": ("p_r0", NO_U16),
+            "measurement_r_1e9": ("measurement_noise", NO_U16), "dt_clamp_count_low16": "dt_clamps",
+            "innovation_reject_count_low16": "innovation_rejects", "fault_flags_low16": "fault_flags",
+            "innovation_sigma_mV": "innovation_sigma", "p_soc_vp1_1e7": "p_soc_vp1", "p_soc_vp2_1e7": "p_soc_vp2",
+            "p_vp1_vp2_1e7": "p_vp1_vp2"},
+    0x6B8: {"segment": "segment", "page": "page", "tuning_sequence": "sequence", "r0_uohm": ("r0", NO_U16),
+            "resistance_growth_1e4": ("growth", NO_U16), "confidence_pct": "confidence", "ekf_valid": "valid",
+            "soh_status_low4": "status", "r0_update_rejected": "update_rejected",
+            "reference_r0_uohm": ("reference_r0", NO_U16), "r0_variance_1e12": ("r0_variance", NO_U16),
+            "r0_reject_flags_low16": "reject_flags"},
+    0x6B9: {"segment": "segment", "page": "page", "tuning_sequence": "sequence",
+            "raw_segment_mV": ("voltage_raw", NO_U16), "avg8_segment_mV": ("voltage_avg8", NO_U16),
+            "iir_segment_mV": ("voltage_iir", NO_U16), "pack_current_0p1A": "pack_current",
+            "surface_temp_0p1C": "surface_temp", "core_temp_0p1C": "core_temp",
+            "measurement_sequence_low16": "measurement_sequence", "current_sequence_low16": "current_sequence",
+            "measurement_age_10ms": "measurement_age", "current_age_10ms": "current_age",
+            "fresh_temp_count": "fresh_temps", "model_domain_flags": "model_domain",
+            "covariance_repair_count_low16": "covariance_repairs", "soh_accepted_sat8": "soh_accepted",
+            "soh_rejected_sat8": "soh_rejected"},
+    0x6BA: {"horizon_index": "horizon", "tuning_sequence": "sequence", "raw_model_discharge_0p1A": "model",
+            "strategy_discharge_0p1A": "after_strategy", "final_discharge_0p1A": "final"},
+    0x6BB: {"horizon_index": "horizon", "tuning_sequence": "sequence", "raw_model_charge_0p1A": "model",
+            "strategy_charge_0p1A": "after_strategy", "final_charge_0p1A": "final"},
+    0x6BC: {"page": "page", "horizon_index": "horizon", "tuning_sequence": "sequence",
+            "discharge_binding": "discharge_binding", "discharge_segment": "discharge_segment",
+            "discharge_cell": "discharge_cell", "charge_binding": "charge_binding",
+            "charge_segment": "charge_segment", "charge_cell": "charge_cell",
+            "discharge_min_cell_mV": ("discharge_min_cell", NO_U16), "charge_max_cell_mV": ("charge_max_cell", NO_U16),
+            "discharge_power_0p1kW": "discharge_power"},
+    0x6BD: {"page": "page", "tuning_sequence": "sequence", "fuse_valid": "valid",
+            "fuse_authority_valid": "authority_valid", "budget_exhausted": "budget_used",
+            "utilization_1e4": ("utilization", NO_U16), "estimated_temp_0p1C": "temperature",
+            "temperature_derating_1e4": ("derating", NO_U16), "reason_flags_low8": "reasons_low",
+            "effective_current_0p1A": "effective_current", "equivalent_25C_current_0p1A": "equivalent_current",
+            "fuse_reason_flags_full16": "reasons", "typical_melt_time_0p1s": ("typical_melt_time", NO_U16),
+            "usable_melt_time_0p1s": ("melt_time", NO_U16)},
+    0x6BE: {"horizon_index": "horizon", "fuse_valid": "valid", "fuse_authority_valid": "authority_valid",
+            "budget_exhausted": "budget_used", "fuse_cap_0p1A": ("fuse_limit", NO_U16),
+            "hardware_cap_0p1A": ("hardware_limit", NO_U16), "sop_reason_flags_low16": "limit_reasons"},
+    0x6BF: {"page": "page", "tuning_sequence": "sequence", "instance_count": "segments", "power_valid": "limit_valid",
+            "power_authority_valid": "limit_authority", "estimator_step": "estimator_step",
+            "source_tick_ms": "source_time", "measurement_sequence_low16": "measurement_sequence",
+            "start_state": "start_state", "start_reason": "start_reason", "start_samples": "start_samples",
+            "start_rejects": "start_rejects", "start_charge_0p01pct": ("start_charge", NO_U16)},
+    0x6C0: {"horizon_index": "horizon", "tuning_sequence": "sequence", "charge_power_0p1kW": "charge_power",
+            "sop_reason_flags_full32": "reasons"},
+    0x6C9: {"sequence": "sequence", "stuff": "stuff", "form": "form", "ack": "acknowledge", "bit": "bit", "crc": "crc",
+            "transmit_errors": "transmit_count", "receive_errors": "receive_count"},
+    0x6F0: {"protocol_version": "version", "last_protected_sequence": "last_sequence",
+            "last_detail_snapshot_sequence": "last_snapshot", "ams_fresh": "ams_fresh",
+            "authority_valid": "authority_valid", "detail_snapshot_complete": "snapshot_complete",
+            "ecu_raw_logger_overflow": "raw_log_overflow", "ecu_logger_crashed": "logger_crashed",
+            "ecu_side_task_stopped": "side_task_stopped", "flags": 3, "rx_drop_diag": "receive_drops",
+            "uptime_counter": "uptime"},
+}
+# In the ECU's own log only, with the bytes of the AMS message.
+SAME_AS = {0x6F1: 0x6C5, 0x6F2: 0x6C8, 0x6F3: 0x6C9, 0x6F4: 0x6CA}
+
+
 def decode_fields(can_id: int, data: bytes) -> dict[str, Any]:
-    """Decode high-value AMS fields while preserving raw bytes for every ID."""
-    if can_id == 0x681:
-        return {
-            "pack_voltage_0p1V": be_u16(data, 0),
-            "pack_current_0p1A": be_i16(data, 2),
-            "min_cell_mV": be_u16(data, 4),
-            "max_cell_mV": be_u16(data, 6),
-        }
-    if can_id == 0x682:
-        return {
-            "max_temp_0p1C": be_i16(data, 0),
-            "min_temp_0p1C": be_i16(data, 2),
-            "avg_temp_0p1C": be_i16(data, 4),
-            "max_fan_pct": data[6],
-            "flags": data[7],
-        }
-    if can_id == 0x683:
-        return {
-            "max_cell_segment": data[0], "max_cell_index": data[1],
-            "min_cell_segment": data[2], "min_cell_index": data[3],
-            "max_temp_segment": data[4], "max_temp_index": data[5],
-            "usable_cell_count": data[6], "usable_temp_count": data[7],
-        }
-    if can_id == 0x68B:
-        return {
-            "source": data[0], "quality": data[1],
-            "physical_boundary_valid": data[2], "source_epoch": data[3],
-            "sample_sequence": be_u16(data, 4), "sample_age_ms": be_u16(data, 6),
-        }
+    """The columns of one message, with names for the numbers that have some. can_list.py, which is written from
+    can/messages.toml, knows where each field is. Empty for a message that only values() knows."""
+    listed_id = SAME_AS.get(can_id, can_id)
+    m = read(listed_id, data)
+    out: dict[str, Any] = {}
+    for column, field in COLUMNS.get(listed_id, {}).items():
+        name, missing = field if isinstance(field, tuple) else (field, None)
+        if isinstance(name, int):
+            out[column] = data[name]
+        elif name in m:
+            out[column] = known(m[name], missing)
     if can_id == 0x68C:
-        return {
-            "pack_current_a": int.from_bytes(data[0:2], "big", signed=True) / 10.0,
-            "valid": data[2] & 1, "sequence": data[3],
-        } | ({
+        return {"pack_current_a": m["current"] / 10.0, "valid": m["valid"], "sequence": m["sequence"]} | ({
             # Only with AMS_CURRENT_STREAM: the last 20 ms.
-            "average_20ms_a": be_i16(data, 4) / 10.0, "rms_20ms_a": be_u16(data, 6) / 10.0,
-        } if data[2] & 2 else {})
-    if can_id == 0x6A0:
-        return {
-            "segment": data[0] & 0x07, "start_cell": data[1],
-            "cell0_mV": valid_cell_mv(be_u16(data, 2)),
-            "cell1_mV": valid_cell_mv(be_u16(data, 4)),
-            "cell2_mV": valid_cell_mv(be_u16(data, 6)),
-        }
-    if can_id == 0x6A1:
-        return {
-            "segment": data[0] & 0x07, "start_sensor": data[1],
-            "temp0_0p1C": valid_i16(be_i16(data, 2)),
-            "temp1_0p1C": valid_i16(be_i16(data, 4)),
-            "temp2_0p1C": valid_i16(be_i16(data, 6)),
-        }
-    if can_id == 0x6A2:
-        return {
-            "segment": data[0] & 0x07, "updated_mask": be_u16(data, 1),
-            "usable_mask": be_u16(data, 3), "stale_mask": be_u16(data, 5),
-        }
-    if can_id == 0x6A3:
-        return {
-            "segment": data[0] & 0x07, "updated_mask": be_u24(data, 1),
-            "usable_mask": be_u24(data, 4),
-        }
-    if can_id == 0x6A4:
-        return {
-            "segment": data[0] & 0x07, "stale_mask": be_u24(data, 1),
-            "invalid_mask": be_u24(data, 4),
-        }
-    if can_id == 0x6A5:
-        return {
-            "segment": data[0] & 0x07, "pec_mask": be_u16(data, 1),
-            "pec_count": data[3],
-        }
-    if can_id == 0x6A9:
-        return {
-            "segment": data[0] & 0x07, "open_mask": be_u24(data, 1),
-            "short_mask": be_u24(data, 4), "counts_nibbles": data[7],
-        }
-    if can_id == 0x6AA:
-        return {
-            "segment": data[0] & 0x07, "jump_mask": be_u24(data, 1),
-            "rate_mask": be_u24(data, 4), "counts_nibbles": data[7],
-        }
-    if can_id == 0x6AB:
-        return {
-            "segment": data[0] & 0x07, "voltage_jump_mask": be_u16(data, 1),
-            "voltage_stuck_mask": be_u16(data, 3),
-            "jump_count": data[5], "stuck_count": data[6], "flags": data[7],
-        }
-    if can_id == 0x6AD:
-        return {
-            "protocol_version": data[0], "logger_sequence": data[1],
-            "phase": data[2], "phase_count": data[3],
-            "measurement_sequence": be_u32(data, 4),
-        }
-    if can_id == 0x6AE:
-        return {
-            "i1_0p01A": valid_i16(be_i16(data, 0)),
-            "i2_0p01A": valid_i16(be_i16(data, 2)),
-            "v1_0p1V": valid_u16(be_u16(data, 4)),
-            "v2_0p1V": valid_u16(be_u16(data, 6)),
-        }
-    if can_id == 0x6AF:
-        return {
-            "flags": data[0], "stage": data[1], "reason": data[2],
-            "device_id": data[3], "conversion_count": be_u16(data, 4),
-            "age_ms": be_u16(data, 6),
-        }
-    if can_id == 0x6B0:
-        return {
-            "i1_raw": be_i32(data, 0), "vb1_raw": be_i16(data, 4),
-            "conversion_phase": data[6], "calibration_profile": data[7],
-        }
-    if can_id == 0x6B3:
-        flags = data[7]
-        return {
-            "protected_deadline_miss": be_u16(data, 0),
-            "detail_superseded": be_u16(data, 2),
-            "detail_discarded_recovery": be_u16(data, 4),
-            "protected_superseded": data[6],
-            "tx_suspended": int(bool(flags & 0x01)),
-            "tx_latched_inhibit": int(bool(flags & 0x02)),
-            "busoff": int(bool(flags & 0x04)),
-            "recover_pending": int(bool(flags & 0x08)),
-            "flags": flags,
-        }
-    if can_id == 0x6B4:
-        flags = data[1]
-        return {
-            "active_index": data[0],
-            "raw_valid": int(bool(flags & 0x01)),
-            "avg8_valid": int(bool(flags & 0x02)),
-            "iir_valid": int(bool(flags & 0x04)),
-            "selected_source": (flags >> 4) & 0x03,
-            "avg8_minus_raw_mV": be_i16(data, 2),
-            "iir_minus_raw_mV": be_i16(data, 4),
-            "measurement_sequence_low16": be_u16(data, 6),
-        }
-    if can_id == 0x6B5:
-        return {
-            "segment": data[0], "tuning_sequence": data[1],
-            "soc_0p01pct": valid_u16(be_u16(data, 2)),
-            "vp1_mV": be_i16(data, 4), "vp2_mV": be_i16(data, 6),
-        }
-    if can_id == 0x6B6:
-        return {
-            "segment": data[0], "tuning_sequence": data[1],
-            "measured_segment_mV": valid_u16(be_u16(data, 2)),
-            "predicted_segment_mV": valid_u16(be_u16(data, 4)),
-            "innovation_mV": be_i16(data, 6),
-        }
-    if can_id == 0x6B7:
-        page = data[1] >> 6
-        base = {"segment": data[0], "page": page,
-                "tuning_sequence": data[1] & 0x3F}
-        if page == 0:
-            base.update({
-                "p_soc_1e9": valid_u16(be_u16(data, 2)),
-                "p_vp1_1e9": valid_u16(be_u16(data, 4)),
-                "p_vp2_1e9": valid_u16(be_u16(data, 6)),
-            })
-        elif page == 1:
-            base.update({
-                "p_r0_1e12": valid_u16(be_u16(data, 2)),
-                "measurement_r_1e9": valid_u16(be_u16(data, 4)),
-                "dt_clamp_count_low16": be_u16(data, 6),
-            })
-        elif page == 2:
-            base.update({
-                "innovation_reject_count_low16": be_u16(data, 2),
-                "fault_flags_low16": be_u16(data, 4),
-                "innovation_sigma_mV": be_u16(data, 6),
-            })
-        else:
-            base.update({
-                "p_soc_vp1_1e7": be_i16(data, 2), "p_soc_vp2_1e7": be_i16(data, 4),
-                "p_vp1_vp2_1e7": be_i16(data, 6),
-            })
-        return base
-    if can_id == 0x6B8:
-        page = data[1] >> 7
-        base = {"segment": data[0], "page": page,
-                "tuning_sequence": data[1] & 0x7F}
-        if page == 0:
-            flags = data[7]
-            base.update({
-                "r0_uohm": valid_u16(be_u16(data, 2)),
-                "resistance_growth_1e4": valid_u16(be_u16(data, 4)),
-                "confidence_pct": data[6], "ekf_valid": int(bool(flags & 0x01)),
-                "soh_status_low4": (flags >> 1) & 0x0F,
-                "r0_update_rejected": int(bool(flags & 0x20)), "flags": flags,
-            })
-        else:
-            base.update({
-                "reference_r0_uohm": valid_u16(be_u16(data, 2)),
-                "r0_variance_1e12": valid_u16(be_u16(data, 4)),
-                "r0_reject_flags_low16": be_u16(data, 6),
-            })
-        return base
-    if can_id == 0x6B9:
-        page = data[1] >> 6
-        base: dict[str, Any] = {
-            "segment": data[0], "page": page,
-            "tuning_sequence": data[1] & 0x3F,
-        }
-        if page == 0:
-            base.update({
-                "raw_segment_mV": valid_u16(be_u16(data, 2)),
-                "avg8_segment_mV": valid_u16(be_u16(data, 4)),
-                "iir_segment_mV": valid_u16(be_u16(data, 6)),
-            })
-        elif page == 1:
-            base.update({
-                "pack_current_0p1A": be_i16(data, 2),
-                "surface_temp_0p1C": be_i16(data, 4),
-                "core_temp_0p1C": be_i16(data, 6),
-            })
-        elif page == 2:
-            base.update({
-                "measurement_sequence_low16": be_u16(data, 2),
-                "current_sequence_low16": be_u16(data, 4),
-                "measurement_age_10ms": data[6], "current_age_10ms": data[7],
-            })
-        else:
-            base.update({
-                "fresh_temp_count": data[2], "model_domain_flags": data[3],
-                "covariance_repair_count_low16": be_u16(data, 4),
-                "soh_accepted_sat8": data[6], "soh_rejected_sat8": data[7],
-            })
-        return base
-    if can_id in (0x6BA, 0x6BB):
-        prefix = "discharge" if can_id == 0x6BA else "charge"
-        return {
-            "horizon_index": data[0], "tuning_sequence": data[1],
-            f"raw_model_{prefix}_0p1A": be_i16(data, 2),
-            f"strategy_{prefix}_0p1A": be_i16(data, 4),
-            f"final_{prefix}_0p1A": be_i16(data, 6),
-        }
-    if can_id == 0x6BC:
-        page = data[0] >> 4
-        base = {
-            "page": page, "horizon_index": data[0] & 0x0F,
-            "tuning_sequence": data[1],
-        }
-        if page == 0:
-            base.update({
-                "discharge_binding": data[2], "discharge_segment": data[3],
-                "discharge_cell": data[4], "charge_binding": data[5],
-                "charge_segment": data[6], "charge_cell": data[7],
-            })
-        else:
-            base.update({
-                "discharge_min_cell_mV": valid_u16(be_u16(data, 2)),
-                "charge_max_cell_mV": valid_u16(be_u16(data, 4)),
-                "discharge_power_0p1kW": be_i16(data, 6),
-            })
-        return base
-    if can_id == 0x6BD:
-        page = data[0]
-        if page == 0:
-            flags = data[1]
-            return {
-                "page": page, "fuse_valid": int(bool(flags & 0x01)),
-                "fuse_authority_valid": int(bool(flags & 0x02)),
-                "budget_exhausted": int(bool(flags & 0x04)),
-                "utilization_1e4": valid_u16(be_u16(data, 2)),
-                "estimated_temp_0p1C": be_i16(data, 4),
-                "temperature_derating_1e4": valid_u16(be_u16(data, 6)),
-            }
-        if page == 1:
-            return {
-                "page": page, "reason_flags_low8": data[1],
-                "effective_current_0p1A": be_i16(data, 2),
-                "equivalent_25C_current_0p1A": be_i16(data, 4),
-                "usable_melt_time_0p1s": valid_u16(be_u16(data, 6)),
-            }
-        return {
-            "page": page, "tuning_sequence": data[1],
-            "fuse_reason_flags_full16": be_u16(data, 2),
-            "typical_melt_time_0p1s": valid_u16(be_u16(data, 4)),
-            "usable_melt_time_0p1s": valid_u16(be_u16(data, 6)),
-        }
-    if can_id == 0x6BE:
-        flags = data[1]
-        return {
-            "horizon_index": data[0], "fuse_valid": int(bool(flags & 0x01)),
-            "fuse_authority_valid": int(bool(flags & 0x02)),
-            "budget_exhausted": int(bool(flags & 0x04)),
-            "fuse_cap_0p1A": valid_u16(be_u16(data, 2)),
-            "hardware_cap_0p1A": valid_u16(be_u16(data, 4)),
-            "sop_reason_flags_low16": be_u16(data, 6),
-        }
-    if can_id == 0x6BF:
-        page = data[0]
-        if page == 0:
-            flags = data[3]
-            return {
-                "page": page, "tuning_sequence": data[1],
-                "instance_count": data[2],
-                "power_valid": int(bool(flags & 0x01)),
-                "power_authority_valid": int(bool(flags & 0x02)),
-                "estimator_step": be_u32(data, 4),
-            }
-        if page >= 0x80:        # first charge estimate of a segment
-            return {
-                "page": page, "tuning_sequence": data[1], "segment": page - 0x80,
-                "start_state": data[2], "start_reason": data[3],
-                "start_samples": data[4], "start_rejects": data[5],
-                "start_charge_0p01pct": valid_u16(be_u16(data, 6)),
-            }
-        return {
-            "page": page, "tuning_sequence": data[1],
-            "source_tick_ms": be_u32(data, 2),
-            "measurement_sequence_low16": be_u16(data, 6),
-        }
-    if can_id == 0x6C0:
-        return {
-            "horizon_index": data[0], "tuning_sequence": data[1],
-            "charge_power_0p1kW": be_i16(data, 2),
-            "sop_reason_flags_full32": be_u32(data, 4),
-        }
+            "average_20ms_a": m["average"] / 10.0, "rms_20ms_a": m["rms"] / 10.0} if m["average_valid"] else {})
     if can_id == 0x69D:
-        flags = data[7]
-        return {
-            "reset_flags": f"0x{be_u32(data):08X}",
-            "last_panic": name_of(AMS_PANIC_REASONS, data[4]), "panic_count": data[5],
-            "bms_output_block_count": data[6],
-            "panic_active": flags & 1, "bms_output_inhibit": flags >> 1 & 1,
-            "balance_inhibit": flags >> 2 & 1, "bms_ok": flags >> 3 & 1,
-            "hard_fault": flags >> 4 & 1, "task_heartbeat_fault": flags >> 5 & 1,
-            "logger_heartbeat_fault": flags >> 6 & 1,
-        }
+        return out | {"reset_flags": f"0x{m['reset_flags']:08X}",
+                      "last_panic": name_of(AMS_PANIC_REASONS, m["last_panic"])}
     if can_id == 0x69E:
+        return out | {"last_block_reason": name_of(AMS_WATCHDOG_REASONS, m["last_block"])}
+    if can_id == 0x6A0:
+        return out | {f"cell{i}_mV": out[f"cell{i}_mV"] or None for i in range(3)}      # 0: not valid too
+    if can_id == 0x6B8 and m["page"] == 0:
+        return out | {"flags": data[7]}
+    if can_id == 0x6BF and m["page"] >= 0x80:       # first charge estimate of a segment
+        return out | {"segment": m["page"] - 0x80}
+    if can_id == 0x6C1:
+        # None: the AMS marked the value not valid.
+        chips, weak, parallel = m["resets_valid"], m["weakest_valid"], m["parallel_checked"]
+        warning = parallel and m["parallel_warning"]
         return {
-            "runtime_enabled": data[0] & 1, "hardware_started": data[0] >> 1 & 1,
-            "feeding": data[0] >> 2 & 1,
-            "last_block_reason": name_of(AMS_WATCHDOG_REASONS, data[1]),
-            "feed_count": be_u16(data, 2), "block_count": be_u16(data, 4),
-            "since_last_feed_0p1s": be_u16(data, 6),
+            "sequence": m["sequence"],
+            "chip_resets": m["chip_resets"] if chips else None,
+            "chain_restarts": m["chain_restarts"] if chips else None,
+            "weak_0p1pct": m["weakest_charge"] if weak else None,
+            "weak_seg": m["weakest_segment"] if weak else None,
+            "weak_cell": m["weakest_cell"] if weak else None,
+            "weak_held": m["weakest_held"] if weak else None,
+            "parallel_warn": m["parallel_warning"] if parallel else None,
+            "parallel_seg": m["suspect_segment"] if warning else None,
+            "parallel_cell": m["suspect_cell"] if warning else None,
+        }
+    if can_id == 0x6C2:
+        event = m["chips"] != 0
+        return {
+            "sequence": m["sequence"], "chip_mask": m["chips"],
+            "full_restart": m["full_restart"] if event else None,
+            "bms_ok_dropped": m["bms_ok_dropped"] if event else None,
+            # None: no event yet, or a full restart that still runs.
+            "duration_ms": m["duration"] if m["finished"] else None,
+            "quiet_recoveries": m["quiet_recoveries"], "full_restarts": m["full_restarts"],
         }
     if can_id == 0x6C3:
-        bits = be_u24(data, 1)
         return {
-            "sequence": data[0] >> 4, "bms_ok": data[0] & 1, "limit_held": data[0] >> 1 & 1,
-            "backup_limit": data[0] >> 2 & 1, "test_relaxed": data[0] >> 3 & 1,
-            "blockers": [name for bit, name in enumerate(AMS_BLOCKERS) if bits >> bit & 1],
-            "limit_reason": data[4],
-            "place": name_of(("none", "cell", "thermistor", "chip"), data[5] >> 4),
-            "segment": data[5] & 0x0F, "index": data[6], "detail_reason": data[7],
+            "sequence": m["sequence"], "bms_ok": m["bms_ok"], "limit_held": m["limit_held"],
+            "backup_limit": m["backup_limit"], "test_relaxed": m["test_relaxed"],
+            "blockers": [name for bit, name in enumerate(AMS_BLOCKERS) if m["blockers"] >> bit & 1],
+            "limit_reason": m["limit_reason"],
+            "place": name_of(("none", "cell", "thermistor", "chip"), m["place"]),
+            "segment": m["segment"], "index": m["index"], "detail_reason": m["detail"],
         }
     if can_id == 0x6C4:
         return {
-            "sequence": data[0] >> 4, "bus_off": data[0] & 0x0F,
-            "bad_replies": list(data[1:5]), "spi_errors": data[5], "bad_current": data[6],
+            "sequence": m["sequence"], "bus_off": m["bus_offs"],
+            "bad_replies": [m[f"bad_replies_{i}"] for i in range(1, 5)], "spi_errors": m["spi_errors"],
+            "bad_current": m["bad_current"],
             # Place in the AMS's ams_reg_table.c, 0: none. EVT###.CSV has the name.
-            "changed_register": data[7] & 0x1F,
-            "brownout_level": name_of(("not known", "off", "level 1", "level 2", "level 3"),
-                                      data[7] >> 5),
+            "changed_register": m["changed_register"],
+            "brownout_level": name_of(("not known", "off", "level 1", "level 2", "level 3"), m["brownout_level"]),
         }
     if can_id == 0x6C6:
-        page, valid = data[0] & 0x0F, data[1] & 1
-        signed = lambda i: int.from_bytes(data[i:i + 2], "big", signed=True) if valid else None
-        fields = {"sequence": data[0] >> 4, "chip": "processor" if page == 4 else f"segment {page + 1}",
-                  "supply_mV": signed(2), "temp_0p1C": signed(4)}
+        page, valid = m["page"], m["valid"]
+        fields = {"sequence": m["sequence"], "chip": "processor" if page == 4 else f"segment {page + 1}",
+                  "supply_mV": m["supply"] if valid else None, "temp_0p1C": m["temp"] if valid else None}
         if page == 4:
-            return fields | {"dips": be_u16(data, 6),
-                             "reset_reason": name_of(CHIP_RESETS, data[1] >> 4 & 7)}
-        return fields | {"digital_mV": signed(6)}
+            return fields | {"dips": m["dips"], "reset_reason": name_of(CHIP_RESETS, m["reset_reason"])}
+        return fields | {"digital_mV": m.get("digital_supply") if valid else None}
     if can_id == 0x6C7:
-        part, fields = data[0] & 3, {"sequence": data[0] >> 4}
-        if part == 3:
-            bands = ("to_1kHz", "1_to_10kHz", "10_to_50kHz")
-            return (fields | {f"rms_mv_50a_{b}": noise_level_mv(data[1 + i]) for i, b in enumerate(bands)}
-                    | {f"rms_mv_800a_{b}": noise_level_mv(data[4 + i]) for i, b in enumerate(bands)}
-                    | {"stream_starts": data[7]})
+        fields = {"sequence": m["sequence"]}
+        if m["part"] == 3:
+            bands = (("to_1kHz", "to_1khz"), ("1_to_10kHz", "to_10khz"), ("10_to_50kHz", "to_50khz"))
+            return (fields | {f"rms_mv_{c}_{b}": noise_level_mv(m[f"{f}_{c}"]) for c in ("50a", "800a") for b, f in bands}
+                    | {"stream_starts": m["stream_starts"]})
         return fields | {
-            "peak": part + 1, "hz": be_u16(data, 1), "mv_50a": be_u16(data, 3) / 10.0,
-            "mv_800a": be_u16(data, 5) / 10.0, "verdict": name_of(NOISE_VERDICTS, data[7] & 3),
-            "out_of_range_50a": data[7] >> 4 & 1, "out_of_range_800a": data[7] >> 5 & 1,
+            "peak": m["part"] + 1, "hz": m["frequency"], "mv_50a": m["level_50a"] / 10.0,
+            "mv_800a": m["level_800a"] / 10.0, "verdict": name_of(NOISE_VERDICTS, m["verdict"]),
+            "out_of_range_50a": m["out_of_range_50a"], "out_of_range_800a": m["out_of_range_800a"],
         }
-    if can_id in (0x6C8, 0x6F2):
+    if listed_id == 0x6C8:
         return {
-            "task": name_of(AMS_RUN_TASKS if can_id == 0x6C8 else ECU_RUN_TASKS, data[0]),
-            "math_errors": [n for bit, n in enumerate(FPU_ERRORS) if data[1] >> bit & 1],
-            "cpu_pct": be_u16(data, 2) / 10.0, "longest_ms": be_u16(data, 4) / 100.0,
-            "stack_free_words": be_u16(data, 6),
+            "task": name_of(AMS_RUN_TASKS if can_id == 0x6C8 else ECU_RUN_TASKS, m["task"]),
+            "math_errors": [n for n, f in zip(FPU_ERRORS, ("not_a_number", "divided_by_0", "too_large")) if m[f]],
+            "cpu_pct": m["processor_time"] / 10.0, "longest_ms": m["longest"] / 100.0,
+            "stack_free_words": m["stack_free"],
         }
-    if can_id in (0x6CA, 0x6F4):
-        ams = can_id == 0x6CA
+    if listed_id == 0x6CA:
+        ams, about, number = can_id == 0x6CA, m["about"], m["number"]
         tasks = AMS_RUN_TASKS if ams else ECU_RUN_TASKS
-        a, b, c = (be_u16(data, i) for i in (2, 4, 6))
-        if data[0] == 0:
-            return {"about": "task", "name": name_of(tasks, data[1]), "late": a, "skipped": b,
-                    "longest_cycle_ms": c / 100.0}
-        if data[0] == 1:
-            return {"about": "interrupts", "cpu_pct": a / 10.0, "longest_ms": b / 100.0, "per_second": c}
-        if data[0] == 2:
+        if about == 0:
+            return {"about": "task", "name": name_of(tasks, number), "late": m["late"], "skipped": m["skipped"],
+                    "longest_cycle_ms": m["longest_cycle"] / 100.0}
+        if about == 1:
+            return {"about": "interrupts", "cpu_pct": m["processor_time"] / 10.0, "longest_ms": m["longest"] / 100.0,
+                    "per_second": m["per_second"]}
+        if about == 2:
             who = lambda n: "-" if n == 0xFF else name_of(tasks, n)
-            return {"about": "lock", "name": name_of(AMS_LOCKS if ams else ECU_LOCKS, data[1]),
-                    "longest_wait_ms": a / 100.0, "waited": who(b >> 8), "held": who(b & 0xFF),
-                    "waits": c >> 8, "timeouts": c & 0xFF}
-        if data[0] == 3:
-            return {"about": "queue", "name": name_of(AMS_QUEUES if ams else ECU_QUEUES, data[1]),
-                    "most_used": a, "size": b, "lost": c}
-        if data[0] == 4:
-            return {"about": "interrupts_off", "longest_us": a, "code": f"0x{be_u32(data, 4):08X}"}
+            return {"about": "lock", "name": name_of(AMS_LOCKS if ams else ECU_LOCKS, number),
+                    "longest_wait_ms": m["longest_wait"] / 100.0, "waited": who(m["waited"]), "held": who(m["held"]),
+                    "waits": m["waits"], "timeouts": m["time_outs"]}
+        if about == 3:
+            return {"about": "queue", "name": name_of(AMS_QUEUES if ams else ECU_QUEUES, number),
+                    "most_used": m["most_used"], "size": m["size"], "lost": m["lost"]}
+        if about == 4:
+            return {"about": "interrupts_off", "longest_us": m["longest_off"], "code": f"0x{m['code']:08X}"}
         return {}
-    if can_id in (0x6C9, 0x6F3):
-        return {
-            "sequence": data[0], "stuff": data[1], "form": data[2], "ack": data[3], "bit": data[4],
-            "crc": data[5], "transmit_errors": data[6], "receive_errors": data[7],
-        }
     if can_id in (0x706, 0x707):
-        # The names of can/messages.toml. -32768: not known.
-        x, y, z = (None if v == -0x8000 else v for v in (be_i16(data, i) for i in (0, 2, 4)))
+        # -32768: not known.
         scale, unit = (1000, "g") if can_id == 0x706 else (10, "degs")
-        fields = {f"{n}_{unit}": None if v is None else v / scale for n, v in (("x", x), ("y", y), ("z", z))}
-        last = be_i16(data, 6)
-        return fields | ({"temperature_C": None if last == -0x8000 else last / 10} if can_id == 0x706
-                         else {"bus_freed": be_u16(data, 6)})
+        fields = {f"{n}_{unit}": None if m[n] == NO_I16 else m[n] / scale for n in ("x", "y", "z")}
+        if can_id == 0x707:
+            return fields | {"bus_freed": m["bus_freed"]}
+        return fields | {"temperature_C": None if m["temperature"] == NO_I16 else m["temperature"] / 10}
     if can_id == 0x0A8:
         return {
             "flux_command_wb": le_i16(data, 0) / 1000, "flux_wb": le_i16(data, 2) / 1000,
@@ -640,59 +431,17 @@ def decode_fields(can_id: int, data: bytes) -> dict[str, Any]:
             "modulation_index": le_i16(data, 0) / 10000, "flux_weakening_a": le_i16(data, 2) / 10,
             "id_command_a": le_i16(data, 4) / 10, "iq_command_a": le_i16(data, 6) / 10,
         }
-    if can_id in (0x6C5, 0x6F1) and data[0] & 0x0F > 6:
-        places = [int.from_bytes(data[i:i + 3], "big") for i in (2, 5)]
-        return {"part": "calls", "copy": data[0] >> 4, "number_low": data[1], "calls": [
+    if listed_id == 0x6C5 and m["part"] > 6:
+        places = [m.get("call_newer", 0), m.get("call_older", 0)]
+        return {"part": "calls", "copy": m["copy"], "number_low": m["number_low"], "calls": [
             f"0x{(p & 0x7FFFFF) | (0 if p & 0x800000 else 0x08000000):08X}" for p in places if p]}
-    if can_id in (0x6C5, 0x6F1):
+    if listed_id == 0x6C5:
+        # Every part has a small and a large number.
         return {
-            "part": name_of(CRASH_PARTS, data[0] & 0x0F), "copy": data[0] >> 4,
-            "number_low": data[1], "small": be_u16(data, 2), "word": f"0x{be_u32(data, 4):08X}",
+            "part": name_of(CRASH_PARTS, m["part"]), "copy": m["copy"], "number_low": m["number_low"],
+            "small": int.from_bytes(data[2:4], "big"), "word": f"0x{int.from_bytes(data[4:8], 'big'):08X}",
         }
-    if can_id == 0x6C2:
-        event = data[1] != 0
-        return {
-            "sequence": data[0], "chip_mask": data[1],
-            "full_restart": data[2] & 1 if event else None,
-            "bms_ok_dropped": data[2] >> 1 & 1 if event else None,
-            # None: no event yet, or a full restart that still runs.
-            "duration_ms": be_u16(data, 3) if data[2] & 4 else None,
-            "quiet_recoveries": data[5], "full_restarts": data[6],
-        }
-    if can_id == 0x6C1:
-        # None: the AMS marked the value not valid.
-        flags = data[0]
-        chips, parallel = bool(flags & 0x01), bool(flags & 0x02)
-        weak, warning = bool(flags & 0x08), bool(flags & 0x04)
-        return {
-            "sequence": data[1],
-            "chip_resets": data[2] if chips else None,
-            "chain_restarts": data[3] if chips else None,
-            "weak_0p1pct": be_u16(data, 4) if weak else None,
-            "weak_seg": data[6] >> 4 if weak else None,
-            "weak_cell": data[6] & 0x0F if weak else None,
-            "weak_held": int(bool(flags & 0x10)) if weak else None,
-            "parallel_warn": int(warning) if parallel else None,
-            "parallel_seg": data[7] >> 4 if parallel and warning else None,
-            "parallel_cell": data[7] & 0x0F if parallel and warning else None,
-        }
-    if can_id == 0x6F0:
-        flags = data[3]
-        return {
-            "protocol_version": data[0],
-            "last_protected_sequence": data[1],
-            "last_detail_snapshot_sequence": data[2],
-            "ams_fresh": int(bool(flags & 0x01)),
-            "authority_valid": int(bool(flags & 0x02)),
-            "detail_snapshot_complete": int(bool(flags & 0x04)),
-            "ecu_raw_logger_overflow": int(bool(flags & 0x08)),
-            "ecu_logger_crashed": int(bool(flags & 0x10)),
-            "ecu_side_task_stopped": int(bool(flags & 0x20)),
-            "flags": flags,
-            "rx_drop_diag": be_u16(data, 4),
-            "uptime_counter": be_u16(data, 6),
-        }
-    return {}
+    return out
 
 
 # chip_reset_t of platform/health/chip_supply.h.
@@ -880,7 +629,7 @@ def main() -> int:
         ])
         for ts, seq, can_id, dlc, flags, data in records:
             valid_dlc = min(dlc, 8)
-            fields = decode_fields(can_id, data)
+            fields = decode_fields(can_id, data) or {name.rpartition("/")[2]: v for name, v in values(can_id, data).items()}
             writer.writerow([
                 ts, seq, f"0x{can_id:X}", ID_NAMES.get(can_id, ""), dlc,
                 int(bool(flags & 1)), int(bool(flags & 2)),
@@ -1008,49 +757,44 @@ def main() -> int:
                 ]
 
             for ts, seq, can_id, _dlc, _flags, data in records:
+                fields = decode_fields(can_id, data)
                 if can_id == 0x6AD:
                     context = SnapshotContext(
-                        version=data[0], logger_sequence=data[1], phase=data[2],
-                        phase_count=data[3], measurement_sequence=be_u32(data, 4),
+                        version=fields["protocol_version"], logger_sequence=fields["logger_sequence"],
+                        phase=fields["phase"], phase_count=fields["phase_count"],
+                        measurement_sequence=fields["measurement_sequence"],
                     )
                     snap_writer.writerow([ts, seq, *ctx()])
                 elif can_id == 0x6A0:
-                    segment, start = data[0] & 0x07, data[1]
-                    values = [be_u16(data, 2), be_u16(data, 4), be_u16(data, 6)]
-                    for offset, raw_value in enumerate(values):
-                        value = valid_cell_mv(raw_value)
-                        index = start + offset
+                    for offset in range(3):
+                        value, index = fields[f"cell{offset}_mV"], fields["start_cell"] + offset
                         cell_writer.writerow([
-                            ts, seq, *ctx(), segment, index, index + 1,
+                            ts, seq, *ctx(), fields["segment"], index, index + 1,
                             "" if value is None else value, int(value is not None),
                         ])
                 elif can_id == 0x6A1:
-                    segment, start = data[0] & 0x07, data[1]
-                    values = [be_i16(data, 2), be_i16(data, 4), be_i16(data, 6)]
-                    for offset, raw_value in enumerate(values):
-                        value = valid_i16(raw_value)
+                    for offset in range(3):
+                        value = fields[f"temp{offset}_0p1C"]
                         temp_writer.writerow([
-                            ts, seq, *ctx(), segment, start + offset,
+                            ts, seq, *ctx(), fields["segment"], fields["start_sensor"] + offset,
                             "" if value is None else value, int(value is not None),
                         ])
                 elif can_id in (0x6AE, 0x6AF, 0x6B0):
-                    values: dict[str, Any] = decode_fields(can_id, data)
                     apm_writer.writerow([
                         ts, seq, *ctx(), ID_NAMES[can_id],
-                        values.get("i1_0p01A", ""), values.get("i2_0p01A", ""),
-                        values.get("v1_0p1V", ""), values.get("v2_0p1V", ""),
-                        values.get("flags", ""), values.get("stage", ""),
-                        values.get("reason", ""), values.get("device_id", ""),
-                        values.get("conversion_count", ""), values.get("age_ms", ""),
-                        values.get("i1_raw", ""), values.get("vb1_raw", ""),
-                        values.get("conversion_phase", ""),
-                        values.get("calibration_profile", ""),
+                        fields.get("i1_0p01A", ""), fields.get("i2_0p01A", ""),
+                        fields.get("v1_0p1V", ""), fields.get("v2_0p1V", ""),
+                        fields.get("flags", ""), fields.get("stage", ""),
+                        fields.get("reason", ""), fields.get("device_id", ""),
+                        fields.get("conversion_count", ""), fields.get("age_ms", ""),
+                        fields.get("i1_raw", ""), fields.get("vb1_raw", ""),
+                        fields.get("conversion_phase", ""),
+                        fields.get("calibration_profile", ""),
                     ])
                 elif 0x6B5 <= can_id <= 0x6C0:
-                    values = decode_fields(can_id, data)
                     row = {
                         "timestamp_ms": ts, "can_sequence": seq,
-                        "frame": ID_NAMES[can_id], **values,
+                        "frame": ID_NAMES[can_id], **fields,
                     }
                     if can_id in (0x6B5, 0x6B6, 0x6B9, 0x6BF):
                         ekf_writer.writerow(row)
