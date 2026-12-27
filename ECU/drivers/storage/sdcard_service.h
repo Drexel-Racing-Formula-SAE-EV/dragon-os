@@ -5,7 +5,7 @@
 #include "ff.h"
 #include "diskio.h"
 #include "user_diskio_spi.h"
-#include "shared/diag/lock_wait.h"
+#include "platform/health/lock_wait.h"
 
 typedef struct {
     bool linked, initialized, mounted;

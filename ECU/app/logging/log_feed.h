@@ -14,8 +14,8 @@
 
 #include "app/app.h"
 #include "app/logging/ecu_event_log.h"
-#include "shared/diag/chip_supply.h"
-#include "shared/log/crash_log.h"
+#include "platform/health/chip_supply.h"
+#include "platform/log/crash_log.h"
 
 typedef struct
 {

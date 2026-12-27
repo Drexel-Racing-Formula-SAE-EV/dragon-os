@@ -97,3 +97,5 @@ ECU/host_tests/*.log
 *.pyc
 .pytest_cache/
 
+
+AMS/validation/

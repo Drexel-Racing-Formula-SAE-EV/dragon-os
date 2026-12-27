@@ -1,5 +1,5 @@
 /*
- * timeline_flash.h - keeps timelines (shared/diag/timeline.h) in the AMS's flash.
+ * timeline_flash.h - keeps timelines (platform/health/timeline.h) in the AMS's flash.
  * Author: Mahad Faisal* (2026)
  *
  * 15 places at 0x08180000. A timeline that survived a reset is written at the start,
@@ -16,7 +16,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Behind the staging slot, see shared/boot/dfu_shared.h. */
+/* Behind the staging slot, see platform/boot/dfu_shared.h. */
 #define TIMELINE_FLASH_BASE  0x08180000u
 #define TIMELINE_FLASH_SIZE  0x00040000u
 #define TIMELINE_FLASH_PLACE 0x00004100u    /* 16,608 bytes and room to the next 256 */

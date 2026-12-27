@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update a DER26 board over USB. IDENTICAL COPY in DER26-AMS and DER26-ECU.
+"""Update a DER26 board over USB.
 
   python derflash.py AMS-image.bin              AMS, cable in the AMS or in the ECU
   python derflash.py DER26-ECU-image.bin        ECU, cable in the ECU

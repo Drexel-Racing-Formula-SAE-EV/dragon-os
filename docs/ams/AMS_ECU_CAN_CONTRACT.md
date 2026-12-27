@@ -338,13 +338,13 @@ not sent if there never was one. Words are big-endian.
 | 6 | 0 | assert line, task whose stack overflowed, or fault address |
 
 Parts 7 to 13 come first and say which functions led to the crash, found on the stack
-with CmBacktrace (`shared/diag/call_stack.h`): bytes 2-4 and 5-7 are two return addresses,
+with CmBacktrace (`platform/health/call_stack.h`): bytes 2-4 and 5-7 are two return addresses,
 newest first, 0: none. Bits 0-22: place; bit 23: code in the fast RAM at 0, else in the
 flash at `0x08000000`. `Tools/logs/read_crash.py` of the ECU turns them into lines of code.
 
 A panic sets BMS_OK low, saves the record in RAM and resets the board at once. The
 third within 60 s waits for the watchdog instead. The next start copies a new
-record to the crash log in flash (`0x08010000`, 64 KB, `shared/log/crash_log.h`)
+record to the crash log in flash (`0x08010000`, 64 KB, `platform/log/crash_log.h`)
 before the scheduler runs. `fault crashes` lists the last 20.
 
 ## Frame 0x6C6: Supplies and chip temperatures
@@ -469,7 +469,7 @@ bundle failure so compact safety/status traffic retains priority.
 ## Values for a laptop: `0x7D0` to `0x7D3`
 
 A laptop with a USB CAN adapter can ask for values by name: `der list`, `der get` and `der watch` in
-DER26-ECU, `Tools/live`. `shared/values/values.h` describes the messages, `app/values_table.c` holds
+DER26-ECU, `Tools/live`. `platform/link/values.h` describes the messages, `app/values_table.c` holds
 the AMS table.
 
 | Message | From | To |

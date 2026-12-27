@@ -1,5 +1,5 @@
 #include "config/ams_task_schedule.h"
-#include "shared/diag/task_wait.h"
+#include "platform/health/task_wait.h"
 /*
  * estimator_task.c
  * Author: Mahad Faisal* (2026)

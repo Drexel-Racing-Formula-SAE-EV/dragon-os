@@ -1,4 +1,4 @@
-"""Asks the boards for the values of their tables, ECU/shared/values/values.h. It cannot change one.
+"""Asks the boards for the values of their tables, platform/link/values.h. It cannot change one.
 The lists of the boards (events, crash) and the held values of a bench build are in lists.py.
 
 A question is a request (op, index, part) and what to make of the four bytes of its answer. Link.run()

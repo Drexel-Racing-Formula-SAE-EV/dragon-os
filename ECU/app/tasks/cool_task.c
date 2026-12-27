@@ -8,7 +8,7 @@
 #include "config/ecu_config.h"
 #include "drivers/sensors/sensor.h"
 #include "logic/cooling/cooling_control.h"
-#include "shared/diag/task_wait.h"
+#include "platform/health/task_wait.h"
 
 #include <math.h>
 

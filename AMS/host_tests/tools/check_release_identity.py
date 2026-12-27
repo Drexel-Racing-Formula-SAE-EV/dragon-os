@@ -36,7 +36,7 @@ require(re.search(r'^Mcu\.Pin[0-9]+=PE4$', ioc, re.M), "CubeMX must include PE4"
 require(re.search(r'^PE4\.GPIO_Label=CS_B$', ioc, re.M), "CubeMX PE4 must be CS_B")
 require(re.search(r'^#define CS_B_Pin GPIO_PIN_4$', main_h, re.M), "firmware CS_B pin must be GPIO pin 4")
 require(re.search(r'^#define CS_B_GPIO_Port GPIOE$', main_h, re.M), "firmware CS_B port must be GPIOE/PE4")
-firmware_sources = [p for folder in ("app", "config", "drivers", "logic", "shared", "board/Core/Src")
+firmware_sources = [p for folder in ("app", "config", "drivers", "logic", "../platform", "board/Core/Src")
                     for p in (ROOT / folder).rglob("*.c")] + list((ROOT / "board").glob("*.c"))
 require(firmware_sources, "firmware sources not found")
 for path in firmware_sources:

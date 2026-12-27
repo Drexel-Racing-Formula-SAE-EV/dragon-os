@@ -1,5 +1,5 @@
 /*
- * values_table.h - the ECU values that a laptop can read over CAN: shared/values/values.h, `der list`.
+ * values_table.h - the ECU values that a laptop can read over CAN: platform/link/values.h, `der list`.
  * Author: Mahad Faisal* (2026)
  *
  * Also the lists of events and the last crash. Read only, and the ECU sends nothing unless a laptop asks. A request comes in through the second
@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 #include "app/app.h"
-#include "shared/values/values.h"
+#include "platform/link/values.h"
 
 /* What a bench build can hold at a value, der_held(). */
 enum { ECU_HOLD_COOLANT_IN, ECU_HOLD_COOLANT_OUT, ECU_HOLD_PUMP, ECU_HOLDS };

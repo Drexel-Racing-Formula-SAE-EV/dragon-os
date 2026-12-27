@@ -11,7 +11,7 @@
 #define AMS_EVENT_LOG_H
 #include "app/app.h"
 #include "logic/faults/ams_fault_table.h"
-#include "shared/values/values.h"
+#include "platform/link/values.h"
 
 /* The first ones are the reasons for BMS_OK low, in the order of their bits. */
 #define AMS_EVENT_BLOCK(name, text, test) AMS_EVENT_##name,

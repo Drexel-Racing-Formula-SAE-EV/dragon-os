@@ -6,7 +6,7 @@
  *        canbus_rx.c, faults and bus-off recovery: canbus_errors.c
  */
 #include "drivers/can/canbus_internal.h"
-#include "shared/values/values.h"
+#include "platform/link/values.h"
 
 #define CANBUS_FILTER_BANK_CHARGER 0u
 #define CANBUS_FILTER_BANK_HIL_0   1u

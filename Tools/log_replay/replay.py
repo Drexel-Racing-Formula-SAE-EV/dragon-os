@@ -248,7 +248,7 @@ def build_runner(out, cc="gcc"):
                 f"{hal}/STM32F7xx_HAL_Driver/Inc/Legacy", f"{hal}/CMSIS/Device/ST/STM32F7xx/Include",
                 f"{hal}/CMSIS/Include", f"{hal}/CMSIS/DSP/Include", f"{hal}/CMSIS/DSP/PrivateInclude",
                 f"{rtos}/include", f"{rtos}/CMSIS_RTOS_V2",
-                f"{rtos}/portable/GCC/ARM_CM7/r0p1", "host_tests/include", "shared/boot"]
+                f"{rtos}/portable/GCC/ARM_CM7/r0p1", "host_tests/include", "..", "../platform/boot"]
     # All of logic/, so a new file there needs no change here. replay_runner.c
     # stands in for these. The linker drops what is not used.
     stubbed = {"accumulator.c", "accumulator_stats.c", "accumulator_balance.c", "ams_safety.c", "ams_fault_log.c", "ams_watchdog.c"}

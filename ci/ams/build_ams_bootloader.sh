@@ -2,7 +2,7 @@
 # Build the AMS bootloader (CAN and USB) into $1.
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-B="$ROOT_DIR/AMS/shared/boot"; OUT="$1"
+B="$ROOT_DIR/platform/boot"; OUT="$1"
 arm-none-eabi-gcc -mcpu=cortex-m7 -mthumb -mfloat-abi=soft -std=gnu11 -Os -g3 \
   -ffunction-sections -fdata-sections -ffreestanding -Wall -Wextra -Werror -DSTM32F767xx -DBOOT_BOARD=1 \
   "-ffile-prefix-map=$ROOT_DIR=." -I"$B" \

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC_DIRS = ("app", "logic", "drivers", "config", "shared/hw", "board/Core/Src")
+SRC_DIRS = ("app", "logic", "drivers", "config", "../platform/hw", "board/Core/Src")
 
 BANNED = (
     (re.compile(r"\bHAL_MAX_DELAY\b"), "HAL_MAX_DELAY"),

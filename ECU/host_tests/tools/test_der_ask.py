@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""der list, get and watch against the code of the boards (shared/values/values.c) on a bus that
+"""der list, get and watch against the code of the boards (platform/link/values.c) on a bus that
 loses, delays and repeats answers."""
 import contextlib
 import binascii
@@ -24,7 +24,7 @@ import der  # noqa: E402
 import lists  # noqa: E402
 
 BOARD = """
-#include "shared/values/values.h"
+#include "platform/link/values.h"
 static float f = 36.6f, bad; static uint32_t u32 = 4000000000u; static int32_t i32 = -70000; static uint16_t u16 = 3712;
 static int16_t i16 = -123; static uint8_t u8 = 200; static int8_t i8 = -5; static bool on = true;
 static uint32_t faults(uint8_t a) { return a; }
@@ -138,8 +138,8 @@ with tempfile.TemporaryDirectory() as folder:
     (folder / "board.c").write_text(BOARD)
     libraries = {}
     for number, name in ((1, "ecu"), (2, "ams")):
-        subprocess.run(["cc", "-std=gnu11", "-shared", "-fPIC", f"-DBOARD={number}", f"-I{ROOT / 'ECU'}", folder / "board.c",
-                        ROOT / "ECU/shared/values/values.c", "-o", folder / f"{name}.so"], check=True)
+        subprocess.run(["cc", "-std=gnu11", "-shared", "-fPIC", f"-DBOARD={number}", f"-I{ROOT / 'ECU'}", f"-I{ROOT}", folder / "board.c",
+                        ROOT / "platform/link/values.c", "-o", folder / f"{name}.so"], check=True)
         libraries[name] = ctypes.CDLL(str(folder / f"{name}.so"))
         libraries[name].answer.restype = ctypes.c_bool
 
@@ -202,8 +202,8 @@ with tempfile.TemporaryDirectory() as folder:
     # ---- Lists and held values: another build of the same boards
     libraries = {}
     for number, name in ((1, "ecu"), (2, "ams")):
-        subprocess.run(["cc", "-std=gnu11", "-shared", "-fPIC", "-DLISTS", "-DDER_BENCH_HOLDS=1", f"-DBOARD={number}", f"-I{ROOT / 'ECU'}",
-                        folder / "board.c", ROOT / "ECU/shared/values/values.c", "-o", folder / f"{name}2.so"], check=True)
+        subprocess.run(["cc", "-std=gnu11", "-shared", "-fPIC", "-DLISTS", "-DDER_BENCH_HOLDS=1", f"-DBOARD={number}", f"-I{ROOT / 'ECU'}", f"-I{ROOT}",
+                        folder / "board.c", ROOT / "platform/link/values.c", "-o", folder / f"{name}2.so"], check=True)
         libraries[name] = ctypes.CDLL(str(folder / f"{name}2.so"))
         libraries[name].answer.restype = ctypes.c_bool
     FakeCar.speed, lists.RENEW_S = 10000, 0.08      # a held value lets go after 0.2 s

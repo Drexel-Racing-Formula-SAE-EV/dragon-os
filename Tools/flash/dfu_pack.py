@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Pack an application for the DER26 bootloader (format: dfu_shared.h).
-IDENTICAL COPY in DER26-AMS and DER26-ECU.
 
 <NAME>-image.bin          update file for Tools/flash/derflash.py; for the AMS also ST-LINK
                           to the ECU at 0x08180000, then `ams flash`

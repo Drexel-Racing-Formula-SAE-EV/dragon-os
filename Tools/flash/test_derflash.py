@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""derflash.py against a fake serial port with an ECU and an AMS behind it. No hardware.
-IDENTICAL COPY in DER26-AMS and DER26-ECU."""
+"""derflash.py against a fake serial port with an ECU and an AMS behind it. No hardware."""
 import contextlib, io, pathlib, struct, sys, tempfile, types, unittest, zlib
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))

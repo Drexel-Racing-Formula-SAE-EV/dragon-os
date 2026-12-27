@@ -69,7 +69,7 @@ if grep -q "HAL_CAN_ActivateNotification" ECU/board/Core/Src/main.c; then
   echo "main.c must not activate CAN notifications before driver initialization"
   exit 1
 fi
-notification_count=$(grep -R --include='*.c' -c "HAL_CAN_ActivateNotification" ECU/app ECU/logic ECU/drivers ECU/shared ECU/board/Core/Src ECU/board/stm32f767.c | awk -F: '{sum += $2} END {print sum + 0}')
+notification_count=$(grep -R --include='*.c' -c "HAL_CAN_ActivateNotification" ECU/app ECU/logic ECU/drivers platform ECU/board/Core/Src ECU/board/stm32f767.c | awk -F: '{sum += $2} END {print sum + 0}')
 if [[ "$notification_count" -ne 1 ]]; then
   echo "Expected exactly one checked CAN notification activation, found $notification_count"
   exit 1

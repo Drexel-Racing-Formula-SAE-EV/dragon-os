@@ -12,7 +12,7 @@
 
 #include <string.h>
 
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 #include "drivers/canbus.h"
 #include "drivers/ams_link/ams.h"
 #include "drivers/cm200.h"

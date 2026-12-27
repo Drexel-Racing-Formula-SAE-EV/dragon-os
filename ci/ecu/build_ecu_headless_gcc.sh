@@ -148,7 +148,7 @@ CFLAGS=(
   "-DECU_TEST_RELAXED=${ECU_TEST_RELAXED:-0}"
   "-DECU_CRASH_DUMP=${ECU_CRASH_DUMP:-0}" # bench only: memory at a crash to the SD card
   "-DECU_LOGGER_CONTAINED=${ECU_LOGGER_CONTAINED:-0}" # bench only: app/logging/logger_guard.h
-  "-DDER_BENCH_HOLDS=${DER_BENCH_HOLDS:-0}" # bench only: `der hold`, shared/values/values.h
+  "-DDER_BENCH_HOLDS=${DER_BENCH_HOLDS:-0}" # bench only: `der hold`, platform/link/values.h
   "-DECU_BENCH_INTERRUPTS_OFF=${ECU_BENCH_INTERRUPTS_OFF:-0}" # bench only: longest critical section
   "-DECU_AMS_SEGMENT_COUNT=${ECU_AMS_SEGMENT_COUNT}"
   "-DECU_BSPD_INTERFACE_3V3_VALIDATED=${ECU_BSPD_INTERFACE_3V3_VALIDATED}"
@@ -195,6 +195,7 @@ fi
 
 INCLUDES=(
   -I"$FW_DIR"
+  -I"$ROOT_DIR"
   -I"$FW_DIR/board/Core/Inc"
   -I"$FW_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc"
   -I"$FW_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
@@ -211,7 +212,7 @@ INCLUDES=(
 )
 
 SOURCES=()
-while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR"/{app,logic,drivers,config,shared,board/Core/Src} "$FW_DIR"/board/*.c -name "*.c" ! -name "boot_*.c" -print | sort)
+while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR"/{app,logic,drivers,config,board/Core/Src} "$FW_DIR"/board/*.c "$ROOT_DIR"/platform -name "*.c" ! -path "*/platform/host_tests/*" ! -name "boot_*.c" -print | sort)
 while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
 while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR/board/FATFS" -name "*.c" -print | sort)
 while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$FW_DIR/board/Middlewares/Third_Party/FatFs/src" -name "*.c" -print | sort)
@@ -267,7 +268,7 @@ done
 OBJECTS=()
 echo "Compiling ${#SOURCES[@]} C files (ECU profile ${ECU_BUILD_PROFILE})..."
 for src in "${SOURCES[@]}"; do
-  rel="${src#$FW_DIR/}"
+  rel="${src#$FW_DIR/}"; rel="${rel#$ROOT_DIR/}"
   obj="$BUILD_DIR/${rel//\//_}.o"
   quiet=(); [[ "$src" != */CmBacktrace/* && "$src" != */CrashCatcher/* ]] || quiet=(-w) # unchanged library file
   # What runs as the contained logger calls the kernel through its wrappers.

@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "app/update/ecu_ams_link.h"
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 
 #define TEXT_RING     4096u
 #define LINE_MAX_TEXT 126u  /* AMS CLI_LINESZ - 2 */

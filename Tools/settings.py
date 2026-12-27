@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """The settings file of each board in this repo: check it and write the C header.
-The same file in DER26-AMS and DER26-ECU.
 
   settings.py                      check ranges and rules, write config/<board>_settings.h
   settings.py check                the same check, and fail if the header is not up to date

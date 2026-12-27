@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "app/update/ecu_ams_flash.h"
-#include "shared/boot/dfu_link.h"
+#include "platform/boot/dfu_link.h"
 #include "app/update/ecu_ams_link.h"
 #include "app/update/dfu_sender.h"
 #include "drivers/ams_link/ams.h"

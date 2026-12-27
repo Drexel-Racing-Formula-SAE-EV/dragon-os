@@ -125,7 +125,7 @@
     "target": "task-contract-gate/core-host-syntax/headless-build",
     "rationale": "RTOS ready-to-drive output sequencing."
   },
-  "shared/diag/crash_flash.c": {
+  "platform/health/crash_flash.c": {
     "status": "target-build",
     "target": "STM32 build",
     "rationale": "Flash registers; identical to the AMS file."
@@ -215,12 +215,12 @@
     "status": "host-executed",
     "target": "drivers/board-integration/cross-stress"
   },
-  "shared/diag/call_stack.c": {
+  "platform/health/call_stack.c": {
     "status": "target-build",
     "target": "STM32 build",
     "rationale": "Reads the stacks of the tasks; checked on the image in the ARM emulator."
   },
-  "shared/diag/chip_supply.c": {
+  "platform/health/chip_supply.c": {
     "status": "host-executed",
     "target": "logger-storage-test"
   },
@@ -228,12 +228,12 @@
     "status": "host-executed",
     "target": "unit/system-sil/cross-stress"
   },
-  "shared/diag/fpu_flags.c": {
+  "platform/health/fpu_flags.c": {
     "status": "target-build",
     "target": "STM32 build",
     "rationale": "Reads a register at a task change; checked on the image in the ARM emulator."
   },
-  "shared/diag/late_timer.c": {
+  "platform/health/late_timer.c": {
     "status": "target-build",
     "target": "STM32 build",
     "rationale": "Table of register addresses."
@@ -283,11 +283,11 @@
     "target": "STM32 build",
     "rationale": "Runs at a task change; checked on the image in the ARM emulator."
   },
-  "shared/log/crash_log.c": {
+  "platform/log/crash_log.c": {
     "status": "host-executed",
     "target": "ecu-crash-test"
   },
-  "shared/log/run_stats.c": {
+  "platform/log/run_stats.c": {
     "status": "host-executed",
     "target": "logger-storage-test"
   },
@@ -295,7 +295,7 @@
     "status": "host-executed",
     "target": "unit/system-sil/cross-stress"
   },
-  "shared/log/reg_check.c": {
+  "platform/log/reg_check.c": {
     "status": "host-executed",
     "target": "reg-check-test"
   },
@@ -327,17 +327,17 @@
     "status": "host-executed",
     "target": "torque-chain"
   },
-  "shared/boot/dfu_link.c": {
+  "platform/boot/dfu_link.c": {
     "status": "target-and-static",
     "target": "core-host-syntax/headless-build",
     "rationale": "USB frame format shared with the bootloader. Exercised by the flashing emulator and simulation kept with the AMS sources; no test in this repository."
   },
-  "shared/boot/dfu_shared.c": {
+  "platform/boot/dfu_shared.c": {
     "status": "target-and-static",
     "target": "core-host-syntax/headless-build",
     "rationale": "Image checks shared with the bootloader. Exercised by the flashing emulator and simulation kept with the AMS sources; no test in this repository."
   },
-  "shared/hw/pre_kernel_tick.c": {
+  "platform/hw/pre_kernel_tick.c": {
     "status": "target-and-static",
     "target": "core-host-syntax/headless-build",
     "rationale": "Pre-scheduler HAL timebase uses Cortex-M DWT and interrupt mask registers."
@@ -346,23 +346,23 @@
     "status": "host-executed",
     "target": "values-rig-test/can-fuzz-test"
   },
-  "shared/values/values.c": {
+  "platform/link/values.c": {
     "status": "host-executed",
     "target": "values-test"
   },
-  "shared/diag/timeline.c": {
+  "platform/health/timeline.c": {
     "status": "host-executed",
     "target": "rtos-log-test"
   },
-  "shared/diag/task_wait.c": {
+  "platform/health/task_wait.c": {
     "status": "host-executed",
     "target": "rtos-log-test"
   },
-  "shared/diag/lock_wait.c": {
+  "platform/health/lock_wait.c": {
     "status": "host-executed",
     "target": "rtos-log-test"
   },
-  "shared/diag/interrupts_off.c": {
+  "platform/health/interrupts_off.c": {
     "status": "target-and-static",
     "target": "headless-build",
     "rationale": "Bench only: wraps the critical sections of the kernel."

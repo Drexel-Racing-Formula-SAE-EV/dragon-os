@@ -59,14 +59,14 @@ ACCUMULATOR_SRC := $(addprefix $(AMS_ROOT)/logic/cells/,accumulator.c accumulato
 ADBMS_TASK_SRC := $(addprefix $(AMS_ROOT)/app/tasks/,adbms_task.c adbms_diagnostics.c adbms_faults.c adbms_recovery.c)
 CAN_TASK_SRC := $(AMS_ROOT)/app/tasks/canbus_task.c $(sort $(wildcard $(AMS_ROOT)/app/can/*.c))
 CLI_SRC := $(AMS_ROOT)/app/tasks/cli_task.c $(sort $(wildcard $(AMS_ROOT)/app/cli/*.c))
-VALUES_SRC := $(AMS_ROOT)/shared/values/values.c $(AMS_ROOT)/app/diagnostics/ams_event_log.c
+VALUES_SRC := $(AMS_ROOT)/../platform/link/values.c $(AMS_ROOT)/app/diagnostics/ams_event_log.c
 SYSTEM_SRC := src/rtos_log_stub.c $(PERF_SRC) $(SRC) $(CAN_TX_SCHED_SRC) $(FLIGHT_RECORDER_SRC) $(RUNTIME_MANIFEST_SRC) $(VALUES_SRC)
 MEASUREMENT_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_measurement.c
 POWER_SRC := \
 	$(AMS_ROOT)/logic/cells/ams_cell_info.c \
 	$(AMS_ROOT)/logic/faults/ams_problem_log.c \
-	$(AMS_ROOT)/shared/log/reg_check.c \
+	$(AMS_ROOT)/../platform/log/reg_check.c \
 	$(AMS_ROOT)/logic/health/ams_soh.c \
 	$(AMS_ROOT)/logic/power_limit/ams_sop.c \
 	$(AMS_ROOT)/logic/current/ams_fuse_observer.c \
@@ -94,14 +94,14 @@ COMMON_DEFS := \
 
 # Every source folder except vendor code and the bootloader.
 FIRMWARE_SRC_DIRS = "$(AMS_ROOT)/app" "$(AMS_ROOT)/config" "$(AMS_ROOT)/drivers" "$(AMS_ROOT)/logic" \
-	"$(AMS_ROOT)/shared/hw" "$(AMS_ROOT)/board/Core/Src" "$(AMS_ROOT)/board/stm32f767z.c"
+	"$(AMS_ROOT)/../platform/hw" "$(AMS_ROOT)/board/Core/Src" "$(AMS_ROOT)/board/stm32f767z.c"
 FIRMWARE_INC_DIRS = "$(AMS_ROOT)/board/Core/Inc" "$(AMS_ROOT)/board/stm32f767z.h"
 
 # standin/ comes first: PC versions of files that touch registers.
 INC := \
 	-Istandin \
 	-Iinclude \
-	-I$(AMS_ROOT) \
+	-I$(AMS_ROOT) -I$(AMS_ROOT)/.. \
 	-I$(AMS_ROOT)/board/Core/Inc \
 	-I$(AMS_ROOT)/board/Drivers/CMSIS/Include \
 	-I$(AMS_ROOT)/board/Middlewares/Third_Party/CmBacktrace \
@@ -443,7 +443,7 @@ charge-only-ci: can-fuzz-test
 .PHONY: can-fuzz-test
 CAN_FUZZ_SECONDS ?= 9
 CAN_FUZZ = $(CC) $(CFLAGS_COMMON) -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-	-ffunction-sections -fdata-sections -DAMS_CAN_BOOT=1 -DAMS_ENABLE_CLI=1 -I$(AMS_ROOT)/shared/boot \
+	-ffunction-sections -fdata-sections -DAMS_CAN_BOOT=1 -DAMS_ENABLE_CLI=1 -I$(AMS_ROOT)/../platform/boot \
 	unit/can_fuzz_test.c \
 	$(CAN_TX_SCHED_SRC) $(AMS_ROOT)/logic/power_limit/ams_power_strategy.c \
 	$(AMS_ROOT)/logic/power_limit/ams_power_can.c -Wl,--gc-sections
@@ -570,7 +570,7 @@ ams-fault-rig: | make-build-dir
 
 # The 60S car profiles: what the driving build shares with wheels-up and what not,
 # and that the driving build is locked until every flag is proven.
-CAR_60S := -std=gnu11 -Wall -Werror -fsyntax-only -I$(AMS_ROOT) -DAMS_BUILD_PROFILE=3 -DDER26_CAN_BITRATE_KBPS=1000 -DAMS_BUILD_GIT_COMMIT=\"test\" \
+CAR_60S := -std=gnu11 -Wall -Werror -fsyntax-only -I$(AMS_ROOT) -I$(AMS_ROOT)/.. -DAMS_BUILD_PROFILE=3 -DDER26_CAN_BITRATE_KBPS=1000 -DAMS_BUILD_GIT_COMMIT=\"test\" \
 	$(foreach v,ID=2 CAPTURE_TIME_S=1 ZERO_OFFSET_50A_MA=0 ZERO_OFFSET_800A_MA=0 ADC_VREF_UV=1 SUPPLY_UV=1 TEMP_DECI_C=1 UNCERTAINTY_50A_MA=1 UNCERTAINTY_800A_MA=1,-DAMS_DHAB_CAL_$(v))
 CAR_60S_FLAGS := AMS_IWDG_TARGET_VALIDATED AMS_CURRENT_POLARITY_VALIDATED AMS_CURRENT_CALIBRATION_VALIDATED \
 	AMS_SOP_MODEL_VALIDATED AMS_SOP_CALIBRATION_VALIDATED AMS_TEMP_PULLUPS_TARGET_VALIDATED AMS_TEMP_THRESHOLDS_VALIDATED \
@@ -697,7 +697,7 @@ acquisition-sil:
 
 .PHONY: spi6-transport-test spi6-dma-test
 spi6-transport-test: | make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) production/spi_session_test.c -o $(BUILD_DIR)/spi_session_test
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) -I$(AMS_ROOT)/.. production/spi_session_test.c -o $(BUILD_DIR)/spi_session_test
 	$(BUILD_DIR)/spi_session_test
 	$(CC) -Idma_fakes $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DAMS_ADBMS_SPI_DMA=1 production/spi6_dma_test.c -o $(BUILD_DIR)/spi6_dma_test
 	$(BUILD_DIR)/spi6_dma_test
@@ -745,14 +745,14 @@ stage4-test: | make-build-dir
 .PHONY: crash-log-test
 crash-log-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 unit/crash_log_test.c \
-		$(AMS_ROOT)/shared/log/crash_log.c $(AMS_ROOT)/shared/diag/crash_flash.c \
+		$(AMS_ROOT)/../platform/log/crash_log.c $(AMS_ROOT)/../platform/health/crash_flash.c \
 		-o $(BUILD_DIR)/crash_log_test $(LDLIBS)
 	$(BUILD_DIR)/crash_log_test
 
 .PHONY: cell-info-test
 cell-info-test: | make-build-dir
 	$(CC) $(CFLAGS_COMMON) -Werror -DAMS_BUILD_PROFILE=4 -DCHIP_SUPPLY_HOST_TEST unit/cell_info_test.c $(AMS_ROOT)/logic/cells/ams_cell_info.c \
-		$(AMS_ROOT)/shared/diag/chip_supply.c \
+		$(AMS_ROOT)/../platform/health/chip_supply.c \
 		$(AMS_ROOT)/logic/faults/ams_problem_log.c \
 		$(AMS_ROOT)/logic/estimator/ams_soc_ekf.c $(AMS_ROOT)/logic/estimator/ams_estimator_lut.c \
 		-o $(BUILD_DIR)/cell_info_test $(LDLIBS)
@@ -760,33 +760,33 @@ cell-info-test: | make-build-dir
 
 .PHONY: reg-check-test
 reg-check-test: | make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) unit/reg_check_test.c $(AMS_ROOT)/shared/log/reg_check.c -o $(BUILD_DIR)/reg_check_test
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(AMS_ROOT) -I$(AMS_ROOT)/.. ../../platform/host_tests/unit/reg_check_test.c $(AMS_ROOT)/../platform/log/reg_check.c -o $(BUILD_DIR)/reg_check_test
 	$(BUILD_DIR)/reg_check_test
 
 # The real FreeRTOS kernel on an emulated Cortex-M7. Needs qemu-system-arm and the ARM
 # compiler, so it runs with the firmware build and not in `charge-only-ci`.
 .PHONY: kernel-test
 kernel-test: | make-build-dir
-	bash kernel/run.sh "$(BUILD_DIR)/kernel"
+	bash ../../platform/host_tests/kernel/run.sh AMS "$(BUILD_DIR)/kernel"
 
 # Timeline, late cycles and mutex waits; the timelines in the flash.
 .PHONY: rtos-log-test
 rtos-log-test: | make-build-dir
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iunit/rtos_log_include -I$(AMS_ROOT) \
-		unit/rtos_log_test.c -o $(BUILD_DIR)/rtos_log_test
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -I../../platform/host_tests/unit/rtos_log_include -I$(AMS_ROOT) -I$(AMS_ROOT)/.. \
+		../../platform/host_tests/unit/rtos_log_test.c -o $(BUILD_DIR)/rtos_log_test
 	$(BUILD_DIR)/rtos_log_test
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -no-pie -Iunit/rtos_log_include -I$(AMS_ROOT) \
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -no-pie -I../../platform/host_tests/unit/rtos_log_include -I$(AMS_ROOT) -I$(AMS_ROOT)/.. \
 		unit/timeline_flash_test.c -o $(BUILD_DIR)/timeline_flash_test
 	$(BUILD_DIR)/timeline_flash_test
 
-# The table of named values that a laptop can read, shared/values
+# The table of named values that a laptop can read, platform/link
 .PHONY: values-test
 values-test: | make-build-dir
-	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) \
-		unit/values_test.c $(AMS_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) -I$(AMS_ROOT)/.. \
+		../../platform/host_tests/unit/values_test.c $(AMS_ROOT)/../platform/link/values.c -o $(BUILD_DIR)/values_test
 	$(BUILD_DIR)/values_test
-	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) -DDER_BENCH_HOLDS=1 \
-		unit/values_test.c $(AMS_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test_bench
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) -I$(AMS_ROOT)/.. -DDER_BENCH_HOLDS=1 \
+		../../platform/host_tests/unit/values_test.c $(AMS_ROOT)/../platform/link/values.c -o $(BUILD_DIR)/values_test_bench
 	$(BUILD_DIR)/values_test_bench
 
 # A laptop that asks as fast as it can changes nothing in any fault scenario
@@ -801,7 +801,7 @@ charge-only-ci: values-test values-rig-test cell-info-test crash-log-test reg-ch
 
 .PHONY: thermal-observer-test
 thermal-observer-test: | make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -pedantic -I$(AMS_ROOT) unit/thermal_observer_test.c $(AMS_ROOT)/logic/estimator/ams_thermal_observer.c -lm -o $(BUILD_DIR)/thermal_observer_test
+	$(CC) -std=c11 -Wall -Wextra -Werror -pedantic -I$(AMS_ROOT) -I$(AMS_ROOT)/.. unit/thermal_observer_test.c $(AMS_ROOT)/logic/estimator/ams_thermal_observer.c -lm -o $(BUILD_DIR)/thermal_observer_test
 	$(BUILD_DIR)/thermal_observer_test
 
 .PHONY: thermal-integration-test
@@ -867,6 +867,6 @@ ci: unit charge-only-ci system-test observer-safety-test estimator-topology-test
 charge-only-ci: fault-snapshot-test
 .PHONY: fault-snapshot-test
 fault-snapshot-test: | make-build-dir
-	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) \
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(AMS_ROOT) -I$(AMS_ROOT)/.. \
 		unit/fault_snapshot_test.c $(AMS_ROOT)/logic/current/fault_snapshot.c -lm -o $(BUILD_DIR)/fault_snapshot_test
 	$(BUILD_DIR)/fault_snapshot_test

@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "app/update/ecu_dfu.h"
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 #include "app/update/ecu_ams_flash.h"
 
 #if ECU_USB_BOOT

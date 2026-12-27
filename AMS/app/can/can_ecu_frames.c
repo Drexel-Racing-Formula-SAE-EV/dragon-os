@@ -12,7 +12,7 @@
 
 #include "app/can/can_frames_internal.h"
 #include "logic/power_limit/ams_power_can.h"
-#include "shared/can/ams_ecu_messages.h"
+#include "can/generated/ams_ecu_messages.h"
 
 #include <math.h>
 #include <string.h>

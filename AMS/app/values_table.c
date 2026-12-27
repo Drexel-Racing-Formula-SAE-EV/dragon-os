@@ -5,8 +5,8 @@
 
 #include "app/diagnostics/ams_event_log.h"
 #include "logic/faults/ams_safety.h"
-#include "shared/can/ams_ecu_messages.h"
-#include "shared/diag/chip_supply.h"
+#include "can/generated/ams_ecu_messages.h"
+#include "platform/health/chip_supply.h"
 
 extern app_data_t app;
 

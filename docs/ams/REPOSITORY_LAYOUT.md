@@ -4,7 +4,7 @@ The repository is intentionally split into the target firmware project and suppo
 
 ## `AMS/`
 
-The firmware. Our code is in `app/`, `logic/`, `drivers/`, `config/` and `shared/`, described in [`CODE_ORGANIZATION.md`](CODE_ORGANIZATION.md).
+The firmware. Our code is in `app/`, `logic/`, `drivers/`, `config/`, described in [`CODE_ORGANIZATION.md`](CODE_ORGANIZATION.md).
 
 - `board/` is the STM32CubeIDE project. Import that folder in CubeIDE; it links the code folders next to it. It also holds the CubeMX files, linker scripts, ST HAL/CMSIS and FreeRTOS.
 - `host_tests/` holds host unit, SIL, stress, sanitizer and source-contract tests.

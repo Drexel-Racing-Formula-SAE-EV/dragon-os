@@ -16,8 +16,8 @@
 #include "app/logging/ecu_data_logger.h"
 #include "app/tasks/acc_task.h"
 #include "board/i2c2_bus.h"
-#include "shared/diag/task_wait.h"
-#include "shared/can/ams_ecu_messages.h"
+#include "platform/health/task_wait.h"
+#include "can/generated/ams_ecu_messages.h"
 
 /**
  * @brief Actual ACC task function

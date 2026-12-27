@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The messages between the AMS and the ECU, and from both for a logger: from can/messages.toml to the DBC, the list
-and the C code. The same file in DER26-AMS and DER26-ECU.
+and the C code.
 
-  can_messages.py          write can/ams_ecu.dbc, can/MESSAGES.md and <board>/shared/can/ams_ecu_messages.h
+  can_messages.py          write can/ams_ecu.dbc, can/MESSAGES.md and can/generated/ams_ecu_messages.h
   can_messages.py check    fail if one of them is not up to date
 """
 import json
@@ -12,7 +12,6 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BOARDS = [board for board in ("AMS", "ECU") if (ROOT / board).is_dir()]
 BITS = {"bit": 1, "crc": 8} | {f"{s}{n}": n for s, n in (*(("u", n) for n in (2, 3, 4, 5, 6, 7, 8, 16, 24, 32)), ("i", 8), ("i", 16), ("i", 32))}
 
 
@@ -177,7 +176,7 @@ def main():
     messages = load()
     old = 0
     for path, new in ((ROOT / "can/ams_ecu.dbc", dbc(messages)), (ROOT / "can/MESSAGES.md", listing(messages)),
-                      *((ROOT / board / "shared/can/ams_ecu_messages.h", c_header(messages)) for board in BOARDS)):
+                      (ROOT / "can/generated/ams_ecu_messages.h", c_header(messages))):
         if sys.argv[1:] != ["check"]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(new, encoding="utf-8", newline="\n")

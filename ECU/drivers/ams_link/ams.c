@@ -11,7 +11,7 @@
 #include <string.h>
 
 #include "drivers/ams_link/ams.h"
-#include "shared/can/ams_ecu_messages.h"
+#include "can/generated/ams_ecu_messages.h"
 
 typedef struct
 {

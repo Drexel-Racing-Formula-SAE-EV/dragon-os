@@ -47,7 +47,7 @@ MEMORY
   ITCM   (rx)     : ORIGIN = 0x00000100, LENGTH = 16K - 256 /* fast_code.h; first 256 B unused */
   RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 512K
   DFU_HEADER (r)  : ORIGIN = 0x08020000, LENGTH = 512 /* filled in by Tools/flash/dfu_pack.py */
-  FLASH    (rx)    : ORIGIN = 0x08020200, LENGTH = 384K - 512 /* behind the USB bootloader, see shared/boot/dfu_shared.h */
+  FLASH    (rx)    : ORIGIN = 0x08020200, LENGTH = 384K - 512 /* behind the USB bootloader, see platform/boot/dfu_shared.h */
 }
 
 /* Sections */

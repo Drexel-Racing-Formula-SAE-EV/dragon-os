@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #include "FreeRTOS.h"
-#include "shared/diag/timeline.h"
+#include "platform/health/timeline.h"
 #include "stm32f7xx.h"
 #include "task.h"
 

@@ -21,9 +21,9 @@ for v in $(compgen -v | grep -E '^AMS_(.*_VALIDATED|.*_REVIEWED|DHAB_CAL_.*)$');
 for r in GIT_COMMIT:BUILD INPUT_SHA256:BUILD TYPE_NAME:BUILD; do D="$D -DAMS_BUILD_${r%%:*}=\"rig\""; done
 D="$D -DAMS_CURRENT_CALIBRATION_REVISION=\"rig\" ${RIG_DEFS:-}"
 F="$A/board/Middlewares/Third_Party/FreeRTOS/Source"; H="$A/board/Drivers"
-I="-I$here -I$here/../include -I$A -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$H/CMSIS/DSP/Include -I$H/CMSIS/DSP/PrivateInclude -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/shared/boot"
+I="-I$here -I$here/../include -I$A -I$A/.. -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$H/CMSIS/DSP/Include -I$H/CMSIS/DSP/PrivateInclude -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/../platform/boot"
 cd "$A"
-src="$(find app drivers logic shared/{values,diag,log} board/Drivers/CMSIS/DSP/Source board/stm32f767z.c -name '*.c' ! -path 'app/update/*' | sort | grep -vE "${skip}ams_spi6_transport|shared/diag/(call_stack|crash_flash)")"
+src="$(find app drivers logic "${A%/*}/platform" board/Drivers/CMSIS/DSP/Source board/stm32f767z.c -name '*.c' ! -path 'app/update/*' ! -path '*/platform/boot/*' ! -path '*/platform/host_tests/*' | sort | grep -vE "${skip}ams_spi6_transport|platform/(health/(call_stack|crash_flash)|hw/(early_tick|fast_code))")"
 for f in $src "${RIG_MAIN:-$here/ams_rig.c}"; do echo "$f"; done | xargs -P 4 -I{} sh -c 'gcc -std=gnu11 -g -O2 -w -no-pie -fno-pie -include rig_pre.h '"$(printf '%s' "$D" | sed 's/"/\\"/g')"' '"$I"' -c "{}" -o "'"$obj"'/$(echo "{}" | tr / _).o"'
 # The rig maps fake chip memory at 0x08000000 and 0x40000000-0x60100000. Linked at the
 # usual 0x400000 the heap can start inside one of them, and MAP_FIXED then wipes it

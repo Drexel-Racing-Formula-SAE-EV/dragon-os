@@ -4,7 +4,7 @@
 #include <math.h>
 #include <string.h>
 #include "app/app.h"
-#include "shared/can/ams_ecu_messages.h"
+#include "can/generated/ams_ecu_messages.h"
 #define CHECK(x) do { if(!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); exit(1); } } while(0)
 #define NEAR(a,b) CHECK(fabs((double)(a)-(double)(b)) < 0.00001)
 app_data_t app;

@@ -22,7 +22,7 @@
 #include "queue.h"
 #include "stm32f7xx_hal.h"
 #include "logic/torque/ecu_torque_clamp.h"
-#include "shared/values/values.h"
+#include "platform/link/values.h"
 
 #define DATALEN 8
 #define CANBUS_TX_TIMEOUT_MS 2u

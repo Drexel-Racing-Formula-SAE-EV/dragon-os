@@ -3,11 +3,11 @@ CLANG ?= clang
 BUILD_DIR := build
 ECU_ROOT := ..
 REPO_ROOT := ../..
-FIRMWARE_DIRS := $(addprefix $(ECU_ROOT)/,app logic drivers config shared board/Core board/stm32f767.c)
+FIRMWARE_DIRS := $(addprefix $(ECU_ROOT)/,app logic drivers config board/Core board/stm32f767.c) $(REPO_ROOT)/platform
 
 CFLAGS_COMMON := -std=c11 -g -O0 -Wall -Wextra -Werror -Wno-unused-parameter \
 	-DECU_HOST_TEST=1 \
-	-I$(ECU_ROOT) \
+	-I$(ECU_ROOT) -I$(ECU_ROOT)/.. \
 	-I$(ECU_ROOT)/board/Core/Inc
 
 LDLIBS := -lm
@@ -85,9 +85,9 @@ SDCARD_SERVICE_BIN := $(BUILD_DIR)/sdcard_service_tests
 
 FATFS_ROOT := $(ECU_ROOT)/board/Middlewares/Third_Party/FatFs/src
 LOGGER_STORAGE_SRC := storage/logger_storage_test.c storage/sd_card_sim.c \
-	$(ECU_ROOT)/app/logging/ecu_event_log.c $(ECU_ROOT)/shared/log/crash_log.c $(ECU_ROOT)/shared/log/reg_check.c \
-	$(ECU_ROOT)/shared/log/run_stats.c $(ECU_ROOT)/app/logging/ecu_rtos_log.c $(ECU_ROOT)/drivers/can_rx_queue.c $(ECU_ROOT)/app/logging/log_feed.c $(ECU_ROOT)/app/logging/ecu_log_row.c \
-	$(ECU_ROOT)/shared/diag/chip_supply.c \
+	$(ECU_ROOT)/app/logging/ecu_event_log.c $(ECU_ROOT)/../platform/log/crash_log.c $(ECU_ROOT)/../platform/log/reg_check.c \
+	$(ECU_ROOT)/../platform/log/run_stats.c $(ECU_ROOT)/app/logging/ecu_rtos_log.c $(ECU_ROOT)/drivers/can_rx_queue.c $(ECU_ROOT)/app/logging/log_feed.c $(ECU_ROOT)/app/logging/ecu_log_row.c \
+	$(ECU_ROOT)/../platform/health/chip_supply.c \
 	$(ECU_ROOT)/drivers/storage/sdcard_service.c \
 	$(ECU_ROOT)/board/FATFS/Target/user_diskio_spi.c \
 	$(ECU_ROOT)/board/FATFS/Target/user_diskio.c \
@@ -203,7 +203,7 @@ sdcard-service: make-build-dir
 	$(SDCARD_SERVICE_BIN)
 
 reg-check-test: make-build-dir
-	$(CC) -std=c11 -Wall -Wextra -Werror -I$(ECU_ROOT) unit/reg_check_test.c $(ECU_ROOT)/shared/log/reg_check.c -o $(BUILD_DIR)/reg_check_test
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(ECU_ROOT) -I$(ECU_ROOT)/.. ../../platform/host_tests/unit/reg_check_test.c $(ECU_ROOT)/../platform/log/reg_check.c -o $(BUILD_DIR)/reg_check_test
 	$(BUILD_DIR)/reg_check_test
 
 i2c-bus-test: make-build-dir
@@ -221,15 +221,15 @@ HAL_ROOT := $(ECU_ROOT)/board/Drivers
 RTOS_ROOT := $(ECU_ROOT)/board/Middlewares/Third_Party/FreeRTOS/Source
 CAN_FUZZ_SRC := unit/can_fuzz_test.c $(ECU_ROOT)/board/Core/Src/stm32f7xx_it.c \
 	$(ECU_ROOT)/drivers/ams_link/ams.c $(ECU_ROOT)/drivers/ams_link/ams_power_consumer.c $(ECU_ROOT)/drivers/cm200.c \
-	$(ECU_ROOT)/app/logging/ecu_event_log.c $(ECU_ROOT)/app/update/ecu_ams_link.c $(ECU_ROOT)/shared/boot/dfu_shared.c \
-	$(ECU_ROOT)/shared/log/crash_log.c $(ECU_ROOT)/shared/log/reg_check.c $(ECU_ROOT)/shared/log/run_stats.c \
-	$(ECU_ROOT)/app/values_table.c $(ECU_ROOT)/shared/values/values.c support/rtos_log_stub.c \
+	$(ECU_ROOT)/app/logging/ecu_event_log.c $(ECU_ROOT)/app/update/ecu_ams_link.c $(ECU_ROOT)/../platform/boot/dfu_shared.c \
+	$(ECU_ROOT)/../platform/log/crash_log.c $(ECU_ROOT)/../platform/log/reg_check.c $(ECU_ROOT)/../platform/log/run_stats.c \
+	$(ECU_ROOT)/app/values_table.c $(ECU_ROOT)/../platform/link/values.c support/rtos_log_stub.c \
 	$(ECU_ROOT)/app/tasks/can_rx_task.c $(ECU_ROOT)/drivers/can_rx_queue.c
 can-fuzz-test: make-build-dir
 	$(CC) -std=gnu11 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers \
 		-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -fsanitize=address,undefined -fno-sanitize-recover=all \
 		-fno-omit-frame-pointer -ffunction-sections -fdata-sections -DconfigUSE_NEWLIB_REENTRANT=0 -DUSE_HAL_DRIVER \
-		-DSTM32F767xx -DECU_BUILD_PROFILE=0 -I$(ECU_ROOT) -I$(ECU_ROOT)/board/Core/Inc -I$(ECU_ROOT)/board/FATFS/App \
+		-DSTM32F767xx -DECU_BUILD_PROFILE=0 -I$(ECU_ROOT) -I$(ECU_ROOT)/.. -I$(ECU_ROOT)/board/Core/Inc -I$(ECU_ROOT)/board/FATFS/App \
 		-I$(ECU_ROOT)/board/FATFS/Target -I$(ECU_ROOT)/board/Middlewares/Third_Party/FatFs/src \
 		-I$(HAL_ROOT)/STM32F7xx_HAL_Driver/Inc -I$(HAL_ROOT)/STM32F7xx_HAL_Driver/Inc/Legacy \
 		-I$(HAL_ROOT)/CMSIS/Device/ST/STM32F7xx/Include -I$(HAL_ROOT)/CMSIS/Include -I$(RTOS_ROOT)/include \
@@ -244,8 +244,8 @@ can-messages-test: make-build-dir
 
 # Timeline, late cycles and mutex waits, and the tools that show them.
 rtos-log-test: make-build-dir
-	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iunit/rtos_log_include -I$(ECU_ROOT) \
-		unit/rtos_log_test.c -o $(BUILD_DIR)/rtos_log_test
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -I../../platform/host_tests/unit/rtos_log_include -I$(ECU_ROOT) -I$(ECU_ROOT)/.. \
+		../../platform/host_tests/unit/rtos_log_test.c -o $(BUILD_DIR)/rtos_log_test
 	$(BUILD_DIR)/rtos_log_test $(BUILD_DIR)/timeline.bin
 	$(PYTHON) -B tools/test_timeline.py $(REPO_ROOT) $(BUILD_DIR)/timeline.bin
 
@@ -253,13 +253,13 @@ rtos-log-test: make-build-dir
 # compiler, so it runs with the firmware build and not in `ci`.
 .PHONY: kernel-test
 kernel-test: make-build-dir
-	bash kernel/run.sh $(BUILD_DIR)/kernel
+	bash ../../platform/host_tests/kernel/run.sh ECU $(BUILD_DIR)/kernel
 	$(PYTHON) -B $(REPO_ROOT)/Tools/logs/timeline.py $(BUILD_DIR)/kernel/kernel_timeline.bin
 
 # Crash record through a reset and a power-off.
 ecu-crash-test: make-build-dir
 	$(CC) $(CFLAGS_COMMON) $(HOST_STUB_CFLAGS) unit/ecu_crash_test.c \
-		$(ECU_ROOT)/shared/log/crash_log.c -o $(BUILD_DIR)/ecu_crash_test $(LDLIBS)
+		$(ECU_ROOT)/../platform/log/crash_log.c -o $(BUILD_DIR)/ecu_crash_test $(LDLIBS)
 	$(BUILD_DIR)/ecu_crash_test
 
 # The real logger, FatFs and SD driver on a simulated card.
@@ -694,14 +694,14 @@ der-live-test:
 	$(PYTHON) -B tools/test_der_live.py $(REPO_ROOT)
 	$(PYTHON) -B tools/test_der_ask.py $(REPO_ROOT)
 
-# The table of named values that a laptop can read, shared/values
+# The table of named values that a laptop can read, platform/link
 .PHONY: values-test
 values-test: | make-build-dir
-	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(ECU_ROOT) \
-		unit/values_test.c $(ECU_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(ECU_ROOT) -I$(ECU_ROOT)/.. \
+		../../platform/host_tests/unit/values_test.c $(ECU_ROOT)/../platform/link/values.c -o $(BUILD_DIR)/values_test
 	$(BUILD_DIR)/values_test
-	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(ECU_ROOT) -DDER_BENCH_HOLDS=1 \
-		unit/values_test.c $(ECU_ROOT)/shared/values/values.c -o $(BUILD_DIR)/values_test_bench
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I$(ECU_ROOT) -I$(ECU_ROOT)/.. -DDER_BENCH_HOLDS=1 \
+		../../platform/host_tests/unit/values_test.c $(ECU_ROOT)/../platform/link/values.c -o $(BUILD_DIR)/values_test_bench
 	$(BUILD_DIR)/values_test_bench
 
 # The ECU's own table, asked for as fast as possible in the simulated car

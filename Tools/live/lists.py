@@ -1,4 +1,4 @@
-"""The lists of the boards, ECU/shared/values/values.h: anything larger than eight bytes, word by word.
+"""The lists of the boards, platform/link/values.h: anything larger than eight bytes, word by word.
 And the held values of a bench build."""
 import struct
 import time

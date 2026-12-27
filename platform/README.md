@@ -1,0 +1,18 @@
+# platform
+
+Code that the AMS and the ECU both use, one copy. A board includes it with its path from the repo root, such as `#include "platform/lib/crc.h"`.
+
+| Folder | What is in it | Needs the chip |
+|---|---|---|
+| `log/` | crash records, register check, run statistics | no |
+| `health/` | what a board measures about itself: waits, late timers, call stack, supply, last events | yes |
+| `hw/` | tick before FreeRTOS starts, code in fast memory | yes |
+| `link/` | named values that a laptop can read | no |
+| `boot/` | bootloader, image format, update link | yes |
+| `host_tests/` | tests that run on a PC | no |
+
+Rules, checked by `ci/scripts/check_layers.py`:
+
+- Nothing here includes a file from `AMS/` or `ECU/`. A board hands over what differs: pins, limits, callbacks.
+- `lib/` and `log/` use no ST or FreeRTOS header, so `logic/` may use them.
+- No limits and no fault decisions live here. Those stay with the board.

@@ -2,7 +2,7 @@
 # usage: cli_link_test.sh <DER26-ECU checkout>   (two shared objects: both boards have an app.h)
 set -euo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; A="$H/../.."; E="$1"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/e/app/update" "$T/a/app/update" "$T/a/logic/faults" "$T/a/drivers/can" "$T/a/shared/boot" "$T/a/shared/diag"
+mkdir -p "$T/e/app/update" "$T/a/app/update" "$T/a/logic/faults" "$T/a/drivers/can" "$T/a/platform/boot" "$T/a/platform/health"
 common='#pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -26,7 +26,7 @@ int cli_printline(cli_t *, char *);
 C
 cat > "$T/e/side.c" <<'C'
 #include "app/update/ecu_ams_link.c"
-#include "shared/boot/dfu_shared.c"
+#include "platform/boot/dfu_shared.c"
 #include <stdlib.h>
 extern unsigned loss; void ams_rx(uint32_t, const uint8_t *); void ecu_printed(const char *);
 static canbus_t bus; static cli_t term; static canbus_packet_t hold;
@@ -65,11 +65,11 @@ static inline bool cli_stop_line(const char *s) { (void)s; return false; }
 #define osDelay(n) task_delay(n)
 void task_delay(uint32_t n);
 C
-echo "#define task_wake_isr(task) ((void)(task))" > "$T/a/shared/diag/task_wait.h"
+echo "#define task_wake_isr(task) ((void)(task))" > "$T/a/platform/health/task_wait.h"
 for f in main.h logic/faults/ams_safety.h app/cli.h; do : > "$T/a/$f"; done
 cp "$A/drivers/can/can_tx_scheduler.h" "$T/a/drivers/can/"; cp "$A/app/update/can_dfu_app.h" "$T/a/app/update/"
 # flash addresses become a RAM array; the two register-level functions are dropped
-sed -E 's/^#define DFU_LOG_BASE .*/extern uint8_t fake_flash[];\n#define DFU_LOG_BASE (fake_flash + 0x8000u)/; s/^#define DFU_APP_SLOT .*/#define DFU_APP_SLOT (fake_flash + 0x20000u)/; s/^#define DFU_BACKUP_SLOT .*/#define DFU_BACKUP_SLOT (fake_flash + 0x80000u)/' "$A/shared/boot/dfu_shared.h" > "$T/a/shared/boot/dfu_shared.h"
+sed -E 's/^#define DFU_LOG_BASE .*/extern uint8_t fake_flash[];\n#define DFU_LOG_BASE (fake_flash + 0x8000u)/; s/^#define DFU_APP_SLOT .*/#define DFU_APP_SLOT (fake_flash + 0x20000u)/; s/^#define DFU_BACKUP_SLOT .*/#define DFU_BACKUP_SLOT (fake_flash + 0x80000u)/' "$A/../platform/boot/dfu_shared.h" > "$T/a/platform/boot/dfu_shared.h"
 sed -e '/^static void enter_bootloader/,/^}/c\static void enter_bootloader(void) { }' -e '/^static void confirm_image/,/^}/c\static void confirm_image(void) { }' "$A/app/update/can_dfu_app.c" > "$T/a/can_dfu_app.c"
 cat > "$T/a/side.c" <<'C'
 #include "can_dfu_app.c"
@@ -114,7 +114,7 @@ void ams_publish(void)
 }
 C
 L="-O1 -g -fPIC -shared -Wl,-Bsymbolic"
-gcc $L -Wall -Wextra -I"$T/e" -I"$E" "$T/e/side.c" -o "$T/libecu.so"
-gcc $L -w -DAMS_CAN_BOOT=1 -I"$T/a" -I"$A" "$T/a/side.c" "$A/drivers/can/can_tx_scheduler.c" "$A/shared/boot/dfu_shared.c" -o "$T/libams.so"
+gcc $L -Wall -Wextra -I"$T/e" -I"$E" -I"$E/.." "$T/e/side.c" -o "$T/libecu.so"
+gcc $L -w -DAMS_CAN_BOOT=1 -I"$T/a" -I"$A" -I"$A/.." "$T/a/side.c" "$A/drivers/can/can_tx_scheduler.c" "$A/../platform/boot/dfu_shared.c" -o "$T/libams.so"
 gcc -O1 -g -Wall -rdynamic "$H/cli_link_test.c" "$T/libecu.so" "$T/libams.so" -Wl,-rpath,"$T" -o "$T/run"
 timeout 120 "$T/run"

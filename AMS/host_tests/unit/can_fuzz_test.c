@@ -61,7 +61,7 @@ static uint32_t restarts;
 #define NVIC_SystemReset() ((void)0)
 #define SCB_CleanDCache_by_Addr(address, size) ((void)0)
 #define SCB_InvalidateDCache_by_Addr(address, size) ((void)0)
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 #define enter_bootloader enter_bootloader_on_the_chip
 #define can_dfu_app_on_frame_isr on_frame_with_restart
 #include "app/update/can_dfu_app.c"

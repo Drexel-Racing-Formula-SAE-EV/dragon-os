@@ -8,9 +8,9 @@
 #include "app/logging/ecu_reg_table.h"
 #include "app/logging/ecu_rtos_log.h"
 #include "app/update/ecu_ams_link.h"
-#include "shared/diag/fpu_flags.h"
+#include "platform/health/fpu_flags.h"
 #include "drivers/task_time.h"
-#include "shared/diag/timeline.h"
+#include "platform/health/timeline.h"
 #include "fatfs.h"
 #include "main.h"
 

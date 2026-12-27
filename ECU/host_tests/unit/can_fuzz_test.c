@@ -13,7 +13,7 @@
 #include "app/update/ecu_ams_link.h"
 #include "drivers/can_rx_queue.h"
 #include "app/values_table.h"
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 
 #define CHECK(x) do { if(!(x)) { \
     fprintf(stderr, "FAIL %s:%d: %s (seed %u, frame %lu)\n", __FILE__, __LINE__, #x, seed, frames); exit(1); \

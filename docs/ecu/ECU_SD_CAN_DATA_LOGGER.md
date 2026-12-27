@@ -181,7 +181,7 @@ logger that only listens (a Raspberry Pi, for example). It is off in every prese
 
 `der list`, `der get` and `der watch` (`Tools/live`) read about 90 values of the ECU by name: pedals, faults,
 the torque after each step, inverter, limit, CAN errors, timing, free stack and firmware commit. They are
-in `ECU/app/values_table.c`, and in every build. The way they are asked for is in `ECU/shared/values/values.h`,
+in `ECU/app/values_table.c`, and in every build. The way they are asked for is in `platform/link/values.h`,
 request 0x7D0, reply 0x7D1. The AMS has its own table on 0x7D2 and 0x7D3.
 
 - Read only. The ECU sends nothing unless a laptop asks.

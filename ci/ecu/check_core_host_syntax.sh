@@ -26,6 +26,7 @@ COMMON=(
 
 INCLUDES=(
   -I"$ROOT_DIR"
+  -I"$ROOT_DIR/.."
   -I"$ROOT_DIR/board/Core/Inc"
   -I"$ROOT_DIR/board/FATFS/App"
   -I"$ROOT_DIR/board/FATFS/Target"
@@ -42,7 +43,7 @@ INCLUDES=(
 )
 
 SOURCES=()
-while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$ROOT_DIR"/{app,logic,drivers,config,shared,board/Core/Src} "$ROOT_DIR"/board/*.c -name "*.c" ! -name "boot_*.c" -print | sort)
+while IFS= read -r src; do SOURCES+=("$src"); done < <(find "$ROOT_DIR"/{app,logic,drivers,config,board/Core/Src} "$ROOT_DIR"/board/*.c "$ROOT_DIR"/../platform -name "*.c" ! -path "*/platform/host_tests/*" ! -name "boot_*.c" -print | sort)
 
 "$CC_BIN" "${COMMON[@]}" -DECU_BUILD_PROFILE=0 "${INCLUDES[@]}" "${SOURCES[@]}"
 

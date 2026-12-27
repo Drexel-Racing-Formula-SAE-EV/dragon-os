@@ -10,7 +10,7 @@
 *
 */
 
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 #include "app/update/ecu_ams_link.h"
 #include "app/cli/cli_internal.h"
 #include "FreeRTOS.h"

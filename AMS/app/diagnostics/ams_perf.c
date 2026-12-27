@@ -6,8 +6,8 @@
 #if !defined(AMS_HOST_TEST) || !AMS_HOST_TEST
 #include "FreeRTOS.h"
 #include "task.h"
-#include "shared/diag/task_wait.h"
-#include "shared/diag/timeline.h"
+#include "platform/health/task_wait.h"
+#include "platform/health/timeline.h"
 #else
 #define timeline_irq_enter() ((void)0)
 #define timeline_irq_exit() ((void)0)
@@ -132,7 +132,7 @@ uint64_t ams_perf_irq_cycles(void)
 uint32_t ams_perf_overflow(void) { return overflow; }
 
 #if !AMS_HOST_TEST
-/* shared/diag/task_wait.h */
+/* platform/health/task_wait.h */
 uint32_t task_wait_job_cycles(void)
 {
     uint32_t s=lock(), cycles=0u;

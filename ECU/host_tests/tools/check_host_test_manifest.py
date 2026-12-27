@@ -8,9 +8,13 @@ manifest_path = pathlib.Path(__file__).resolve().parent / "host_test_manifest.js
 manifest = json.loads(manifest_path.read_text())
 actual = {
     p.relative_to(root).as_posix()
-    for folder in ("app", "logic", "drivers", "config", "shared", "board/Core/Src")
+    for folder in ("app", "logic", "drivers", "config", "board/Core/Src")
     for p in (root / folder).rglob("*.c")
     if not p.name.startswith("boot_")  # bootloader only, tested with the AMS sources
+} | {
+    p.relative_to(root.parent).as_posix()
+    for p in (root.parent / "platform").rglob("*.c")
+    if not p.name.startswith("boot_") and "host_tests" not in p.parts
 } | {p.relative_to(root).as_posix() for p in (root / "board").glob("*.c")}
 listed = set(manifest)
 missing = sorted(actual - listed)

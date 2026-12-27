@@ -1,4 +1,4 @@
-#include "shared/diag/task_wait.h"
+#include "platform/health/task_wait.h"
 #include "app/update/timeline_flash.h"
 /*
  * fan_task.c

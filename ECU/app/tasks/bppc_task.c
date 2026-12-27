@@ -13,7 +13,7 @@
 #include "app/tasks/bppc_task.h"
 #include "main.h"
 #include "config/ecu_config.h"
-#include "shared/diag/task_wait.h"
+#include "platform/health/task_wait.h"
 
 /**
 * @brief Actual BPPC task function

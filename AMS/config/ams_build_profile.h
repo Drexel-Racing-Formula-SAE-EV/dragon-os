@@ -44,11 +44,11 @@
 #if (AMS_TEST_RELAXED != 0 && AMS_TEST_RELAXED != 1) || (AMS_TEST_RELAXED && !AMS_VEHICLE_60S)
 #error "AMS_TEST_RELAXED is 0 or 1 and belongs to the 60S car builds"
 #endif
-/* Measures the longest critical section (shared/diag/interrupts_off.h). Bench only. */
+/* Measures the longest critical section (platform/health/interrupts_off.h). Bench only. */
 #ifndef AMS_BENCH_INTERRUPTS_OFF
 #define AMS_BENCH_INTERRUPTS_OFF 0
 #endif
-/* Bench only: a laptop can hold the values of `der hold`, shared/values/values.h. */
+/* Bench only: a laptop can hold the values of `der hold`, platform/link/values.h. */
 #ifndef DER_BENCH_HOLDS
 #define DER_BENCH_HOLDS 0
 #endif

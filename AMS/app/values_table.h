@@ -1,5 +1,5 @@
 /*
- * values_table.h - the AMS values that a laptop can read over CAN: shared/values/values.h, `der list`.
+ * values_table.h - the AMS values that a laptop can read over CAN: platform/link/values.h, `der list`.
  * Author: Mahad Faisal* (2026)
  *
  * Also the lists of events and the last crash. Read only, and the AMS sends nothing unless a laptop asks. Requests wait in the second receive
@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #include "app/app.h"
-#include "shared/values/values.h"
+#include "platform/link/values.h"
 
 /* What a bench build can hold at a value, der_held(). */
 enum { AMS_HOLD_FAN, AMS_HOLDS };

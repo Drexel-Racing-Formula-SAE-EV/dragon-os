@@ -6,8 +6,8 @@
 
 #include "app/fault_flags.h"
 #include "app/logging/ecu_data_logger.h"
-#include "shared/diag/chip_supply.h"
-#include "shared/can/ams_ecu_messages.h"
+#include "platform/health/chip_supply.h"
+#include "can/generated/ams_ecu_messages.h"
 #include "user_diskio_spi.h"
 
 #define NOT_KNOWN INT16_MIN

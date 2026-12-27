@@ -11,6 +11,7 @@ for board in AMS ECU; do
   python3 ci/scripts/check_layers.py "$board"
   python3 ci/scripts/check_switches.py "$board"
 done
+python3 ci/scripts/check_layers.py platform
 python3 Tools/settings.py check
 python3 Tools/can_messages.py check
 

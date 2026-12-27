@@ -18,7 +18,7 @@ void next_pass(uint32_t ms);
 #include "../../app/logging/ecu_data_logger.c"
 #undef osDelay
 #include "app/logging/ecu_rtos_log.h"
-#include "shared/diag/fpu_flags.h"
+#include "platform/health/fpu_flags.h"
 #include "drivers/task_time.h"
 
 app_data_t app;

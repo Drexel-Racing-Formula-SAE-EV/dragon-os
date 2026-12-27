@@ -1,6 +1,6 @@
-/* can_dfu_app.c - see can_dfu_app.h and AMS/shared/boot/dfu_shared.h. */
+/* can_dfu_app.c - see can_dfu_app.h and platform/boot/dfu_shared.h. */
 #include "app/update/can_dfu_app.h"
-#include "shared/diag/task_wait.h"
+#include "platform/health/task_wait.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -10,7 +10,7 @@
 #include "main.h"
 #include "app/cli.h"
 #include "logic/faults/ams_safety.h"
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 
 _Static_assert(CAN_DFU_CMD_ID == DFU_CAN_ID_CMD, "DFU command id");
 _Static_assert(CAN_DFU_CLI_ID == DFU_CAN_ID_CLI_IN, "CLI id");

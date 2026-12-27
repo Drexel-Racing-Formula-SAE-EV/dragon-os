@@ -76,10 +76,10 @@ for name in AMS_IMD_TARGET_VALIDATED AMS_IWDG_TARGET_VALIDATED \
   fi
 done
 
-# Bench only: the longest critical section, shared/diag/interrupts_off.h.
+# Bench only: the longest critical section, platform/health/interrupts_off.h.
 target_flags+=("-DAMS_BENCH_INTERRUPTS_OFF=${AMS_BENCH_INTERRUPTS_OFF:-0}")
 
-# Bench only: `der hold`, shared/values/values.h.
+# Bench only: `der hold`, platform/link/values.h.
 target_flags+=("-DDER_BENCH_HOLDS=${DER_BENCH_HOLDS:-0}")
 [[ "${DER_BENCH_HOLDS:-0}" != 1 ]] || AMS_BUILD_PROFILE_NAME+="-holds"
 
@@ -244,7 +244,7 @@ SOURCE_DIRS=(app config drivers logic)
 # is detached from Git, and makes the provenance record identify immutable
 # source/configuration bytes rather than only a human version string.
 SOURCE_INPUT_TREE_SHA256="$({
-  find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR/shared" "$AMS_DIR/board/Drivers" "$AMS_DIR/board/Middlewares" "$AMS_DIR/board/Core" -type f -print0
+  find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$ROOT_DIR/platform" "$ROOT_DIR/can/generated" "$AMS_DIR/board/Drivers" "$AMS_DIR/board/Middlewares" "$AMS_DIR/board/Core" -type f -print0
   printf '%s\0' "$AMS_DIR"/board/stm32f767z.{c,h} "$AMS_DIR/board/STM32F767ZITX_FLASH.ld" "$AMS_DIR/board/DER26-AMS-60S-250.ioc" "$AMS_DIR/board/.cproject"
 } | LC_ALL=C sort -z | while IFS= read -r -d '' file; do
   rel="${file#$ROOT_DIR/}"
@@ -342,7 +342,7 @@ fi
 if [[ "$AMS_VEHICLE_60S" == 1 ]] &&
    git -C "$ROOT_DIR" rev-parse --verify HEAD >/dev/null 2>&1 &&
    source_status="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=all -- \
-     "${SOURCE_DIRS[@]/#/AMS/}" AMS/shared AMS/board ci/ams/build_ams_headless_gcc.sh)" &&
+     "${SOURCE_DIRS[@]/#/AMS/}" platform can/generated AMS/board ci/ams/build_ams_headless_gcc.sh)" &&
    [[ -z "$source_status" ]]; then
   source_commit="$(git -C "$ROOT_DIR" rev-parse --verify HEAD)"
   CFLAGS+=("-DAMS_BUILD_GIT_COMMIT=\"$source_commit\"")
@@ -350,6 +350,7 @@ fi
 
 INCLUDES=(
   -I"$AMS_DIR"
+  -I"$ROOT_DIR"
   -I"$AMS_DIR/board/Core/Inc"
   -I"$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc"
   -I"$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Inc/Legacy"
@@ -368,14 +369,14 @@ SOURCES=()
 # Our code and the CubeMX files.
 while IFS= read -r src; do
   SOURCES+=("$src")
-done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$AMS_DIR"/shared/{hw,values,diag,log} "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" -print | sort)
+done < <(find "${SOURCE_DIRS[@]/#/$AMS_DIR/}" "$ROOT_DIR/platform" "$AMS_DIR/board/Core/Src" "$AMS_DIR/board/stm32f767z.c" -name "*.c" ! -path "*/platform/boot/*" ! -path "*/platform/host_tests/*" -print | sort)
 PROJECT_SOURCE_COUNT="${#SOURCES[@]}"
 
 while IFS= read -r src; do
   SOURCES+=("$src")
 done < <(find "$AMS_DIR/board/Drivers/STM32F7xx_HAL_Driver/Src" -name "*.c" -print | sort)
 
-[[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$AMS_DIR/shared/boot/dfu_shared.c")
+[[ "$AMS_CAN_BOOT" == 0 ]] || SOURCES+=("$ROOT_DIR/platform/boot/dfu_shared.c")
 
 FREERTOS_SOURCES=(
   "$AMS_DIR/board/Drivers/CMSIS/DSP/Source/arm_bitreversal2.c"
@@ -411,7 +412,7 @@ echo "Compiling ${#SOURCES[@]} C files..."
 
 for i in "${!SOURCES[@]}"; do
   src="${SOURCES[$i]}"
-  rel="${src#$AMS_DIR/}"
+  rel="${src#$AMS_DIR/}"; rel="${rel#$ROOT_DIR/}"
   obj="$BUILD_DIR/${rel//\//_}.o"
   PROJECT_FLAGS=()
   if [[ "$AMS_WARNINGS_AS_ERRORS" == 1 && "$i" -lt "$PROJECT_SOURCE_COUNT" ]]; then

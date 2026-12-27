@@ -115,8 +115,10 @@ def self_test():
         sys.exit("FAIL compare tool: a version differs from itself")
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "ECU"
-        for part in ("app", "logic", "drivers", "config", "shared", "board"):
+        for part in ("app", "logic", "drivers", "config", "board"):
             shutil.copytree(root / part, copy / part, ignore=shutil.ignore_patterns("Drivers", "FreeRTOS"))
+        for part in ("platform", "can"):
+            shutil.copytree(root.parent / part, Path(tmp) / part)
         file = copy / "logic/faults/ecu_safety.c"
         text = file.read_text()
         line = "encoded = (uint16_t)torque_cmd;"

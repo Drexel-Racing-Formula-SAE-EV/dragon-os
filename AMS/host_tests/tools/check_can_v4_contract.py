@@ -6,7 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 app = (ROOT / "app/app.h").read_text()
-messages = (ROOT / "shared/can/ams_ecu_messages.h").read_text()
+messages = (ROOT / "../can/generated/ams_ecu_messages.h").read_text()
 logger = (ROOT / "drivers/can/ams_can_logger.h").read_text()
 profile = (ROOT / "config/ams_build_profile.h").read_text()
 canbus_h = (ROOT / "drivers/can/canbus.h").read_text()

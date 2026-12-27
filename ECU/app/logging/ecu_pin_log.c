@@ -5,7 +5,7 @@
 
 #include "app/app.h"
 #include "app/logging/ecu_event_log.h"
-#include "shared/diag/timeline.h"
+#include "platform/health/timeline.h"
 #include "logic/faults/ecu_safety.h"
 #include "main.h"
 

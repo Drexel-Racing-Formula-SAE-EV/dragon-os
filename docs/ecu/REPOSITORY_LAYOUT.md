@@ -1,22 +1,22 @@
 # Repository Layout
 
-This is a standalone ECU firmware repository, not a vehicle monorepo.
+Where the ECU's files are.
 
 ```text
 .
 ├── ECU/                           the firmware
 │   ├── app/ logic/ drivers/ config/   project code, one folder per layer
-│   ├── shared/                    files kept identical in DER26-AMS
 │   ├── board/                     CubeIDE and CubeMX project, startup, linker scripts
 │   │   ├── Core/                  CubeMX-generated source
 │   │   ├── Drivers/               STM32 HAL/CMSIS vendor code
 │   │   ├── Middlewares/           FreeRTOS and FatFs
 │   │   └── FATFS/                 FatFs integration
 │   └── host_tests/                tests that run on a PC, and source checks in tools/
+├── platform/                      code both boards use
 ├── sim/models/                    reference models that check the firmware's math
 ├── Tools/flash/  Tools/logs/      flashing and log decoding
 ├── ci/ecu/                        target build, release presets, size and structure lists
-├── ci/scripts/                    repo checks and release packing, the same in DER26-AMS
+├── ci/scripts/                    repo checks and release packing
 ├── docs/ecu/                        maintained engineering documentation
 └── .github/workflows/             GitHub Actions CI
 ```

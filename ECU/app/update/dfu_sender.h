@@ -1,7 +1,7 @@
 /* dfu_sender.h - hardware-independent CAN side of an AMS update. */
 #ifndef DFU_SENDER_H
 #define DFU_SENDER_H
-#include "shared/boot/dfu_shared.h"
+#include "platform/boot/dfu_shared.h"
 
 typedef struct
 {

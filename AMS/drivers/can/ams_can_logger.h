@@ -14,7 +14,7 @@
 
 #include <stdint.h>
 
-#include "shared/can/ams_ecu_messages.h"
+#include "can/generated/ams_ecu_messages.h"
 
 #define AMS_LOGGER_PROTOCOL_VERSION       4u
 

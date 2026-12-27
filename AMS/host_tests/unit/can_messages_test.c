@@ -12,7 +12,7 @@
 #include "app/can/can_frames_internal.h"
 #include "logic/power_limit/ams_power_can.h"
 #include "logic/power_limit/ams_power_strategy.h"
-#include "shared/can/ams_ecu_messages.h"
+#include "can/generated/ams_ecu_messages.h"
 
 #define SAME(a, b) do { if((a) != (b)) { printf("%s:%d: %s is not %s\n", __FILE__, __LINE__, #a, #b); exit(1); } } while(0)
 

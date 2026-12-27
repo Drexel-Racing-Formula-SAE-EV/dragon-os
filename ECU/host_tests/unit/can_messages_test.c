@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "drivers/ams_link/ams.h"
-#include "shared/can/ams_ecu_messages.h"
+#include "can/generated/ams_ecu_messages.h"
 
 #define SAME(a, b) do { if((a) != (b)) { printf("%s:%d: %s is not %s\n", __FILE__, __LINE__, #a, #b); exit(1); } } while(0)
 
