@@ -42,6 +42,7 @@
 #include "app/diagnostics/ams_flight_recorder.h"
 #include "app/diagnostics/ams_runtime_manifest.h"
 #include "logic/power_limit/ams_power_state.h"
+#include "platform/lib/hold_timer.h"
 #include "platform/lib/num.h"
 
 #define VER_MAJOR AMS_VERSION_MAJOR
@@ -475,11 +476,7 @@ typedef struct
 /* AMS_TEST_RELAXED: readings missing while driving open the shutdown circuit only
  * after this long. */
 #define AMS_READING_LOSS_MAX_MS 5000u
-typedef struct
-{
-    bool active;
-    uint32_t since;             /* last good reading */
-} ams_reading_loss_t;
+typedef hold_timer_t ams_reading_loss_t;    /* since the last good reading */
 
 typedef struct
 {
@@ -1037,8 +1034,7 @@ static inline bool ams_chip_recovery_holds(const app_data_t *data, uint32_t now)
 static inline bool ams_reading_loss_tolerated(const app_data_t *data, uint32_t now)
 {
     return AMS_TEST_RELAXED && data->bms_state && (data->state == STATE_DISCARGE) &&
-           (!data->reading_loss.active ||
-            ((uint32_t)(now - data->reading_loss.since) < AMS_READING_LOSS_MAX_MS));
+           (hold_timer_ms(&data->reading_loss, now) < AMS_READING_LOSS_MAX_MS);
 }
 
 /* The chip checks fail with a lost or restarting chain. An open wire or a failed

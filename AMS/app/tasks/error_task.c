@@ -327,12 +327,11 @@ static uint32_t error_task_relax_blockers(app_data_t *data, uint32_t mask, uint3
 
     if(!data->bms_state || (lost == 0u))
     {
-        loss->active = false;
+        hold_timer_stop(loss);
     }
-    else if(!loss->active)
+    else
     {
-        loss->active = true;
-        loss->since = since;
+        hold_timer_start(loss, since);
     }
     if(data->bms_state && (data->state == STATE_DISCARGE))
         mask &= ~(uint32_t)AMS_BMS_BLOCKS_NEVER;

@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "platform/lib/hold_timer.h"
+
 /*
  * Contactor feedback is intentionally separate from AIR_CONTROL_MCU.
  * AIR_CONTROL_MCU only senses voltage on the existing common AIR control net;
@@ -153,11 +155,10 @@ typedef struct
 
 typedef struct
 {
-    bool candidate_valid;
     bool debounced_valid;
     ams_air_contact_state_t candidate;
     ams_air_contact_state_t debounced;
-    uint32_t candidate_since_tick;
+    hold_timer_t steady;        /* since when it is the candidate */
 } ams_air_debounce_state_t;
 
 typedef struct

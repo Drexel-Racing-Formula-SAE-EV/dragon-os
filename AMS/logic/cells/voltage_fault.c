@@ -101,10 +101,9 @@ void voltage_fault_reset_latch(voltage_fault_state_t *state)
 
     state->latched = false;
     state->latched_reason = VOLTAGE_FAULT_REASON_NONE;
-    state->uv_hard_timing = false;
+    hold_timer_stop(&state->uv_hard);
     state->uv_hard_rest_streak = 0u;
     state->uv_severe_streak = 0u;
-    state->uv_hard_since_ms = 0u;
 #if AMS_TEST_RELAXED
     memset(state->cell, 0, sizeof(state->cell));
 #endif
@@ -135,11 +134,7 @@ static void uv_track(voltage_fault_state_t *state,
 
     if(min_mv <= CELL_UV_HARD_MV)
     {
-        if(!state->uv_hard_timing)
-        {
-            state->uv_hard_timing = true;
-            state->uv_hard_since_ms = now_ms;
-        }
+        hold_timer_start(&state->uv_hard, now_ms);
         if(load_present)
         {
             state->uv_hard_rest_streak = 0u;
@@ -154,16 +149,15 @@ static void uv_track(voltage_fault_state_t *state,
         state->uv_hard_rest_streak = 0u;
         if(min_mv >= CELL_UV_RECOVER_MV)
         {
-            state->uv_hard_timing = false;
+            hold_timer_stop(&state->uv_hard);
         }
     }
-    state->uv_hard_pending_ms = state->uv_hard_timing ?
-        (uint32_t)(now_ms - state->uv_hard_since_ms) : 0u;
+    state->uv_hard_pending_ms = hold_timer_ms(&state->uv_hard, now_ms);
 }
 
 static bool uv_hard_due(const voltage_fault_state_t *state, uint16_t min_mv)
 {
-    return state->uv_hard_timing &&
+    return state->uv_hard.on &&
            (min_mv <= CELL_UV_HARD_MV) &&
            ((state->uv_hard_pending_ms >= CELL_UV_HARD_PERSIST_MS) ||
             (state->uv_hard_rest_streak >= CELL_UV_CONFIRM_SCANS));
@@ -187,7 +181,7 @@ static voltage_fault_reason_t judge_cells(voltage_fault_state_t *state,
     bool uv_severe = false;
     bool uv_hard = false;
 
-    state->uv_hard_timing = false;
+    hold_timer_stop(&state->uv_hard);
     state->uv_hard_pending_ms = 0u;
     state->uv_hard_rest_streak = 0u;
     state->uv_severe_streak = 0u;
@@ -210,27 +204,20 @@ static voltage_fault_reason_t judge_cells(voltage_fault_state_t *state,
                                                      mv <= CELL_UV_SEVERE_MV);
                 cell->uv_rest_streak = streak_next(cell->uv_rest_streak,
                     (mv <= CELL_UV_HARD_MV) && !load_present);
-                if((mv <= CELL_UV_HARD_MV) && !cell->uv_timing)
-                {
-                    cell->uv_timing = true;
-                    cell->uv_since_ms = now_ms;
-                }
-                else if(mv >= CELL_UV_RECOVER_MV)
-                {
-                    cell->uv_timing = false;
-                }
+                if(mv <= CELL_UV_HARD_MV) hold_timer_start(&cell->uv, now_ms);
+                else if(mv >= CELL_UV_RECOVER_MV) hold_timer_stop(&cell->uv);
                 ov_severe = ov_severe || ((cell->ov_streak >= CELL_OV_CONFIRM_SCANS) &&
                                           (mv >= CELL_OV_SEVERE_MV));
                 ov_hard = ov_hard || (cell->ov_streak >= CELL_OV_CONFIRM_SCANS);
                 uv_severe = uv_severe || (cell->uv_severe_streak >= CELL_UV_CONFIRM_SCANS);
-                uv_hard = uv_hard || (cell->uv_timing && (mv <= CELL_UV_HARD_MV) &&
-                    (((uint32_t)(now_ms - cell->uv_since_ms) >= CELL_UV_HARD_PERSIST_MS) ||
+                uv_hard = uv_hard || (cell->uv.on && (mv <= CELL_UV_HARD_MV) &&
+                    ((hold_timer_ms(&cell->uv, now_ms) >= CELL_UV_HARD_PERSIST_MS) ||
                      (cell->uv_rest_streak >= CELL_UV_CONFIRM_SCANS)));
             }
-            if(cell->uv_timing)
+            if(cell->uv.on)
             {
-                const uint32_t pending_ms = (uint32_t)(now_ms - cell->uv_since_ms);
-                state->uv_hard_timing = true;
+                const uint32_t pending_ms = hold_timer_ms(&cell->uv, now_ms);
+                state->uv_hard.on = true;
                 if(pending_ms > state->uv_hard_pending_ms) state->uv_hard_pending_ms = pending_ms;
             }
             if(cell->ov_streak > state->ov_streak) state->ov_streak = cell->ov_streak;
@@ -281,7 +268,7 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
     clear_non_latched(state);
 
     /* Confirmation streaks count strictly consecutive usable scans: any early
-     * return below leaves them at zero. uv_hard_since_ms is untouched, so the
+     * return below leaves them at zero. uv_hard is untouched, so the
      * CELL_UV_HARD_PERSIST_MS timer still runs through bad scans. */
     const uint8_t previous_rest_streak = state->uv_hard_rest_streak;
     const uint8_t previous_severe_streak = state->uv_severe_streak;
@@ -565,7 +552,7 @@ static void voltage_fault_update_impl(voltage_fault_state_t *state,
         return;
     }
 
-    if(uv_filtered && state->uv_hard_timing &&
+    if(uv_filtered && state->uv_hard.on &&
        (acc->min_voltage_mv <= CELL_UV_HARD_MV))
     {
         /* Below the data-sheet minimum, inside the load-sag window. */

@@ -7,7 +7,7 @@ CFLAGS += -std=gnu11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -
 	-I$(REPO) -Iinclude
 
 TESTS := lib_test reg_check_test task_cpu_test task_cpu_short_test cli_core_test dfu_app_test board_values_test \
-	adc_test pwm_test pulse_in_test pulse_in_race_test sensor_test can_test
+	hold_timer_test adc_test pwm_test pulse_in_test pulse_in_race_test sensor_test can_test
 SRC_lib_test := lib/crc.c
 SRC_reg_check_test := log/reg_check.c
 SRC_cli_core_test := cli/cli_core.c

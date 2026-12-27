@@ -58,7 +58,7 @@ BUNDLE_AVAILABILITY_BIN := $(BUILD_DIR)/bundle_availability_probe
 RESIDUAL_MONITOR_SRC := power/current_residual_monitor_test.c \
 	$(ECU_ROOT)/logic/torque/ecu_current_residual_monitor.c
 RESIDUAL_MONITOR_BIN := $(BUILD_DIR)/current_residual_monitor_tests
-ELAPSED_TIMER_SRC := unit/elapsed_fault_timer_test.c
+ELAPSED_TIMER_SRC := ../../platform/host_tests/unit/hold_timer_test.c
 ELAPSED_TIMER_BIN := $(BUILD_DIR)/elapsed_fault_timer_tests
 
 DRIVER_PROD_SRC := \

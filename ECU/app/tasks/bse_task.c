@@ -12,7 +12,7 @@
 
 #include "app/tasks/bse_task.h"
 #include "main.h"
-#include "logic/faults/elapsed_fault_timer.h"
+#include "platform/lib/hold_timer.h"
 #include "platform/health/task_wait.h"
 #include <math.h>
 
@@ -48,11 +48,11 @@ TaskHandle_t bse_task_start(app_data_t *data)
 /* An unreadable or out-of-range sample gets the same 90 ms as a sensor split.
  * The last good brake value stands until then; after that it reads zero, the
  * brake light comes on and the fault cuts torque. */
-static void note_bad_sample(app_data_t *data, ecu_elapsed_fault_timer_t *timer,
+static void note_bad_sample(app_data_t *data, hold_timer_t *timer,
                             uint32_t now)
 {
     data->rtd_brake_applied = false;
-    if(ecu_elapsed_fault_timer_update(timer, true, now, ECU_BSE_IMPLAUSIBILITY_LIMIT_MS))
+    if(hold_timer(timer, true, now, ECU_BSE_IMPLAUSIBILITY_LIMIT_MS))
     {
         data->bse_fault = true;
         data->bse_warning = true;
@@ -72,11 +72,11 @@ void bse_task_fn(void *arg)
     pressure_sensor_t *bse1 = &data->board.bse1;
     pressure_sensor_t *bse2 = &data->board.bse2;
 #if ECU_BSE_MISMATCH_WARN_ONLY
-    ecu_elapsed_fault_timer_t warning_timer = {0};
+    hold_timer_t warning_timer = {0};
 #endif
     bool adc_ok;
     uint32_t entry;
-    ecu_elapsed_fault_timer_t plausibility_timer = {0};
+    hold_timer_t plausibility_timer = {0};
 
     TickType_t last_cycle = xTaskGetTickCount();
     for(;;)
@@ -128,13 +128,13 @@ void bse_task_fn(void *arg)
             (void)task_wait_next(&last_cycle, pdMS_TO_TICKS(1000u / BSE_FREQ));
             continue;
         }
-        (void)ecu_elapsed_fault_timer_update(&plausibility_timer, false, entry,
+        (void)hold_timer(&plausibility_timer, false, entry,
                                              ECU_BSE_IMPLAUSIBILITY_LIMIT_MS);
         bse1->percent = pressure_sensor_get_percent(bse1);
         bse2->percent = pressure_sensor_get_percent(bse2);
         const float use1 = ok1 ? bse1->percent : bse2->percent;
         const float use2 = ok2 ? bse2->percent : bse1->percent;
-        data->bse_warning = ecu_elapsed_fault_timer_update(
+        data->bse_warning = hold_timer(
             &warning_timer, !ok1 || !ok2 || (fabsf(use1 - use2) > (float)PLAUSIBILITY_THRESH),
             entry, ECU_BSE_IMPLAUSIBILITY_LIMIT_MS);
         data->bse_fault = false;
@@ -160,13 +160,13 @@ void bse_task_fn(void *arg)
             fabsf(bse1->percent - bse2->percent) >
             (float)PLAUSIBILITY_THRESH;
 #if ECU_BSE_MISMATCH_WARN_ONLY
-        data->bse_warning = ecu_elapsed_fault_timer_update(
+        data->bse_warning = hold_timer(
             &warning_timer, bse_split, entry, ECU_BSE_IMPLAUSIBILITY_LIMIT_MS);
-        (void)ecu_elapsed_fault_timer_update(&plausibility_timer, false, entry,
+        (void)hold_timer(&plausibility_timer, false, entry,
                                              ECU_BSE_IMPLAUSIBILITY_LIMIT_MS);
         data->bse_fault = false;
 #else
-        data->bse_fault = ecu_elapsed_fault_timer_update(
+        data->bse_fault = hold_timer(
             &plausibility_timer, bse_split, entry, ECU_BSE_IMPLAUSIBILITY_LIMIT_MS);
 #endif
         data->rtd_brake_applied = !bse_split &&

@@ -97,8 +97,7 @@ void ams_main_fuse_monitor_step(ams_main_fuse_monitor_t *monitor,
 
     if(!samples_fresh)
     {
-        monitor->suspect_open = false;
-        monitor->suspect_since_tick = 0u;
+        hold_timer_stop(&monitor->suspect);
         monitor->reason = configuration_authorized &&
                           (inputs->command.valid ||
                            inputs->pack_voltage.valid ||
@@ -114,8 +113,7 @@ void ams_main_fuse_monitor_step(ams_main_fuse_monitor_t *monitor,
      * calibration gate is compiled in. */
     if(!configuration_authorized)
     {
-        monitor->suspect_open = false;
-        monitor->suspect_since_tick = 0u;
+        hold_timer_stop(&monitor->suspect);
         monitor->reason = AMS_MAIN_FUSE_MONITOR_UNAVAILABLE;
         return;
     }
@@ -123,8 +121,7 @@ void ams_main_fuse_monitor_step(ams_main_fuse_monitor_t *monitor,
     if(inputs->command.phase == AMS_AIR_PHASE_OFF ||
        inputs->command.phase == AMS_AIR_PHASE_SHUTDOWN)
     {
-        monitor->suspect_open = false;
-        monitor->suspect_since_tick = 0u;
+        hold_timer_stop(&monitor->suspect);
         monitor->reason = AMS_MAIN_FUSE_MONITOR_IDLE;
         return;
     }
@@ -141,8 +138,7 @@ void ams_main_fuse_monitor_step(ams_main_fuse_monitor_t *monitor,
                  air->precharge_complete;
     if(!run_proven)
     {
-        monitor->suspect_open = false;
-        monitor->suspect_since_tick = 0u;
+        hold_timer_stop(&monitor->suspect);
         monitor->reason = AMS_MAIN_FUSE_MONITOR_TRANSITION;
         return;
     }
@@ -156,19 +152,12 @@ void ams_main_fuse_monitor_step(ams_main_fuse_monitor_t *monitor,
 
     if(!open_signature)
     {
-        monitor->suspect_open = false;
-        monitor->suspect_since_tick = 0u;
+        hold_timer_stop(&monitor->suspect);
         monitor->reason = AMS_MAIN_FUSE_MONITOR_HEALTHY;
         return;
     }
 
-    if(!monitor->suspect_open)
-    {
-        monitor->suspect_open = true;
-        monitor->suspect_since_tick = now_ms;
-    }
-
-    if((now_ms - monitor->suspect_since_tick) >= AMS_MAIN_FUSE_CONFIRM_MS)
+    if(hold_timer(&monitor->suspect, true, now_ms, AMS_MAIN_FUSE_CONFIRM_MS))
     {
         monitor->confirmed_open = true;
         monitor->latched = true;
@@ -222,10 +211,9 @@ bool ams_main_fuse_monitor_request_clear(
         return false;
     }
 
-    monitor->suspect_open = false;
+    hold_timer_stop(&monitor->suspect);
     monitor->confirmed_open = false;
     monitor->latched = false;
-    monitor->suspect_since_tick = 0u;
     monitor->reason = AMS_MAIN_FUSE_MONITOR_IDLE;
     monitor->latched_reason = AMS_MAIN_FUSE_MONITOR_UNAVAILABLE;
     return true;

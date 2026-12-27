@@ -118,15 +118,13 @@ static void air_filter_update(ams_air_debounce_state_t *filter,
         return;
     }
 
-    if(!filter->candidate_valid || (filter->candidate != sample))
+    if(filter->candidate != sample)
     {
-        filter->candidate_valid = true;
         filter->candidate = sample;
-        filter->candidate_since_tick = now;
+        hold_timer_stop(&filter->steady);
     }
 
-    if((debounce_ms == 0u) ||
-       (air_elapsed(now, filter->candidate_since_tick) >= debounce_ms))
+    if(hold_timer(&filter->steady, true, now, debounce_ms))
     {
         filter->debounced = filter->candidate;
         filter->debounced_valid = true;
