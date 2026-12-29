@@ -70,6 +70,10 @@ On the bench:
 - [ ] No late cycles in the timing log while events are written
 - [ ] `tasks` on the ECU: no low stack, no `STACK_LOW` in EVT###.CSV
 
+## Energy budget for the race
+
+`AMS_RACE_ENERGY`, off by default, [docs/ams/RACE_ENERGY.md](ams/RACE_ENERGY.md). Passed on a PC only: tests of both parts and the AMS fault rig with the switch on. That page lists what to check on the board and on the car before anyone paces with it.
+
 ## Small differences from the separate repositories
 
 - Both boards keep their events in flash at 0x081E0000 now. A start that has to erase the place takes up to 4 s longer. That is rare: only when the place is nearly full.
