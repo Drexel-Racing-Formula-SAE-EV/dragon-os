@@ -18,7 +18,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <ucontext.h>
 #include "app/app.h"
 #include "drivers/cell_monitor/adbms6830_functions.h"
 #include "logic/cells/thermistor_model.h"
@@ -32,6 +31,7 @@
 #include "app/diagnostics/ams_event_log.h"
 #include "platform/can/can.h"
 #include "platform/health/chip_supply.h"
+#include "sim/kernel/sim_kernel.h"
 #define N 4
 #define ADG728_U2_ADDR 0x4Cu
 #define ADG728_U3_ADDR 0x4Du
@@ -43,7 +43,8 @@ static bool chance(double p) { return p > 0 && rnd01() < p; }
 
 ADC_HandleTypeDef hadc1, hadc2; SPI_HandleTypeDef hspi6; TIM_HandleTypeDef htim1, htim2, htim3, htim4, htim5; UART_HandleTypeDef huart3;
 uint32_t SystemCoreClock = 216000000u, _estack, _ams_ram_start;
-static uint64_t now; static bool trace, running; static uint32_t base_tick;
+#define now sim_now
+static bool trace, running; static uint32_t base_tick;
 #define MS ((uint32_t)(now / 1000u))
 
 /* ---------------------------------------------------------------- faults */
@@ -53,60 +54,31 @@ static double noise_a, limit_sum; static uint32_t limit_n;     /* RIG_NOISE_A = 
 static double pack_ocv = 3900, amps, cell_mv_now[60], temp_now[96]; static bool air;
 
 /* ------------------------------------------------------------------ RTOS */
-typedef struct { ucontext_t c; void (*fn)(void *); void *arg; uint64_t wake; unsigned prio; uint32_t notes; bool waits_note, live; void *mutex; const char *name; char *stack; } task_t;
-static task_t tk[12]; static int ntk, cur = -1; static ucontext_t sched; static int crit;
-typedef struct { int owner, depth; } mtx_t; static mtx_t mtx[4]; static int nmtx;
-static void hw_run(void); static uint64_t hw_next(void);
-static void tramp(int i) { tk[i].fn(tk[i].arg); tk[i].live = false; }
-TaskHandle_t xTaskCreateStatic(TaskFunction_t fn, const char *const n, const uint32_t d, void *const a, UBaseType_t p, StackType_t *const s, StaticTask_t *const t)
-{ (void)d; (void)s; (void)t; task_t *k = &tk[ntk]; k->fn = fn; k->arg = a; k->prio = p; k->name = n; k->live = true; k->stack = malloc(512 * 1024); getcontext(&k->c);
-  k->c.uc_stack.ss_sp = k->stack; k->c.uc_stack.ss_size = 512 * 1024; k->c.uc_link = &sched; makecontext(&k->c, (void (*)(void))tramp, 1, ntk); return (TaskHandle_t)&tk[ntk++]; }
-static bool ready(int i) { task_t *k = &tk[i]; if(!k->live) return false; if(k->mutex) { mtx_t *m = k->mutex; if(m->owner < 0) return true; } if(k->waits_note && k->notes) return true; return k->wake <= now; }
-static int best(void) { int b = -1; for(int i = 0; i < ntk; i++) if(ready(i) && (b < 0 || tk[i].prio > tk[b].prio)) b = i; return b; }
+/* The real kernel, sim/kernel/sim_kernel.h. */
+#define crit sim_critical()
+#define spend sim_spend_until
+#define run_until sim_run_until
+static uint64_t hw_next(void); static void hw_run(void);
+uint64_t sim_hw_next(void) { return hw_next(); }
+void sim_hw_run(void) { hw_run(); }
 static void tick_regs(void) { DWT->CYCCNT = (uint32_t)(now * 216u); }
-static void block(uint64_t wake) { tk[cur].wake = wake; swapcontext(&tk[cur].c, &sched); }
-static void preempt(void) { if(cur < 0 || crit) return; for(int i = 0; i < ntk; i++) if(i != cur && tk[i].prio > tk[cur].prio && ready(i)) { block(now); return; } }
-static void spend(uint64_t end) { while(now < end) { uint64_t t = end; const uint64_t h = hw_next(); if(h > now && h < t) t = h; for(int i = 0; i < ntk; i++) if(i != cur && tk[i].live && tk[i].wake > now && tk[i].wake < t) t = tk[i].wake; now = t; tick_regs(); hw_run(); preempt(); } }
-static void run_until(uint64_t end)
-{ while(now < end) { hw_run(); const int b = best(); if(b >= 0) { cur = b; tk[b].wake = UINT64_MAX; swapcontext(&sched, &tk[b].c); cur = -1; continue; }
-    uint64_t t = hw_next(); for(int i = 0; i < ntk; i++) if(tk[i].live && tk[i].wake < t) t = tk[i].wake; now = t > now ? t : now + 1; tick_regs(); } }
-uint32_t osKernelGetTickCount(void) { return MS + base_tick; }
-TickType_t xTaskGetTickCount(void) { return MS + base_tick; } TickType_t xTaskGetTickCountFromISR(void) { return MS + base_tick; }
+void sim_time_moved(void) { tick_regs(); }
 uint32_t HAL_GetTick(void) { return MS + base_tick; }
-BaseType_t xTaskGetSchedulerState(void) { return running ? taskSCHEDULER_RUNNING : taskSCHEDULER_NOT_STARTED; }
-TaskHandle_t xTaskGetCurrentTaskHandle(void) { return cur < 0 ? NULL : (TaskHandle_t)&tk[cur]; }
-osStatus_t osDelay(uint32_t t) { uint64_t w = ((uint64_t)MS + t) * 1000u; if(chance(Flt.late)) w += (uint64_t)(rnd01() * Flt.late_us); if(cur < 0) { spend(w); return osOK; } block(w); return osOK; }
-void vTaskDelete(TaskHandle_t h) { (void)h; tk[cur].live = false; swapcontext(&tk[cur].c, &sched); }
-void rig_yield(void) { preempt(); }
-osMutexId_t osMutexNew(const osMutexAttr_t *a) { (void)a; mtx[nmtx].owner = -1; return (osMutexId_t)&mtx[nmtx++]; }
-osStatus_t osMutexAcquire(osMutexId_t id, uint32_t t)
-{ mtx_t *m = (mtx_t *)id; if(m->owner >= 0 && m->owner == cur) { m->depth++; return osOK; } if(cur < 0) { return osOK; }
-  const uint64_t end = t == osWaitForever ? UINT64_MAX : (uint64_t)(MS + (uint64_t)t) * 1000u;
-  while(m->owner >= 0) { if(now >= end) return t ? osErrorTimeout : osErrorResource; tk[cur].mutex = m; block(end); tk[cur].mutex = NULL; } m->owner = cur; m->depth = 1; return osOK; }
-osThreadId_t osMutexGetOwner(osMutexId_t id) { const int o = ((mtx_t *)id)->owner; return (o < 0) ? NULL : (osThreadId_t)&tk[o]; }
+/* A task that comes late: something else had the processor when its delay was over. */
+static void late(void) { if(chance(Flt.late)) sim_sleep_until(now + (uint64_t)(rnd01() * Flt.late_us)); }
+osStatus_t __real_osDelay(uint32_t t);
+osStatus_t __wrap_osDelay(uint32_t t) { if(!sim_in_task()) { spend(((uint64_t)MS + t) * 1000u); return osOK; } const osStatus_t s = __real_osDelay(t); late(); return s; }
+BaseType_t __real_xTaskPeriodicDelay(TickType_t *last, TickType_t period);
+BaseType_t __wrap_xTaskPeriodicDelay(TickType_t *last, TickType_t period) { const BaseType_t n = __real_xTaskPeriodicDelay(last, period); late(); return n; }
 /* app/update is not in the rig. */
 void timeline_flash_start(void) {}
 void timeline_flash_poll(bool bms_ok) { (void)bms_ok; }
-osStatus_t osMutexRelease(osMutexId_t id) { mtx_t *m = (mtx_t *)id; if(cur < 0) return osOK; if(m->owner != cur) return osErrorResource; if(--m->depth == 0) { m->owner = -1; preempt(); } return osOK; }
-BaseType_t xTaskGenericNotify(TaskHandle_t h, UBaseType_t i, uint32_t v, eNotifyAction a, uint32_t *p) { (void)i; (void)v; (void)a; (void)p; ((task_t *)h)->notes++; preempt(); return pdPASS; }
-/* As FreeRTOS 11.3.1. */
-TickType_t xTaskPeriodicDelay(TickType_t *const last, const TickType_t period)
-{
-    const TickType_t now = xTaskGetTickCount(), gone = now - *last, periods = gone / period;
-    *last += periods * period;
-    (void)osDelay(period - (gone - (periods * period)));
-    return periods;
-}
-uint32_t ulTaskGenericNotifyTake(UBaseType_t i, BaseType_t clr, TickType_t t) { (void)i; (void)clr; task_t *k = &tk[cur]; if(!k->notes) { k->waits_note = true; block(((uint64_t)MS + t) * 1000u); k->waits_note = false; } const uint32_t n = k->notes; k->notes = 0; return n; }
-void vPortEnterCritical(void) { crit++; } void vPortExitCritical(void) { if(crit) crit--; }
 size_t xPortGetFreeHeapSize(void) { return 30000; } size_t xPortGetMinimumEverFreeHeapSize(void) { return 30000; }
 void *pvPortMalloc(size_t n) { return malloc(n); } void vPortFree(void *p) { free(p); }
 uint32_t crash_image_crc(void) { return 0; }
-/* No interrupt here wakes a task of task_wait.h. */
-void vTaskGenericNotifyGiveFromISR(TaskHandle_t t, UBaseType_t slot, BaseType_t *woken) { (void)t; (void)slot; (void)woken; abort(); }
-static bool stack_low; UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t h) { return stack_low && (h == app.cli_task || h == app.fan_task) ? 20 : 2000; }
+static bool stack_low; UBaseType_t __wrap_uxTaskGetStackHighWaterMark(TaskHandle_t h) { return stack_low && (h == app.cli_task || h == app.fan_task) ? 20 : 2000; }
 static uint64_t us_base;
-uint32_t rig_us(TIM_HandleTypeDef *h) { (void)h; now++; tick_regs(); preempt(); return (uint32_t)(now - us_base) & 0xFFFFu; }
+uint32_t rig_us(TIM_HandleTypeDef *h) { (void)h; spend(now + 1u); return (uint32_t)(now - us_base) & 0xFFFFu; }
 void rig_us_set(TIM_HandleTypeDef *h, uint32_t v) { (void)h; us_base = now - v; }
 static void finish(const char *why);
 void rig_reset(void) { finish("RESET (panic)"); exit(1); }
@@ -125,7 +97,7 @@ static HAL_StatusTypeDef spi(SPI_HandleTypeDef *h, const uint8_t *tx, uint8_t *r
   const uint32_t div = 1u << (((h->Init.BaudRatePrescaler & SPI_CR1_BR) >> 3u) + 1u); const uint64_t end = now + ((uint64_t)n * 8u * div + 107u) / 108u;
   if(on_wire_frame) on_wire_frame(tx, rx != NULL, n, div, now);
   if(frame_fails && frame_fails()) { if(rx) memset(rx, 0xFF, n); return HAL_TIMEOUT; }
-  const bool dma = running && n >= 16; if(dma && cur >= 0) block(end); else spend(end);
+  const bool dma = running && n >= 16; if(dma && sim_in_task()) sim_sleep_until(end); else spend(end);
   if(Flt.spi_timeout || chance(Flt.spi_err)) return HAL_TIMEOUT;
   chain_frame(tx, rx, n);
   return HAL_OK;
@@ -541,7 +513,7 @@ int main(int argc, char **argv)
   asking = getenv("RIG_ASK") != NULL; if(getenv("RIG_FRAMES")) rec = fopen(getenv("RIG_FRAMES"), "wb");
   if(argc > 1 && strcmp(argv[1], "40") == 0) zero_a = getenv("RIG_ZERO") ? atof(getenv("RIG_ZERO")) : 2;
   if(mmap((void *)0x08000000u, 0x200000u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) { perror("mmap"); return 2; } memset((void *)CRASH_LOG_BASE, 0xFF, CRASH_LOG_SIZE); RCC->CSR |= RCC_CSR_IWDGRSTF; ams_safety_record_reset_cause(); ams_safety_store_last_crash(NULL);   /* the last run ended in a watchdog reset */
-  app_create(); if(trace) { const adbms6830_diag_health_t *g = &app.acc.smb.health; printf("%u app created, smb_ready %d transport %d post fail %u stage %d baseline %d st inv %x flt %x ref %x/%x cs %x sup %x mem %x dig %x osc %x ovuv %x pecfail %x ctr %x balance %d/%d\n", MS, app.acc.smb_ready, app.acc.smb_transport_ready, app.adbms_post_fail_count, app.acc.smb.post.failed_stage, g->startup_baseline_passed, g->status_invalid_ic_mask, g->status_fault_ic_mask, g->reference_invalid_ic_mask, g->reference_fault_ic_mask, g->cs_fault_ic_mask, g->supply_flag_fault_ic_mask, g->memory_fault_ic_mask, g->digital_fault_ic_mask, g->oscillator_counter_fault_ic_mask, g->cell_ovuv_fault_ic_mask, g->last_pec_fail_mask, g->last_cmd_counter_mismatch_mask, app.acc.balance.muted, app.acc.balance.off_checked); } running = true;
+  sim_set_tick(MS + base_tick); app_create(); if(trace) { const adbms6830_diag_health_t *g = &app.acc.smb.health; printf("%u app created, smb_ready %d transport %d post fail %u stage %d baseline %d st inv %x flt %x ref %x/%x cs %x sup %x mem %x dig %x osc %x ovuv %x pecfail %x ctr %x balance %d/%d\n", MS, app.acc.smb_ready, app.acc.smb_transport_ready, app.adbms_post_fail_count, app.acc.smb.post.failed_stage, g->startup_baseline_passed, g->status_invalid_ic_mask, g->status_fault_ic_mask, g->reference_invalid_ic_mask, g->reference_fault_ic_mask, g->cs_fault_ic_mask, g->supply_flag_fault_ic_mask, g->memory_fault_ic_mask, g->digital_fault_ic_mask, g->oscillator_counter_fault_ic_mask, g->cell_ovuv_fault_ic_mask, g->last_pec_fail_mask, g->last_cmd_counter_mismatch_mask, app.acc.balance.muted, app.acc.balance.off_checked); } running = true;
   run_until((uint64_t)T_INJ * 1000u - 1000u); if(!(bms && air)) { finish("NO START"); return 1; } counting = true; run_until((uint64_t)T_END * 1000u);
   if(!xmode && (n == 0 || n == 8) && (info_n < 25 || (info[0] & 0x09) != 0x09 || (info[2] != 0) != (n == 8) || info[3] != 0)) rule("0x6C1 cell information missing or wrong");
   if(!xmode && n == 44 && (no_limit_ms || app.power_can_snapshot.discharge_current_a[1] < 69.9f)) rule("the power limit did not reach 70 A");

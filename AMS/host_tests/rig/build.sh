@@ -22,11 +22,14 @@ for v in $(compgen -v | grep -E '^AMS_(.*_VALIDATED|.*_REVIEWED|DHAB_CAL_.*)$');
 for r in GIT_COMMIT:BUILD INPUT_SHA256:BUILD TYPE_NAME:BUILD; do D="$D -DAMS_BUILD_${r%%:*}=\"rig\""; done
 D="$D -DAMS_CURRENT_CALIBRATION_REVISION=\"rig\" ${RIG_DEFS:-}"
 F="$A/../third_party/FreeRTOS"; H="$A/board/Drivers"
-I="-I$here -I$here/../include -I$A -I$A/.. -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$H/CMSIS/DSP/Include -I$H/CMSIS/DSP/PrivateInclude -I$F/include -I$F/CMSIS_RTOS_V2 -I$F/portable/GCC/ARM_CM7/r0p1 -I$A/../platform/boot"
+S="$(realpath "$A/../sim/kernel")"
+I="-I$S -I$here -I$here/../include -I$A -I$A/.. -I$A/board/Core/Inc -I$H/STM32F7xx_HAL_Driver/Inc -I$H/STM32F7xx_HAL_Driver/Inc/Legacy -I$H/CMSIS/Device/ST/STM32F7xx/Include -I$H/CMSIS/Include -I$H/CMSIS/DSP/Include -I$H/CMSIS/DSP/PrivateInclude -I$F/include -I$F/CMSIS_RTOS_V2 -I$A/../platform/boot"
 cd "$A"
 src="$(find app drivers logic "${A%/*}/platform" board/Drivers/CMSIS/DSP/Source board/stm32f767z.c -name '*.c' ! -path 'app/update/*' ! -path '*/platform/boot/*' ! -path '*/platform/host_tests/*' ! -path '*/platform/can/can_f7.c' | sort | grep -vE "${skip}ams_spi6_transport|platform/(health/(call_stack|crash_flash)|hw/(early_tick|fast_code))")"
+src="$src $S/sim_kernel.c $F/list.c $F/queue.c $F/timers.c $F/event_groups.c $F/CMSIS_RTOS_V2/cmsis_os2.c"
 for f in $src "${RIG_MAIN:-$here/ams_rig.c}"; do echo "$f"; done | xargs -P 4 -I{} sh -c 'gcc -std=gnu11 -g -O2 -w -no-pie -fno-pie -include rig_pre.h '"$(printf '%s' "$D" | sed 's/"/\\"/g')"' '"$I"' -c "{}" -o "'"$obj"'/$(echo "{}" | tr / _).o"'
 # The rig maps fake chip memory at 0x08000000 and 0x40000000-0x60100000. Linked at the
 # usual 0x400000 the heap can start inside one of them, and MAP_FIXED then wipes it
 # (SIGABRT in about 1 of 800 runs). Above 0x60100000 it cannot.
-mkdir -p "$(dirname "$out")"; gcc -no-pie "$obj"/*.o -lm -o "$out" -Wl,-Ttext-segment=0x60200000
+mkdir -p "$(dirname "$out")"; gcc -no-pie "$obj"/*.o -lm -o "$out" -Wl,-Ttext-segment=0x60200000 \
+  -Wl,--wrap=osDelay,--wrap=xTaskPeriodicDelay,--wrap=uxTaskGetStackHighWaterMark

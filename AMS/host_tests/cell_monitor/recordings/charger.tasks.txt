@@ -664,7 +664,7 @@
    1250    0    0 | B 00198E4E read 32 x FF
 
 ## scans after a reset of chip 2, 0.6 s
-   5000   50    0 | B wake
+   5538   50    0 | B wake
      50   50    0 | B wake
   and 2 times the same
      50    0    0 | B 072124B26898084019FF03396898084019FF03396898084019FF03396898084019FF0339
@@ -803,7 +803,7 @@
    1250    0    0 | B 00198E4E read 32 x FF
       0    0    0 | B 00022B0A read 32 x FF
       0    0    0 | B 00262CC8 read 32 x FF
-RULE BROKEN at 2277 ms: no status 2 s after the CAN bus came back
+RULE BROKEN at 2269 ms: no status 2 s after the CAN bus came back
   71300   50    0 | B wake
      50   50    0 | B wake
   and 2 times the same
