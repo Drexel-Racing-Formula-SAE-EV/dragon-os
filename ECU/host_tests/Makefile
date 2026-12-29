@@ -308,6 +308,17 @@ fault-rig: make-build-dir
 	RIG_RELAXED=1 RIG_BUILD=drive bash rig/build.sh $(ECU_ROOT) $(BUILD_DIR)/ecu_rig_drive_relaxed
 	python3 rig/run_rig.py $(BUILD_DIR)/ecu_rig_drive_relaxed 300 drive relaxed
 
+# All 12 tasks with the real start-up code, data logger and file system: ten simulated minutes,
+# then the same fault scenarios as above.
+.PHONY: all-tasks
+all-tasks: make-build-dir
+	RIG_ALL=1 bash rig/build.sh $(ECU_ROOT) $(BUILD_DIR)/ecu_rig_all
+	$(PYTHON) rig/all_tasks_test.py $(BUILD_DIR)/ecu_rig_all
+	$(PYTHON) rig/run_rig.py $(BUILD_DIR)/ecu_rig_all 0
+	RIG_ALL=1 RIG_BUILD=drive bash rig/build.sh $(ECU_ROOT) $(BUILD_DIR)/ecu_rig_all_drive
+	$(PYTHON) rig/all_tasks_test.py $(BUILD_DIR)/ecu_rig_all_drive
+	$(PYTHON) rig/run_rig.py $(BUILD_DIR)/ecu_rig_all_drive 0 drive
+
 # Same inverter messages as another version: make torque-compare OLD=/tmp/old/ECU
 .PHONY: torque-compare torque-compare-test
 torque-compare:
@@ -730,7 +741,7 @@ static-allocation-gate:
 		(echo "ERROR: FreeRTOS dynamic allocation remains enabled"; exit 1)
 	@echo "PASS ECU application RTOS objects are statically allocated"
 
-ci: can-messages-test can-fuzz-test torque-chain torque-log broadcast torque-compare-test torque-clamp rev7-invariants bundle-availability residual-monitor elapsed-timer current-model-differential calibration-artifact unit test drivers board-integration sdcard-service logger-storage-test ecu-crash-test rtos-log-test pin-log-test reg-check-test i2c-bus-test power-consumer power-integration power-golden system-sil prevehicle-sil cross-stress profile-gates static-allocation-gate host-test-manifest-gate task-contract-gate fault-path-gate sdcard-contract-gate data-logger-contract-gate data-logger-build-gate can-v4-contract-gate can-clock-contract-gate residual-authority-gate current-model-evidence-gate derflash-test der-live-test values-test values-rig-test analyze
+ci: can-messages-test can-fuzz-test torque-chain torque-log all-tasks broadcast torque-compare-test torque-clamp rev7-invariants bundle-availability residual-monitor elapsed-timer current-model-differential calibration-artifact unit test drivers board-integration sdcard-service logger-storage-test ecu-crash-test rtos-log-test pin-log-test reg-check-test i2c-bus-test power-consumer power-integration power-golden system-sil prevehicle-sil cross-stress profile-gates static-allocation-gate host-test-manifest-gate task-contract-gate fault-path-gate sdcard-contract-gate data-logger-contract-gate data-logger-build-gate can-v4-contract-gate can-clock-contract-gate residual-authority-gate current-model-evidence-gate derflash-test der-live-test values-test values-rig-test analyze
 
 clang-ci: torque-clamp rev7-invariants bundle-availability residual-monitor elapsed-timer current-model-differential calibration-artifact unit test drivers board-integration sdcard-service logger-storage-test ecu-crash-test rtos-log-test reg-check-test i2c-bus-test power-consumer power-integration power-golden system-sil prevehicle-sil cross-stress profile-gates static-allocation-gate host-test-manifest-gate task-contract-gate fault-path-gate sdcard-contract-gate data-logger-contract-gate data-logger-build-gate can-v4-contract-gate can-clock-contract-gate residual-authority-gate current-model-evidence-gate derflash-test clang-analyze
 

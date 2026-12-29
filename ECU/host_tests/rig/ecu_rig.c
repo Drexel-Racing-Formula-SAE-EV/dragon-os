@@ -1,6 +1,10 @@
 /* Runs the real ECU error, ready-to-drive, pedal, brake and CAN tasks together
  * on a simulated millisecond clock, against a simulated AMS, CM200, pedals,
- * pins, CAN bus and shutdown loop. One process per scenario. Author: Mahad Faisal (2026) */
+ * pins, CAN bus and shutdown loop. One process per scenario.
+ *
+ * RIG_ALL_TASKS: all 12 tasks, started by the real app_create(), with the real board code,
+ * interrupt handlers, data logger and file system on the simulated board of sim/ecu.
+ * Author: Mahad Faisal (2026) */
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -22,9 +26,18 @@
 #include "logic/faults/ecu_safety.h"
 #include "logic/torque/ecu_pack_current_calibration.h"
 
+#ifdef RIG_ALL_TASKS
+#include "sim/ecu/ecu_board.h"
+#include "storage/sd_card_sim.h"
+#include "platform/health/task_cpu.h"
+#include "platform/health/task_wait.h"
+#include "drivers/storage/sdcard_service.h"
+#include "app/logging/ecu_data_logger.h"
+#else
 app_data_t app;
 GPIO_TypeDef rig_port[8];
 TIM_TypeDef host_tim3, host_tim4, host_tim5;
+#endif
 static uint32_t T;
 
 static bool chance(double p);
@@ -62,10 +75,12 @@ static void run_tasks(void)
     sim_run_until(T * 1000ull);
 }
 /* bus_step() and ams_step() are the hardware. They run between the milliseconds. */
+#ifndef RIG_ALL_TASKS
 uint64_t sim_hw_next(void) { return SIM_NEVER; }
 void sim_hw_run(void) { }
 rig_dwt_t rig_dwt;
 void sim_time_moved(void) { rig_dwt.CYCCNT = (uint32_t)(sim_now * 216u); }
+#endif
 
 /* A task that comes late: something else had the processor when its wait was over. */
 static double rig_jitter(void);
@@ -104,6 +119,7 @@ BaseType_t __wrap_xQueueReceive(QueueHandle_t queue, void *item, TickType_t long
     return __real_xQueueReceive(queue, item, longest);
 }
 
+#ifndef RIG_ALL_TASKS
 uint32_t SystemCoreClock = 216000000u;
 /* The kernel notes every switch for the timeline, which is not in the rig. */
 uint32_t timeline_task(const char *name) { (void)name; return 0u; }
@@ -119,6 +135,7 @@ __attribute__((weak)) uint32_t task_wait_job_cycles(void) { return 0u; }
 __attribute__((weak)) void task_cpu_switch_out(const void *task, volatile uint32_t *top) { (void)task; (void)top; }
 void ecu_crash_assert(uint32_t line) { fprintf(stderr, "kernel check failed, line %u\n", line); abort(); }
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name) { (void)task; fprintf(stderr, "stack of %s overflowed\n", name); abort(); }
+#endif
 
 /* ------------------------------------------------------------ the faults */
 static struct { double ecu_tx_loss, ams_loss, cm_loss; bool ecu_tx_dead, ams_dead, cm_dead, bus_dead;
@@ -131,9 +148,9 @@ static struct { double rest; uint32_t zero_until, ams_delay; bool drift, blip_ar
 
 /* --------------------------------------------------------- pins and ADCs */
 static bool fw_ok, mtr_en, cas_on, air_closed;
-GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *p, uint16_t pin)
+static bool input_level(GPIO_TypeDef *p, uint16_t pin)
 {
-  if(G.late_frame && pin == BSPD_OK_Pin && p == BSPD_OK_GPIO_Port && T > 2000u && T < 8900u && T % 100u < 20u)
+  if(sim_in_task() && G.late_frame && pin == BSPD_OK_Pin && p == BSPD_OK_GPIO_Port && T > 2000u && T < 8900u && T % 100u < 20u)
   { const uint8_t zero[8] = {0}; hal_skew++; rx(CM200_VOLTAGE_CAN_ID, zero); late_frames++; }
 
 #define IS(x) (p == x##_GPIO_Port && pin == x##_Pin)
@@ -144,34 +161,56 @@ GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *p, uint16_t pin)
   if(IS(TSAL_HV_SIG)) return GPIO_PIN_RESET;   /* pin not used, wire gone */
   if(IS(RTD_Go)) return rtd_button != (bool)ECU_RTD_BUTTON_ACTIVE_LOW;
   if(IS(MTR_Ok)) return (cas_on && !F.mtr_nok) != (bool)ECU_MTR_OK_ACTIVE_LOW;
-  return GPIO_PIN_RESET;
+  return false;
 }
+static void rule(const char *n, bool broken);
+static void check_light(int d)   /* the HV-safe light */
+{ static bool lit; if(!G.late_frame || T >= 9000u) return; if(d > 0) lit = true;
+  if(late_frames && !app.tsal && !app.bms_fail && !app.imd_fail && !app.bspd_fail) rule("HV-safe light off after a message arrived mid-cycle", d == 0);
+  if(T >= 8900u) rule("HV-safe light never came on", !lit); }
+static double pedal_now(int which) { const double v = G.rest + throttle_pct + (G.noise ? G.noise * (rand() / (double)RAND_MAX - .5) * 2 : 0); (void)which; return v < 0 ? 0 : v > 100 ? 100 : v; }
+static uint16_t lerp(double a, double b, double p) { return (uint16_t)lrint(a + (b - a) * p / 100.0); }
+static uint16_t apps1_count(void) { return F.apps1 ? (uint16_t)(F.apps1 - 1) : getenv("RIG_APPS1") ? (uint16_t)atoi(getenv("RIG_APPS1")) : lerp(APPS1_0, APPS1_100, 100.0 - pedal_now(1)); }
+static uint16_t apps2_count(void) { return F.apps2 ? (uint16_t)(F.apps2 - 1) : lerp(APPS2_0, APPS2_100, 100.0 - pedal_now(0)); }
+static uint16_t bse_count(uint32_t channel)
+{ if(channel == BSE1_ADC_CH) return F.bse1 ? (uint16_t)(F.bse1 - 1) : getenv("RIG_BSE1") ? (uint16_t)atoi(getenv("RIG_BSE1")) : lerp(BSE1_MIN, BSE1_MAX, brake_pct);
+  return lerp(BSE2_MIN, BSE2_MAX, brake_pct); }
+
+#ifdef RIG_ALL_TASKS
+bool car_input(GPIO_TypeDef *port, uint16_t pin) { return input_level(port, pin); }
+void car_output(GPIO_TypeDef *p, uint16_t pin, bool high)
+{
+  if(IS(Firmware_Ok)) fw_ok = high;
+  if(IS(MTR_EN)) mtr_en = high;
+  if(IS(Cascadia_ON)) cas_on = high;
+}
+uint16_t car_adc(const ADC_HandleTypeDef *adc, uint32_t channel)
+{
+  if(adc == app.board.stm32f767.hadc1) return apps1_count();
+  if(adc == app.board.stm32f767.hadc2) return apps2_count();
+  if(channel == BSE1_ADC_CH || channel == BSE2_ADC_CH) return bse_count(channel);
+  return 2000u;   /* cooling sensors */
+}
+#else
+GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *p, uint16_t pin) { return input_level(p, pin) ? GPIO_PIN_SET : GPIO_PIN_RESET; }
 void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t pin, GPIO_PinState s) { (void)p; (void)pin; (void)s; }
 void set_ecu_ok(bool s) { app.fw_state = s; fw_ok = s; }
 void set_buzzer(bool s) { (void)s; }
 void set_cascadia_enable(bool s) { app.cascadia_en = s; mtr_en = s; }
 void set_cascadia_on(bool s) { app.cascadia_on = s; cas_on = s; }
 void set_brakelight(bool s) { app.brakelight = s; }
-static void rule(const char *n, bool broken);
-void set_ssa(int d)   /* the HV-safe light */
-{ static bool lit; if(!G.late_frame || T >= 9000u) return; if(d > 0) lit = true;
-  if(late_frames && !app.tsal && !app.bms_fail && !app.imd_fail && !app.bspd_fail) rule("HV-safe light off after a message arrived mid-cycle", d == 0);
-  if(T >= 8900u) rule("HV-safe light never came on", !lit); }
+void set_ssa(int d) { check_light(d); }
 void ecu_force_safe_outputs(void) { }
 void ecu_watchdog_init(void) { }
 void ecu_watchdog_refresh(void) { }
 static ADC_HandleTypeDef a1, a2, a3; static uint32_t ch3;
 HAL_StatusTypeDef stm32f767_adc_switch_channel(ADC_HandleTypeDef *h, uint32_t ch) { (void)h; ch3 = ch; return HAL_OK; }
-static double pedal_now(int which) { const double v = G.rest + throttle_pct + (G.noise ? G.noise * (rand() / (double)RAND_MAX - .5) * 2 : 0); (void)which; return v < 0 ? 0 : v > 100 ? 100 : v; }
-static uint16_t lerp(double a, double b, double p) { return (uint16_t)lrint(a + (b - a) * p / 100.0); }
 HAL_StatusTypeDef stm32f767_adc_read_checked(ADC_HandleTypeDef *h, uint16_t *c)
-{ if(h == &a1) *c = F.apps1 ? (uint16_t)(F.apps1 - 1) : getenv("RIG_APPS1") ? (uint16_t)atoi(getenv("RIG_APPS1")) : lerp(APPS1_0, APPS1_100, 100.0 - pedal_now(1));
-  else if(h == &a2) *c = F.apps2 ? (uint16_t)(F.apps2 - 1) : lerp(APPS2_0, APPS2_100, 100.0 - pedal_now(0));
-  else if(ch3 == BSE1_ADC_CH) *c = F.bse1 ? (uint16_t)(F.bse1 - 1) : getenv("RIG_BSE1") ? (uint16_t)atoi(getenv("RIG_BSE1")) : lerp(BSE1_MIN, BSE1_MAX, brake_pct);
-  else *c = lerp(BSE2_MIN, BSE2_MAX, brake_pct); return HAL_OK; }
+{ *c = h == &a1 ? apps1_count() : h == &a2 ? apps2_count() : bse_count(ch3); return HAL_OK; }
 bool stm32f767_cycle_counter_available(void) { return true; }
 uint32_t stm32f767_cycle_counter_read(void) { return rig_us() * 216u; }
 uint32_t stm32f767_cycles_to_us(uint32_t c) { return c / 216u; }
+#endif
 
 /* --------------------------------------------------------------- CAN bus */
 /* RIG_RECORD=file, for compare_builds.py: every message to the inverter as it is loaded, and
@@ -218,7 +257,11 @@ static bool result_muted;
 
 bool can_start(const can_config_t *config)
 {
+#ifdef RIG_ALL_TASKS
+  ecu_board_can_started(config);
+#else
   (void)config;
+#endif
   mb.busy = result_muted = false;
   return true;
 }
@@ -238,11 +281,13 @@ bool can_send(unsigned mailbox, const can_frame_t *frame)
 }
 void can_cancel(uint8_t mailboxes) { (void)mailboxes; }
 
+#ifndef RIG_ALL_TASKS
 static void start_can(void)
 {
   canbus_device_init(&app.board.canbus, DER26_CAN_BITRATE_KBPS);
   (void)canbus_start(&app.board.canbus);
 }
+#endif
 
 static void report_tx_result(bool lost, bool dead)
 {
@@ -252,8 +297,12 @@ static void report_tx_result(bool lost, bool dead)
     return;
   }
   const can_events_t events = { .sent = !lost, .lost = lost && !dead, .failed = lost && dead };
+#ifdef RIG_ALL_TASKS
+  ecu_board_can_event(events);
+#else
   const uint32_t code = canbus_error_code(&events, 0u);
   (void)canbus_events_isr(&app.board.canbus, &events, code);
+#endif
 }
 #else
 static CAN_TypeDef can_regs;
@@ -286,6 +335,7 @@ static void report_tx_result(bool lost, bool dead)
 }
 #endif
 
+#ifndef RIG_ALL_TASKS
 bool ecu_ams_link_tx_poll(canbus_t *c) { (void)c; return false; }
 void ecu_dfu_poll(app_data_t *d) { (void)d; }
 #include "app/logging/ecu_data_logger.h"
@@ -301,6 +351,7 @@ uint32_t ecu_crash_run(void) { return 1u; }
 bool ecu_crash_last_calls(crash_calls_t *out) { memset(out, 0, sizeof *out); return false; }
 bool ecu_crash_last(crash_record_t *out, bool *is_new) { memset(out, 0, sizeof *out); *is_new = false; return false; }
 void ecu_data_logger_can_tx(uint32_t a, const uint8_t *b, bool c) { (void)a; (void)b; (void)c; }
+#endif
 
 /* RIG_ASK=1: a laptop asks for values every millisecond, ten times as often as is answered, and
  * every fifth request is nonsense. compare_builds.py also builds versions without the table. */
@@ -317,10 +368,15 @@ static void ask(void)
 static void ask(void) { }
 #endif
 
+#ifdef RIG_ALL_TASKS
+static void rx(uint32_t id, const uint8_t d[8])
+{ can_frame_t frame = { .id = id, .dlc = 8u }; memcpy(frame.data, d, 8u); rule("no filter for a message from the AMS or CM200", !ecu_board_can_rx(&frame)); }
+#else
 static void rx(uint32_t id, const uint8_t d[8])
 { bool ok = false; if(ams_is_known_can_id(id)) ok = ams_parse_can_frame(&app.board.ams, id, true, 8, d, HAL_GetTick());
   else if(cm200_is_known_can_id(id)) ok = cm200_parse_can_frame(&app.board.cm200, id, true, 8, d, HAL_GetTick());
   if(ok) { app.board.canbus.rx_accepted_count++; app.board.canbus.rx0_accepted_count++; } }
+#endif
 static void le(uint8_t *d, int v) { d[0] = (uint8_t)v; d[1] = (uint8_t)(v >> 8); }
 static void be(uint8_t *d, int v) { d[0] = (uint8_t)(v >> 8); d[1] = (uint8_t)v; }
 
@@ -602,6 +658,28 @@ static void explore_rules(void)
   static double ped[250]; ped[T % 250u] = (throttle_pct + G.rest + G.noise) * 2 + 4; double top = 0; if(on) for(int i = 0; i < 250; i++) top = fmax(top, ped[i]);
   rule("more torque than the pedal asks for", on && cm.cmd * .1 > top + 15); }
 
+#ifdef RIG_ALL_TASKS
+/* RIG_TASKS=1: what each task and the rest of the board did, for all_tasks_test.py.
+ * RIG_CARD=file saves the SD card. */
+static void report_tasks(void)
+{
+  static TaskStatus_t list[24]; const UBaseType_t n = uxTaskGetSystemState(list, 24, NULL);
+  for(UBaseType_t i = 0; i < n; i++)
+  {
+    task_wait_t wait = {0}; (void)task_wait_get(list[i].xHandle, &wait);
+    printf("task %s, runs %u, late %u, skipped %u\n", list[i].pcTaskName, sim_task_runs(list[i].xHandle), wait.late, wait.skipped);
+  }
+  ecu_data_logger_diag_t log; ecu_data_logger_get_diag(&log); sdcard_diag_t card = {0}; sdcard_service_get(&card);
+  printf("logger active %d, rows %u, raw %u, events %u, dropped %u, write errors %u, most waiting %u\n", log.active, log.decoded_rows, log.raw_records, log.event_rows, log.raw_dropped, log.write_errors, log.raw_high_water);
+  printf("card blocks written %u, read %u, checksum errors %u\n", sd_sim.writes, sd_sim.reads, sd_sim.crc_errors);
+  printf("motion samples %u, fault %d\n", ecu_board_state.motion_samples, app.acc_fault);
+  printf("dashboard bytes %u, fault %d\n", ecu_board_state.dashboard_bytes, app.dashboard_fault);
+  printf("received %u and %u, lost %u and %u\n", ecu_board_state.can_rx[0], ecu_board_state.can_rx[1], app.can_rx_overrun_count, app.can_rx1_overrun_count);
+  printf("watchdog on %d, longest wait %u ms\n", ecu_board_state.watchdog_on, ecu_board_state.longest_feed_ms);
+  printf("faults hard %d soft %d startup %d cli %d heartbeat %d coolant %d\n", app.hard_fault, app.soft_fault, app.startup_fault, app.cli_fault, app.task_heartbeat_fault, app.coolant_fault);
+  printf("command line:\n%s\n", ecu_board_state.cli);
+}
+#endif
 #ifndef RIG_MAIN
 #define RIG_MAIN main
 #endif
@@ -611,6 +689,7 @@ int RIG_MAIN(int argc, char **argv)
   if(getenv("RIG_CM_RESTART_MS")) cm_restart_ms = (uint32_t)atoi(getenv("RIG_CM_RESTART_MS"));
   if(argc < 2) { printf("%zu\n", sizeof sc / sizeof *sc); return 0; }
   static const scen_t fz = {"random", fuzz}; static const scen_t xs = {"explore", explore}; moving = argv[1][0] == 'm'; const bool xp = moving || argv[1][0] == 'x'; const int n = atoi(argv[1] + xp); const bool rnd = !xp && n >= 1000; const scen_t *s = xp ? &xs : rnd ? &fz : &sc[n]; const bool trace = argc > 2; srand(rnd ? n : getenv("RIG_SEED") ? atoi(getenv("RIG_SEED")) : 7);
+#ifndef RIG_ALL_TASKS
   memset(&app, 0, sizeof app); app.apps_fault = app.bse_fault = app.ams_fault = app.cm200_fault = true; app.rtd_mode = RTD_AWAIT_TSAL; app.current_source_epoch = 1;
 #ifdef RIG_MODEL
   extern const ecu_pack_current_calibration_t *rig_calibration(void);
@@ -618,9 +697,13 @@ int RIG_MAIN(int argc, char **argv)
 #else
   (void)ecu_pack_current_calibration_qualify(&g_ecu_pack_current_calibration, 1u, &app.pack_current_calibration_runtime);
 #endif
+#endif
   if(getenv("RIG_BUS") && !(bus_file = fopen(getenv("RIG_BUS"), "w"))) return 2;
   if(getenv("RIG_RECORD") && !(record = fopen(getenv("RIG_RECORD"), "w"))) return 2; mv_state = (uint32_t)n;
   if(xp) explore_setup((unsigned)n); if(getenv("RIG_AMS_FRAMES")) { replay = fopen(getenv("RIG_AMS_FRAMES"), "rb"); replay_on = replay != NULL; } if(s->pre) s->pre(); if(rnd) { if(n % 2) G.jitter = .1; G.drift = (n % 3) == 0; G.free_wheels = (n % 5) == 0; }
+#ifdef RIG_ALL_TASKS
+  ecu_board_power_on(); ecu_board_start();
+#else
   ams_init(&app.board.ams); cm200_init(&app.board.cm200); ecu_char_limiter_init(&app.char_limiter);
   poten_init(&app.board.apps1, APPS1_0, APPS1_100, &a1); poten_init(&app.board.apps2, APPS2_0, APPS2_100, &a2);
   pressure_sensor_init(&app.board.bse1, BSE1_MIN, BSE1_MAX, &a3, BSE1_ADC_CH); pressure_sensor_init(&app.board.bse2, BSE2_MIN, BSE2_MAX, &a3, BSE2_ADC_CH);
@@ -629,9 +712,15 @@ int RIG_MAIN(int argc, char **argv)
   app.board.stm32f767.adc3_mutex = osMutexNew(&adc3);
   app.can_start_pending = app.canbus_hw_fault = !app.board.canbus.started;
   rtd_task_start(&app); error_task_start(&app); canbus_task_start(&app); bse_task_start(&app); apps_task_start(&app); bppc_task_start(&app);
+#endif
   const uint32_t INJ = 22000u, END = getenv("RIG_END") ? (uint32_t)atoi(getenv("RIG_END")) : xp ? 50000u : 46000u; int rtd_lost = 0, air_open = 0; double before = 0, mn = 1e9, maxjump = 0, prev = 0; uint32_t t90 = 0, zero = 0; int off0 = 0; bool below = false;
   for(T = 1; T < END; T++) {
+#ifdef RIG_ALL_TASKS
+    ecu_board_pins();
+    if(T % 5000u == 0u) ecu_board_type("status");
+#else
     app.cool_heartbeat_tick = T;
+#endif
 #ifdef RIG_MODEL
     /* The residual monitor latches until a reset when it starts before the AMS sends. This
      * build is only for comparing torque, so start it again often enough to drive. */
@@ -654,7 +743,11 @@ int RIG_MAIN(int argc, char **argv)
     static uint32_t open_at = 0; if(!air_closed && T >= 9000u && T - open_at > 1500u && fw_ok && ams_bms_ok && (!open_at || G.rearm)) air_closed = true;
     if(air_closed && (!fw_ok || !ams_bms_ok)) { air_closed = false; open_at = T; if(T >= INJ) air_open++; if(trace) printf("%u AIRs open fw=%d bms=%d\n", T, fw_ok, ams_bms_ok); }
     static rtd_state_t pr; if(app.rtd_mode != pr) { if(pr == RTD_ENABLED && T >= INJ) rtd_lost++; if(trace) printf("%u rtd %d->%d\n", T, pr, app.rtd_mode); pr = app.rtd_mode; }
-    run_tasks(); record_state(); if(T >= INJ) check_torque_log(T - INJ, T + 1u == END);
+    run_tasks();
+#ifdef RIG_ALL_TASKS
+    check_light((int)(TIM3->CCR4 * 100u / 65535u));
+#endif
+    record_state(); if(T >= INJ) check_torque_log(T - INJ, T + 1u == END);
     if(T == INJ - 1u) { before = torque < 5 ? 80 : torque; off0 = cmds_off; prev = torque; }
     if(ped.n && app.board.cm200.torque_echo_mismatch_count > ped.echo_run) ped.echo_run = app.board.cm200.torque_echo_mismatch_count;
     if(T >= INJ) { if(torque < mn) mn = torque; if(cm.cmd == 0) zero++; if(torque < .9 * before) below = true; if(below && !t90 && torque >= .9 * before) t90 = T - INJ;
@@ -662,6 +755,10 @@ int RIG_MAIN(int argc, char **argv)
     check_rules(); if(xp && T >= INJ) explore_rules();
     if(trace && T >= INJ && (T - INJ) % (argc > 2 && !strcmp(argv[2], "t2") ? 1u : 50u) == 0u && T < INJ + 4000u) printf("%u cmd %d tq %.1f A %.1f lim %.1f rtd %d f: ams%d can%d%d%d apps%d bse%d bp%d cm%d/%d\n", T, cm.cmd, torque, amps, app.char_limiter.torque_limit_nm, app.rtd_mode, app.ams_fault, app.canbus_rx_fault, app.canbus_tx_fault, app.canbus_hw_fault, app.apps_fault, app.bse_fault, app.bppc_fault, app.cm200_fault, app.cm200_ready);
   }
+#ifdef RIG_ALL_TASKS
+  if(getenv("RIG_TASKS")) report_tasks();
+  if(getenv("RIG_CARD") && !ecu_board_save_card(getenv("RIG_CARD"))) { perror(getenv("RIG_CARD")); return 2; }
+#endif
   const char *end = torque >= .9 * before ? "recovers" : app.char_limiter.fault_latched || app.cm200_runtime_fault_latched || app.board.canbus.tx_outcome_uncertain_latched ? "NEEDS ECU RESET" : rtd_lost ? "needs RTD again" : (throttle_pct > 5 ? "lift pedal, then drives" : "REDUCED TORQUE");
   if(record) { fprintf(record, "end lost %d moves %d\n", tx_lost, limit_moves); fclose(record); }
   if(rnd) return bad_rules != 0;

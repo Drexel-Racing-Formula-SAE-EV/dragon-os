@@ -18,6 +18,7 @@ typedef struct
     ucontext_t context;
     TaskFunction_t run;
     void *argument;
+    uint32_t runs;
 } sim_task_t;
 
 typedef struct
@@ -45,6 +46,7 @@ static TickType_t first_tick;
 
 void sim_set_tick(uint32_t tick) { xTickCount = tick; }
 bool sim_busy(void) { return busy; }
+uint32_t sim_task_runs(const void *task) { return tasks[*((const TCB_t *)task)->pxTopOfStack].runs; }
 bool sim_in_task(void) { return in_task; }
 bool sim_critical(void) { return critical != 0u; }
 BaseType_t xPortIsInsideInterrupt(void) { return (interrupt != 0u) ? pdTRUE : pdFALSE; }
@@ -90,7 +92,9 @@ void vPortYield(void)
     sim_task_t *const from = current();
     vTaskSwitchContext();
     sim_task_t *const to = current();
-    if(to != from) swapcontext(&from->context, &to->context);
+    if(to == from) return;
+    to->runs++;
+    swapcontext(&from->context, &to->context);
 }
 
 /* A task that waits in a loop and yields each time: every round takes a moment. */
