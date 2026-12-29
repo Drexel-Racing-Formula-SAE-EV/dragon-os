@@ -167,9 +167,17 @@ static void setup(void)
     on_wire_frame = frame; on_wire_select = select_edge;
 }
 
+/* Lets a scan that is under way end, so that the next part starts between two messages. */
+static void run_on(uint64_t end)
+{
+    run_until(end);
+    while(sim_busy()) run_until(now + 1u);
+}
+
 int main(int argc, char **argv)
 {
     setup();
+    sim_set_tick(MS);
     title("start-up");
     app_create();
     if((argc > 1) && !strcmp(argv[1], "tasks"))
@@ -177,11 +185,11 @@ int main(int argc, char **argv)
         /* The scan task as it runs in the car. */
         running = true;
         title("scans, 1 s");
-        run_until(now + 1000000u);
+        run_on(now + 1000000u);
         title("scans with no answer from the chain for 0.3 s, then 0.4 s");
-        Flt.chain_dead = true; run_until(now + 300000u); Flt.chain_dead = false; run_until(now + 400000u);
+        Flt.chain_dead = true; run_on(now + 300000u); Flt.chain_dead = false; run_on(now + 400000u);
         title("scans after a reset of chip 2, 0.6 s");
-        Flt.reset_chip[1] = true; run_until(now + 600000u);
+        Flt.reset_chip[1] = true; run_on(now + 600000u);
         flush();
         return 0;
     }

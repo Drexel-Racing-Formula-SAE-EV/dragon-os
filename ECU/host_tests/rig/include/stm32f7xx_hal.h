@@ -3,6 +3,10 @@
 #define RIG_HAL_H
 #include "../../include/stm32f7xx_hal.h"
 #include <stdbool.h>
+typedef struct { uint32_t CYCCNT; } rig_dwt_t;     /* the cycle counter */
+extern rig_dwt_t rig_dwt;
+#define DWT (&rig_dwt)
+#include "cmsis_compiler.h"
 typedef struct { uint32_t n; } GPIO_TypeDef;
 extern GPIO_TypeDef rig_port[8];
 #define GPIOA (&rig_port[0])

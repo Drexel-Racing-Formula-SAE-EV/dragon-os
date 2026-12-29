@@ -13,6 +13,7 @@ As of 2026-12-27. The AMS and ECU firmware have previously undergone hardware br
 - Structure and layer checks
 - With the generated logger messages, fault timer, watchdog, events in flash and stack check: all of the above again, the memory checkers and analyzers. Both rigs gave the same output, 3 AMS and 6 ECU builds. They don't cover the flash writes or the ECU cooling task
 - One FreeRTOS folder and `ci/scripts/build_common.sh`: the images of all 6 presets, of the default ECU build, the ECU build with the contained logger and an AMS bench build are byte for byte the same as before, with commit, time, source hash and the FreeRTOS path in texts held equal
+- Both fault rigs on the real FreeRTOS with simulated time (`sim/kernel`) in place of their own small scheduler. ECU: the same result in all 74 scenarios, 4 builds. AMS: the same outcome for every fault, 4 builds, and trip times within the spread of 40 random runs per fault. Random runs with late tasks take another course, because a late task now blocks in the kernel
 
 ## Still to run on the consolidated revision
 

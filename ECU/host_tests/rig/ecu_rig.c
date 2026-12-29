@@ -6,11 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ucontext.h>
 #define main unused_consumer_main
 #include "../power/ams_power_consumer_test.c"
 #undef main
 #include "app/app.h"
+#include "sim/kernel/sim_kernel.h"
+#include "queue.h"
 #include "config/ecu_config.h"
 #include "app/tasks/bse_task.h"
 #include "app/tasks/rtd_task.h"
@@ -26,13 +27,6 @@ GPIO_TypeDef rig_port[8];
 TIM_TypeDef host_tim3, host_tim4, host_tim5;
 static uint32_t T;
 
-/* ------------------------------------------------ tiny cooperative RTOS */
-typedef struct { ucontext_t c; void (*fn)(void *); uint32_t wake; QueueHandle_t q; unsigned prio; char stack[256 * 1024]; } task_t;
-static task_t tk[8]; static int ntk, cur = -1; static ucontext_t sched;
-static void tramp(int i) { tk[i].fn(&app); }
-TaskHandle_t xTaskCreateStatic(void (*fn)(void *), const char *n, uint32_t d, void *a, UBaseType_t p, StackType_t *s, StaticTask_t *t)
-{ (void)n; (void)d; (void)a; (void)s; (void)t; task_t *k = &tk[ntk]; k->fn = fn; k->prio = p; getcontext(&k->c);
-  k->c.uc_stack.ss_sp = k->stack; k->c.uc_stack.ss_size = sizeof k->stack; k->c.uc_link = &sched; makecontext(&k->c, (void (*)(void))tramp, 1, ntk); return &tk[ntk++]; }
 static bool chance(double p);
 /* RIG_TORQUE_LOG=1, for torque_log_test.py: what the log says lowered the torque since the
  * fault, and whether a torque below what the pedal asks for ever has no name. */
@@ -48,43 +42,83 @@ static void check_torque_log(uint32_t since_fault, bool last)
 #else
 static void check_torque_log(uint32_t since_fault, bool last) { (void)since_fault; (void)last; }
 #endif
-static double rig_jitter(void);
-static uint32_t rig_late(void);
-static void block(uint32_t t, QueueHandle_t q) { if(chance(rig_jitter())) t += 1u + (uint32_t)rand() % rig_late(); tk[cur].wake = t; tk[cur].q = q; swapcontext(&tk[cur].c, &sched); }
-uint32_t osKernelGetTickCount(void) { return T; }
+/* ------------------------------------------------------------------ RTOS */
+/* The real kernel, sim/kernel/sim_kernel.h. Its tick is T. */
 #define HAL_AHEAD 700u   /* on the board the HAL tick starts before the kernel */
 static uint32_t hal_skew;   /* milliseconds that passed inside a task */
-uint32_t HAL_GetTick(void) { return T + HAL_AHEAD + hal_skew; }
-osStatus_t osDelayUntil(uint32_t t) { if((int32_t)(t - T) > 0) block(t, NULL); return osOK; }
-/* As FreeRTOS 11.3.1. */
-TickType_t xTaskPeriodicDelay(TickType_t *last, TickType_t period)
-{
-    const TickType_t gone = T - *last, periods = gone / period;
-    *last += periods * period;
-    block(T + period - (gone - (periods * period)), NULL);
-    return periods;
-}
-TickType_t xTaskGetTickCount(void) { return T; }
-TaskHandle_t xTaskGetCurrentTaskHandle(void) { return (cur < 0) ? NULL : (TaskHandle_t)&tk[cur]; }
-uint32_t task_wait_job_cycles(void) { return 0u; }
-/* No task here waits for a wake. */
-uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t longest) { (void)clear; (void)longest; abort(); }
-void vTaskNotifyGiveFromISR(TaskHandle_t t, BaseType_t *woken) { (void)t; (void)woken; abort(); }
-osStatus_t osDelay(uint32_t ms) { block(T + (ms ? ms : 1u), NULL); return osOK; }
-void taskYIELD(void) { block(T + 1u, NULL); }
-osStatus_t osMutexAcquire(osMutexId_t m, uint32_t t) { (void)m; (void)t; return osOK; }
-osStatus_t osMutexRelease(osMutexId_t m) { (void)m; return osOK; }
-UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t t) { (void)t; return 100u; }
-void vTaskDelete(TaskHandle_t t) { (void)t; abort(); }
-bool xPortIsInsideInterrupt(void) { return false; }
-QueueHandle_t xQueueCreateStatic(UBaseType_t l, UBaseType_t s, uint8_t *b, StaticQueue_t *q) { q->storage = b; q->item_size = s; q->length = l; q->messages = 0; return q; }
-BaseType_t xQueueOverwrite(QueueHandle_t q, const void *i) { memcpy(q->storage, i, q->item_size); q->messages = 1; return pdPASS; }
-UBaseType_t uxQueueMessagesWaiting(QueueHandle_t q) { return q->messages; }
-BaseType_t xQueueReceive(QueueHandle_t q, void *i, uint32_t ms)
-{ if(!q->messages) block(T + ms, q); if(!q->messages) return pdFAIL; memcpy(i, q->storage, q->item_size); q->messages = 0; return pdPASS; }
+/* While the tasks run, sim_now is the time. It ends at T, unless one of them is busy. */
+static uint32_t rig_us(void) { return (uint32_t)(sim_in_task() ? sim_now : T * 1000ull); }
+uint32_t HAL_GetTick(void) { return rig_us() / 1000u + HAL_AHEAD + hal_skew; }
+/* Everything that is due in this millisecond. */
 static void run_tasks(void)
-{ for(;;) { int best = -1; for(int i = 0; i < ntk; i++) { const bool ready = (int32_t)(T - tk[i].wake) >= 0 || (tk[i].q && tk[i].q->messages);
-      if(ready && (best < 0 || tk[i].prio > tk[best].prio)) best = i; } if(best < 0) return; cur = best; tk[best].q = NULL; tk[best].wake = T; swapcontext(&sched, &tk[best].c); } }
+{
+    static bool started;
+    if(!started)
+    {
+        started = true;
+        sim_now = T * 1000ull;
+        sim_set_tick(T);
+    }
+    sim_run_until(T * 1000ull);
+}
+/* bus_step() and ams_step() are the hardware. They run between the milliseconds. */
+uint64_t sim_hw_next(void) { return SIM_NEVER; }
+void sim_hw_run(void) { }
+rig_dwt_t rig_dwt;
+void sim_time_moved(void) { rig_dwt.CYCCNT = (uint32_t)(sim_now * 216u); }
+
+/* A task that comes late: something else had the processor when its wait was over. */
+static double rig_jitter(void);
+static uint32_t rig_late(void);
+static uint32_t late_ms(void) { return chance(rig_jitter()) ? 1u + (uint32_t)rand() % rig_late() : 0u; }
+static void sleep_ms(uint32_t ms) { if(ms != 0u) sim_sleep_until((T + ms) * 1000ull); }
+TickType_t __real_xTaskPeriodicDelay(TickType_t *last, TickType_t period);
+TickType_t __wrap_xTaskPeriodicDelay(TickType_t *last, TickType_t period)
+{
+    const uint32_t late = late_ms();
+    const TickType_t missed = __real_xTaskPeriodicDelay(last, period);
+    sleep_ms(late);
+    return missed;
+}
+osStatus_t __real_osDelayUntil(uint32_t tick);
+osStatus_t __wrap_osDelayUntil(uint32_t tick)
+{
+    const uint32_t late = ((int32_t)(tick - T) > 0) ? late_ms() : 0u;
+    const osStatus_t status = __real_osDelayUntil(tick);
+    sleep_ms(late);
+    return status;
+}
+osStatus_t __real_osDelay(uint32_t ms);
+osStatus_t __wrap_osDelay(uint32_t ms)
+{
+    const uint32_t late = late_ms();
+    const osStatus_t status = __real_osDelay(ms);
+    sleep_ms(late);
+    return status;
+}
+/* A message still wakes the task at once. */
+BaseType_t __real_xQueueReceive(QueueHandle_t queue, void *item, TickType_t longest);
+BaseType_t __wrap_xQueueReceive(QueueHandle_t queue, void *item, TickType_t longest)
+{
+    if(uxQueueMessagesWaiting(queue) == 0u) longest += late_ms();
+    return __real_xQueueReceive(queue, item, longest);
+}
+
+uint32_t SystemCoreClock = 216000000u;
+/* The kernel notes every switch for the timeline, which is not in the rig. */
+uint32_t timeline_task(const char *name) { (void)name; return 0u; }
+void timeline_add(uint32_t what, uint32_t who, uint32_t more) { (void)what; (void)who; (void)more; }
+void timeline_irq_enter(void) { }
+void timeline_irq_exit(void) { }
+#if __has_include("platform/health/timeline.h")
+#include "platform/health/timeline.h"
+bool timeline_freeze(timeline_reason_t reason, uint8_t who) { (void)reason; (void)who; return false; }
+#endif
+/* Not in versions before platform/health/task_cpu.c. */
+__attribute__((weak)) uint32_t task_wait_job_cycles(void) { return 0u; }
+__attribute__((weak)) void task_cpu_switch_out(const void *task, volatile uint32_t *top) { (void)task; (void)top; }
+void ecu_crash_assert(uint32_t line) { fprintf(stderr, "kernel check failed, line %u\n", line); abort(); }
+void vApplicationStackOverflowHook(TaskHandle_t task, char *name) { (void)task; fprintf(stderr, "stack of %s overflowed\n", name); abort(); }
 
 /* ------------------------------------------------------------ the faults */
 static struct { double ecu_tx_loss, ams_loss, cm_loss; bool ecu_tx_dead, ams_dead, cm_dead, bus_dead;
@@ -136,7 +170,7 @@ HAL_StatusTypeDef stm32f767_adc_read_checked(ADC_HandleTypeDef *h, uint16_t *c)
   else if(ch3 == BSE1_ADC_CH) *c = F.bse1 ? (uint16_t)(F.bse1 - 1) : getenv("RIG_BSE1") ? (uint16_t)atoi(getenv("RIG_BSE1")) : lerp(BSE1_MIN, BSE1_MAX, brake_pct);
   else *c = lerp(BSE2_MIN, BSE2_MAX, brake_pct); return HAL_OK; }
 bool stm32f767_cycle_counter_available(void) { return true; }
-uint32_t stm32f767_cycle_counter_read(void) { return T * 216000u; }
+uint32_t stm32f767_cycle_counter_read(void) { return rig_us() * 216u; }
 uint32_t stm32f767_cycles_to_us(uint32_t c) { return c / 216u; }
 
 /* --------------------------------------------------------------- CAN bus */
@@ -590,7 +624,9 @@ int RIG_MAIN(int argc, char **argv)
   ams_init(&app.board.ams); cm200_init(&app.board.cm200); ecu_char_limiter_init(&app.char_limiter);
   poten_init(&app.board.apps1, APPS1_0, APPS1_100, &a1); poten_init(&app.board.apps2, APPS2_0, APPS2_100, &a2);
   pressure_sensor_init(&app.board.bse1, BSE1_MIN, BSE1_MAX, &a3, BSE1_ADC_CH); pressure_sensor_init(&app.board.bse2, BSE2_MIN, BSE2_MAX, &a3, BSE2_ADC_CH);
-  start_can(); app.board.stm32f767.adc3_mutex = &a3;
+  start_can();
+  static StaticSemaphore_t adc3_memory; static const osMutexAttr_t adc3 = {"adc3", osMutexPrioInherit, &adc3_memory, sizeof adc3_memory};
+  app.board.stm32f767.adc3_mutex = osMutexNew(&adc3);
   app.can_start_pending = app.canbus_hw_fault = !app.board.canbus.started;
   rtd_task_start(&app); error_task_start(&app); canbus_task_start(&app); bse_task_start(&app); apps_task_start(&app); bppc_task_start(&app);
   const uint32_t INJ = 22000u, END = getenv("RIG_END") ? (uint32_t)atoi(getenv("RIG_END")) : xp ? 50000u : 46000u; int rtd_lost = 0, air_open = 0; double before = 0, mn = 1e9, maxjump = 0, prev = 0; uint32_t t90 = 0, zero = 0; int off0 = 0; bool below = false;

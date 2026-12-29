@@ -698,7 +698,7 @@ result ok
 start the cell measurement:
   1/26F83341!
 read all cells:
-  1/26F83341! 20/8A1C5E59 22/2650EDBE 23/13A574A2RULE BROKEN at 3711 ms: watchdog about to reset the AMS
+  1/26F83341! 20/8A1C5E59 22/2650EDBE 23/13A574A2RULE BROKEN at 3701 ms: watchdog about to reset the AMS
  24/C188EF5A 25/E1462C7E
   26/04274CAF 27/2EA66133 28/7F9C0F5F 19/C8A7C0BC 29/4B1A8B0D
 read the temperatures:
@@ -791,20 +791,20 @@ start the chain again: 14 lines, ADCD3526, failed
 
 # every 10th reply damaged
 start the cell measurement: 1 lines, 26F83341, ok
-read all cells: 20 lines, F830DB9B, ok
-read the temperatures: 21 lines, D8B16DA7, ok
-check the settings: 3 lines, 36614822, ok
-check the status: 11 lines, 31EDE4E3, ok
-balancing on: 10 lines, 4A7A2344, ok
+read all cells: 18 lines, 4E1DA4EF, ok
+read the temperatures: 23 lines, 56A04C09, ok
+check the settings: 2 lines, 47307012, ok
+check the status: 14 lines, F4AAE566, ok
+balancing on: 13 lines, 4A7E025E, ok
 balancing off: 9 lines, 16B933DA, ok
-balancing off, the fast way: 10 lines, ADE5CFF0, ok
-settings of chip 2 after a reset: 19 lines, 6435094A, ok
-test: power-on: 170 lines, FB3699EA, ok
-test: second AUX converter: 17 lines, 7BE3EE37, ok
-test: thermistor wires: 31 lines, 3C794A55, ok
+balancing off, the fast way: 11 lines, 701C12A8, ok
+settings of chip 2 after a reset: 19 lines, B1746548, ok
+test: power-on: 158 lines, A5C8AC7A, ok
+test: second AUX converter: 16 lines, A937F233, ok
+test: thermistor wires: 33 lines, ABB140AE, ok
 test: S converter: 0 lines, 811C9DC5, ok
-test: cell wires: 59 lines, DBA3A9AF, ok
-start the chain again: 210 lines, E7CB698B, ok
+test: cell wires: 48 lines, AFAB6F09, ok
+start the chain again: 213 lines, 427D83AA, ok
 
 # chip 2 was reset
 start the cell measurement: 1 lines, 26F83341, ok
