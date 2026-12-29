@@ -96,6 +96,13 @@ static void command(void)
         csd[7] = (uint8_t)(size >> 16); csd[8] = (uint8_t)(size >> 8); csd[9] = (uint8_t)size;
         put(0u); put_block(csd, 16u, false); break;
     }
+    case 13: /* SD status: two answer bytes, then 64 bytes */
+    {
+        static const uint8_t status[64] = { [10] = 0x90u };  /* erases 4 MB at a time */
+        put(app ? 0u : 4u);
+        if(app && sd_sim.status) { put(0u); put_block(status, sizeof(status), false); }
+        break;
+    }
     case 12: reading = false; put(0xFFu); put(0u); break;
     case 17: block = arg; put(0u); read_next(); break;
     case 18: block = arg; reading = true; put(0u); read_next(); break;
@@ -129,7 +136,7 @@ static void block_done(void)
     put(0xE5u); put(0x00u); put(0x00u); /* accepted, then busy */
 }
 
-static uint8_t transfer(uint8_t in)
+uint8_t sd_sim_transfer(uint8_t in)
 {
     if((++bytes % 1500u) == 0u) sd_sim_ms++; /* 13.5 MHz */
     if(sd_sim.absent || !selected) return 0xFFu;
@@ -162,11 +169,18 @@ void sd_sim_reset(void)
     multi = reading = selected = app_cmd = ready = false;
 }
 
+void sd_sim_select(bool on)
+{
+    selected = on;
+    if(!selected) cmd_n = 0u;
+}
+
+#ifndef SD_SIM_CARD_ONLY
 HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *hspi, const uint8_t *tx,
                                           uint8_t *rx, uint16_t size, uint32_t timeout)
 {
     (void)hspi; (void)timeout;
-    for(uint16_t i = 0u; i < size; i++) rx[i] = transfer(tx[i]);
+    for(uint16_t i = 0u; i < size; i++) rx[i] = sd_sim_transfer(tx[i]);
     return HAL_OK;
 }
 
@@ -174,18 +188,18 @@ HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef *hspi, const uint8_t *tx,
                                    uint16_t size, uint32_t timeout)
 {
     (void)hspi; (void)timeout;
-    for(uint16_t i = 0u; i < size; i++) (void)transfer(tx[i]);
+    for(uint16_t i = 0u; i < size; i++) (void)sd_sim_transfer(tx[i]);
     return HAL_OK;
 }
 
 void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState on)
 {
     (void)port; (void)pin;
-    selected = (on == GPIO_PIN_RESET);
-    if(!selected) cmd_n = 0u;
+    sd_sim_select(on == GPIO_PIN_RESET);
 }
 
 #ifndef SD_SIM_REAL_CLOCK
 void HAL_Delay(uint32_t ms) { sd_sim_ms += ms; }
 uint32_t HAL_GetTick(void) { return sd_sim_ms; }
+#endif
 #endif

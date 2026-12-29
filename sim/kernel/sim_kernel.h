@@ -52,4 +52,6 @@ void sim_set_tick(uint32_t tick);
 void sim_run_until(uint64_t us);
 /* A task was busy when the last sim_run_until() ended. */
 bool sim_busy(void);
+/* How often a task (its FreeRTOS handle) got the processor. */
+uint32_t sim_task_runs(const void *task);
 #endif

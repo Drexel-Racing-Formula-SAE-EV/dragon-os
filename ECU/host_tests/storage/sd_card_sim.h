@@ -17,6 +17,7 @@ typedef struct
     bool absent;            /* nothing answers */
     bool busy;              /* holds the line low, as a card that never gets ready */
     bool no_crc_command;    /* old card: CMD59 is not known */
+    bool status;            /* answers ACMD13, as real cards do. Without it the driver waits 200 ms */
     uint32_t refuse_from;   /* write number (from 1) that fails ... */
     uint32_t refuse_count;  /* ... and how many tries in a row; 0 is never */
     uint32_t flip_write;    /* damage one bit of this write on the way to the card */
@@ -31,4 +32,7 @@ extern uint32_t sd_sim_ms;
 extern uint8_t sd_sim_blocks[SD_SIM_BLOCKS][512];
 
 void sd_sim_reset(void);
+/* The card alone, for a simulation with its own SPI bus: build with SD_SIM_CARD_ONLY. */
+void sd_sim_select(bool on);
+uint8_t sd_sim_transfer(uint8_t in);
 #endif

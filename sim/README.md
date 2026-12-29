@@ -7,6 +7,7 @@
 | `hil/` | Hardware in the loop: an ESP32 plays the pack for a real AMS board, using C code generated from `plant/` | ESP-IDF, bench hardware |
 | `sil/` | Software in the loop: AMS and ECU code on an emulated Cortex-M7 | Renode, `arm-none-eabi-gcc` |
 | `kernel/` | The real FreeRTOS on simulated time, in a PC program. The fault rigs in `AMS/host_tests/rig` and `ECU/host_tests/rig` run all their tasks on it. Test: `make -C platform/host_tests sim_kernel_test` | gcc |
+| `ecu/` | The ECU board on simulated time: serial ports, SD card, motion sensor, CAN interrupts, watchdog. With it `ECU/host_tests/rig` runs the real start-up code and all 12 ECU tasks. Test: `make -C ECU/host_tests all-tasks` | gcc, Python |
 | `models/` | Separate fuse, power-limit and thermistor models that check the firmware's math | Python, gcc |
 
 The tests that run on every change are in `AMS/host_tests/`, not here.
