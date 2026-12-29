@@ -1,6 +1,6 @@
 /*
  * ams_drive_60s_project.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Driving on the ground with the 60S pack. Same car as the wheels-up build, but
  * none of its relaxations except the ones named here.

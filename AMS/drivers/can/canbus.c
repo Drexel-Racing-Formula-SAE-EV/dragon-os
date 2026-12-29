@@ -1,6 +1,6 @@
 /**
  * @file canbus.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief CAN start-up, receive filters and the error interrupt. Sending: canbus_tx.c, receiving:
  *        canbus_rx.c, faults and bus-off recovery: canbus_errors.c

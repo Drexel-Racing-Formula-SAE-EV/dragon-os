@@ -1,6 +1,6 @@
 /**
  * @file canbus_tx.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief Sending: building messages, the three mailboxes and their interrupts
  */

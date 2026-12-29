@@ -1,5 +1,5 @@
 /* The few chip registers that platform/boot/dfu_app.c uses, as variables of the test.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef FAKE_STM32F7XX_H
 #define FAKE_STM32F7XX_H
 #include <stdint.h>

@@ -1,6 +1,6 @@
 /*
  * late_timer.h - looks where the program is shortly before the watchdog resets it.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * TIM6 restarts with every watchdog refresh. If the refreshes stop, its interrupt
  * comes at 60 % of the watchdog time (the watchdog's own clock may run 45 % fast)

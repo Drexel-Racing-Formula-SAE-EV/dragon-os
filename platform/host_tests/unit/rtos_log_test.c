@@ -1,6 +1,6 @@
 /*
  * rtos_log_test.c - timeline, late cycles and mutex waits.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  *   rtos_log_test FILE   also writes a timeline for the test of Tools/logs/timeline.py
  */

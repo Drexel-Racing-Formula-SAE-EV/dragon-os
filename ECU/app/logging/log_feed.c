@@ -1,4 +1,4 @@
-/* log_feed.c - see log_feed.h. Author: Mahad Faisal* (2026) */
+/* log_feed.c - see log_feed.h. Author: Mahad Faisal (2026) */
 #include "app/logging/log_feed.h"
 
 #include <string.h>

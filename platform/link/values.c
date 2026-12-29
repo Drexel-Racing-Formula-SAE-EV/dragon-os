@@ -1,4 +1,4 @@
-/* values.c - see values.h. Author: Mahad Faisal* (2026) */
+/* values.c - see values.h. Author: Mahad Faisal (2026) */
 #include "values.h"
 
 #include <stddef.h>

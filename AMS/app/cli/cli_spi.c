@@ -1,6 +1,6 @@
 /**
 * @file cli_spi.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief spi command: one function for each sub-command, and the list of them at the end
 * @version 0.1

@@ -1,5 +1,5 @@
 /* task_cpu_short_test.c - the short version of task_cpu.c, as on the ECU.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #include <assert.h>
 #include <stdio.h>
 #include "platform/health/task_cpu.h"

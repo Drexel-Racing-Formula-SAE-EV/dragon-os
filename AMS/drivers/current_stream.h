@@ -1,6 +1,6 @@
 /*
  * current_stream.h - pack current sampled 100,000 times a second in the background.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * AMS_CURRENT_STREAM, off by default. TIM8 starts both converters together every
  * 10 us and DMA stores the pairs in a ring of 41 ms, so the CPU does nothing per

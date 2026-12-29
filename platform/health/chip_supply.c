@@ -1,4 +1,4 @@
-/* chip_supply.c - see chip_supply.h. Author: Mahad Faisal* (2026) */
+/* chip_supply.c - see chip_supply.h. Author: Mahad Faisal (2026) */
 #include "platform/health/chip_supply.h"
 
 #include <stddef.h>

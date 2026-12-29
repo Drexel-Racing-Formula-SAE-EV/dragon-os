@@ -7,7 +7,7 @@ function report = preflight_campaign(names,label)
 % estimator confidence, innovation, polarization, temperature and measurement
 % validity remain authoritative; preflight never substitutes for those gates.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 if nargin<2||strlength(string(label))==0,label='campaign';end
 if isstring(names),names=cellstr(names);end
 

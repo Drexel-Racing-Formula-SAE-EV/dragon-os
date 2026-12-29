@@ -1,5 +1,5 @@
 /* bytes.h - numbers in a message, high byte first (big-endian), as our CAN messages have them.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef PLATFORM_LIB_BYTES_H
 #define PLATFORM_LIB_BYTES_H
 

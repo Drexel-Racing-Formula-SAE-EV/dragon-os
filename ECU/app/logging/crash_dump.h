@@ -1,6 +1,6 @@
 /*
  * crash_dump.h - memory of the ECU at a crash, for a debugger on a PC.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Bench only, off by default: ECU_CRASH_DUMP=1. After a CPU fault CrashCatcher
  * (board/Middlewares/Third_Party/CrashCatcher) puts the registers, the stack that was

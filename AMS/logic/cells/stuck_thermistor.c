@@ -1,6 +1,6 @@
 /*
  * stuck_thermistor.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Warning for a stuck thermistor selector. See stuck_thermistor.h.
  */

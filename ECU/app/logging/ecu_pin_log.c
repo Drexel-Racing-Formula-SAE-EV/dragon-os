@@ -1,4 +1,4 @@
-/* ecu_pin_log.c - see ecu_pin_log.h. Author: Mahad Faisal* (2026) */
+/* ecu_pin_log.c - see ecu_pin_log.h. Author: Mahad Faisal (2026) */
 #include "app/logging/ecu_pin_log.h"
 
 #include <string.h>

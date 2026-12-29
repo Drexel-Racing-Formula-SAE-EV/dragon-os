@@ -1,6 +1,6 @@
 /*
  * values_table.h - the AMS values that a laptop can read over CAN: platform/link/values.h, `der list`.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Also the lists of events and the last crash. Read only, and the AMS sends nothing unless a laptop asks. Requests wait in the second receive
  * buffer of the chip (FIFO1, three messages), without an interrupt: when it is full, more are lost

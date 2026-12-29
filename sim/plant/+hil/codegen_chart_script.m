@@ -6,7 +6,7 @@ function script = codegen_chart_script(pack_cfg)
 % Simulink, but hil.generate_code blocks that mode. Use hil.run_reference for
 % independently evolved per-group states.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 [pack_cfg, ~] = hil.validate_configuration(pack_cfg);
 Ns = double(pack_cfg.series_groups);

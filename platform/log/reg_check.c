@@ -1,4 +1,4 @@
-/* reg_check.c - see reg_check.h. Author: Mahad Faisal* (2026) */
+/* reg_check.c - see reg_check.h. Author: Mahad Faisal (2026) */
 #include "platform/log/reg_check.h"
 
 #include <stddef.h>

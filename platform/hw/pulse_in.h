@@ -1,6 +1,6 @@
 /*
  * pulse_in.h - frequency and high time of a pulse signal, for both boards.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * For a timer in PWM input mode: one channel captures the period, a second one the
  * high time. The capture interrupt stores the two together, so a task never mixes

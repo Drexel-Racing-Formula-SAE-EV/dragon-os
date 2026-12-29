@@ -3,7 +3,7 @@
  * to lines, the queue of bytes to send, splitting a line into words, finding the command and
  * checking numbers. No ST or FreeRTOS here: the board has the UART, the task and the locks.
  *
- * First version by Cole Bardin (cab572@drexel.edu). Author: Mahad Faisal* (2026)
+ * First version by Cole Bardin (cab572@drexel.edu). Author: Mahad Faisal (2026)
  */
 #ifndef CLI_CORE_H
 #define CLI_CORE_H

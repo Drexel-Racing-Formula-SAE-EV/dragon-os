@@ -1,6 +1,6 @@
 /*
  * estimator_sim.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Battery simulator (AMS_ENABLE_HIL_CAN): the estimator runs on pack voltage, current
  * and temperature from CAN. In no build of ci/ams/. Included once, by

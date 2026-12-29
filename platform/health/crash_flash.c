@@ -3,7 +3,7 @@
  *
  *
  * Start-up only: the core stalls while the flash works, up to 1 s per sector.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #include "platform/log/crash_log.h"
 

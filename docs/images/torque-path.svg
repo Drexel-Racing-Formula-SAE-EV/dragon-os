@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 315" role="img" aria-label="Torque path in seven steps with the battery limit from the AMS" font-family="Arial,Helvetica,sans-serif" font-size="14" fill="#111">
+<defs><marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1L8 4L0 7z"/></marker></defs>
+<rect width="970" height="315" fill="#fff"/>
+<rect x="100" y="34" width="662" height="100" fill="none" stroke="#111" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="106" y="28" font-size="12">ECU pedal task, 100 Hz</text>
+<rect x="790" y="34" width="104" height="100" fill="none" stroke="#111" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="790" y="28" font-size="12">ECU CAN task</text>
+<text x="10" y="89">Pedals</text>
+<path d="M56 84H110" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="110" y="56" width="97" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="158.5" y="80.0" text-anchor="middle" font-weight="bold">1 gate</text><text x="158.5" y="98.0" text-anchor="middle">faults, ready</text>
+<path d="M207 84H219" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="219" y="56" width="97" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="267.5" y="80.0" text-anchor="middle" font-weight="bold">2 pedal</text><text x="267.5" y="98.0" text-anchor="middle">% to Nm</text>
+<path d="M316 84H328" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="328" y="56" width="97" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="376.5" y="80.0" text-anchor="middle" font-weight="bold">3 inverter</text><text x="376.5" y="98.0" text-anchor="middle">its limit</text>
+<path d="M425 84H437" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="437" y="56" width="97" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="485.5" y="80.0" text-anchor="middle" font-weight="bold">4 ceiling</text><text x="485.5" y="98.0" text-anchor="middle">150 Nm</text>
+<path d="M534 84H546" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="546" y="56" width="97" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="594.5" y="80.0" text-anchor="middle" font-weight="bold">5 ramp</text><text x="594.5" y="98.0" text-anchor="middle">Nm/s</text>
+<path d="M643 84H655" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="655" y="56" width="97" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="703.5" y="80.0" text-anchor="middle" font-weight="bold">6 battery</text><text x="703.5" y="98.0" text-anchor="middle">its limit</text>
+<path d="M752 84H797" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="797" y="56" width="90" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="842.0" y="80.0" text-anchor="middle" font-weight="bold">7 recheck</text><text x="842.0" y="98.0" text-anchor="middle">at send</text>
+<path d="M887 84H914" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<text x="918" y="89" font-size="13">Inverter</text>
+<rect x="100" y="204" width="662" height="100" fill="none" stroke="#111" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="106" y="198" font-size="12">AMS estimator task, 10 Hz</text>
+<rect x="110" y="226" width="150" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="185.0" y="250.0" text-anchor="middle" font-weight="bold">measurements</text><text x="185.0" y="268.0" text-anchor="middle">voltage, current, temp.</text>
+<rect x="300" y="226" width="150" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="375.0" y="250.0" text-anchor="middle" font-weight="bold">Kalman filter</text><text x="375.0" y="268.0" text-anchor="middle">charge, resistance</text>
+<path d="M260 254H300" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="490" y="226" width="150" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="565.0" y="250.0" text-anchor="middle" font-weight="bold">power solver</text><text x="565.0" y="268.0" text-anchor="middle">0.1 / 1 / 10 / 30 s</text>
+<path d="M450 254H490" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="660" y="226" width="92" height="56" fill="none" stroke="#111" stroke-width="1.2"/><text x="706.0" y="250.0" text-anchor="middle" font-weight="bold">limit</text><text x="706.0" y="268.0" text-anchor="middle">over CAN</text>
+<path d="M640 254H660" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M706 226V112" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M752 254H842V112" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+</svg>

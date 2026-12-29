@@ -1,6 +1,6 @@
 /**
 * @file cli_adc.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief S-ADC and C-ADC dumps, the C-ADC soak and stream, and the cell map check
 * @version 0.1

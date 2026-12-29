@@ -1,6 +1,6 @@
 /*
  * i2c2_bus.h - frees I2C2 (accelerometer) when a chip holds it.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * A noise pulse on the clock can leave the accelerometer in the middle of a byte.
  * It then holds the data line low and every later read fails until power-off.

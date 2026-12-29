@@ -1,6 +1,6 @@
 /*
  * ecu_broadcast.h - the ECU's own values on the CAN bus, for a logger that only listens.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Only in a build with ECU_PI_BROADCAST=1. The messages are 0x700 to 0x71F of can/messages.toml,
  * and 0x6F2 to 0x6F4, which otherwise are only in the raw log. They have the lowest priority on

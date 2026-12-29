@@ -2,7 +2,7 @@
  * fans.h
  *
  *  Created on: Jan 22, 2024
- *      Author: Mahad Faisal* (current implementation, 2026)
+ *      Author: Mahad Faisal (current implementation, 2026)
  *      First version by: Cassius Garcia
  */
 

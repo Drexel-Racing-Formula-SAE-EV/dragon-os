@@ -1,6 +1,6 @@
 /*
  * fault_snapshot.h - the pack current around a fault, for the log only.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Needs the sample stream (drivers/current_stream.h). When BMS_OK drops, the current
  * limit is lost or an overcurrent warning starts, it keeps

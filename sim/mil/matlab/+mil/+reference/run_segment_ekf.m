@@ -33,7 +33,7 @@ function result = run_segment_ekf(meas, params, pack_cfg, cfg)
 % basis and 20 s window came from directed MiL screening and require hardware
 % correlation before qualification use.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 N = numel(meas.time_s);
 S = double(pack_cfg.segment_count);

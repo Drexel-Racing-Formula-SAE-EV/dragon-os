@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 """Verify CAN1 NVIC/handler coverage matches the enabled CAN events."""
 from pathlib import Path
 import re

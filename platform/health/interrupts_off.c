@@ -1,4 +1,4 @@
-/* interrupts_off.c - see interrupts_off.h. Author: Mahad Faisal* (2026) */
+/* interrupts_off.c - see interrupts_off.h. Author: Mahad Faisal (2026) */
 #include "platform/health/interrupts_off.h"
 
 #if (defined(ECU_BENCH_INTERRUPTS_OFF) && ECU_BENCH_INTERRUPTS_OFF) || \

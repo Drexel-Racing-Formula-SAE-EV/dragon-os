@@ -1,7 +1,7 @@
 /*
  * run_stats.h - processor time and math errors of each task, and CAN errors by type,
  * as frames for the log.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The AMS sends them, the ECU writes its own into the raw log. Nothing acts on them.
  */

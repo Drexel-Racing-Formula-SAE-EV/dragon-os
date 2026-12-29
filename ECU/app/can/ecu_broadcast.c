@@ -1,4 +1,4 @@
-/* ecu_broadcast.c - see ecu_broadcast.h. Author: Mahad Faisal* (2026) */
+/* ecu_broadcast.c - see ecu_broadcast.h. Author: Mahad Faisal (2026) */
 #include "app/can/ecu_broadcast.h"
 
 #include <math.h>

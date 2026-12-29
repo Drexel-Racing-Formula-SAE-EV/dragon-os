@@ -1,4 +1,4 @@
-/* ams_diag_budget.h. Author: Mahad Faisal* (2026) */
+/* ams_diag_budget.h. Author: Mahad Faisal (2026) */
 #ifndef AMS_DIAG_BUDGET_H
 #define AMS_DIAG_BUDGET_H
 #include <stdint.h>

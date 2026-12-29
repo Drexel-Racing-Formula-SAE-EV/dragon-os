@@ -1,5 +1,5 @@
 /* One source of firmware release identity. Build commit remains independent.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef AMS_VERSION_H_
 #define AMS_VERSION_H_
 

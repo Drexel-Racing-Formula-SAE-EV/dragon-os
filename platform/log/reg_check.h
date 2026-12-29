@@ -1,6 +1,6 @@
 /*
  * reg_check.h - finds setup registers that changed after start-up.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  *
  * Noise can flip a bit in a peripheral's setup without any other sign. The board

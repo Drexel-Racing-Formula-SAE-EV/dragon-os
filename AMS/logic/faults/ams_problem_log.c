@@ -1,6 +1,6 @@
 /*
  * ams_problem_log.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #include "logic/faults/ams_problem_log.h"
 #include "can/generated/ams_ecu_messages.h"

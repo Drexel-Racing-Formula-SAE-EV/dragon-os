@@ -1,7 +1,7 @@
 /*
  * ams_event_log.h - start and end of everything that keeps BMS_OK low or changes the current
  * limit, for a laptop that asks (`der events`, app/values_table.c).
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Information only: the ERROR task looks at the flags after it has decided, and nothing reads the
  * log but the laptop and event_save.h, which keeps the rows in flash. DER26-ECU has the same for the

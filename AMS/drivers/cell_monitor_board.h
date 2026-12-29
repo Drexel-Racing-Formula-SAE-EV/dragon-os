@@ -1,6 +1,6 @@
 /*
  * cell_monitor_board.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The AMS side of the cell monitor library: its settings, SPI6, two chip selects and the
  * microsecond timer.

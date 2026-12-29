@@ -1,4 +1,4 @@
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 """The STM32F767's CAN1 for an emulated chip: registers with their write-1-to-clear flags, mailboxes,
 FIFOs of 3 messages, filters, bus-off and errors (RM0410, chapter 40). CAN.read and CAN.write are
 the register accesses of the program, the other methods are what happens on the bus."""

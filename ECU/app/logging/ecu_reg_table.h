@@ -1,6 +1,6 @@
 /*
  * ecu_reg_table.h - the ECU's setup registers for platform/log/reg_check.h.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef ECU_REG_TABLE_H
 #define ECU_REG_TABLE_H

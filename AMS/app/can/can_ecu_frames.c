@@ -1,6 +1,6 @@
 /**
  * @file can_ecu_frames.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief measurement view and the messages for the ECU
  * @version 0.1

@@ -1,6 +1,6 @@
 /**
  * @file apps_task.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief APPS acquisition and 100 Hz torque-candidate generation.
  *

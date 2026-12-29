@@ -5,7 +5,7 @@ function result = soh_capacity(meas, ekf, pack_cfg, nominal_capacity_Ah)
 % anchors first and then fits charge-throughput versus SOC across every
 % sufficiently separated anchor pair using robust median statistics.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 N = numel(meas.time_s);
 dt = [0; diff(meas.time_s)];
 current = meas.pack_current_A;

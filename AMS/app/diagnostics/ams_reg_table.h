@@ -1,6 +1,6 @@
 /*
  * ams_reg_table.h - the AMS's setup registers for platform/log/reg_check.h.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef AMS_REG_TABLE_H
 #define AMS_REG_TABLE_H

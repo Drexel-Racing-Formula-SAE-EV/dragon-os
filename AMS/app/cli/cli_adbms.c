@@ -1,6 +1,6 @@
 /**
 * @file cli_adbms.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief cell-chip faults, lifecycle, ages, authority, events, lock report, fault injection and scope presets
 * @version 0.1

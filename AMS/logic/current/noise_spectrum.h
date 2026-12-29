@@ -1,6 +1,6 @@
 /*
  * noise_spectrum.h - what noise and ripple the pack current signal holds, once a
- * second, for the log only. Author: Mahad Faisal* (2026)
+ * second, for the log only. Author: Mahad Faisal (2026)
  *
  * 2048 pairs of the sample stream (drivers/current_stream.h), 20 ms: 49 Hz steps up
  * to 50 kHz. Real current gives 16 times more voltage on the 50 A channel than on the

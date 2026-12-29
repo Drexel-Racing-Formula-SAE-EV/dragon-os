@@ -1,6 +1,6 @@
 /**
 * @file cli_status.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief Commands for ECU status, CAN, task stacks, the clock, faults and the shutdown circuit.
 * @version 0.1

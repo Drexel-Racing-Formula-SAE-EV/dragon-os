@@ -1,6 +1,6 @@
 /*
  * can_rx_task.c - reads the CAN messages that the interrupt stored: the AMS, the inverter
- * and the raw log. Author: Mahad Faisal* (2026)
+ * and the raw log. Author: Mahad Faisal (2026)
  *
  * The highest task of all. So for the others a message still arrives in one piece, as when
  * the interrupt read it, and taskENTER_CRITICAL() still keeps it out. The ages of the

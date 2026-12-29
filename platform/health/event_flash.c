@@ -1,4 +1,4 @@
-/* event_flash.c - see event_flash.h. Author: Mahad Faisal* (2026) */
+/* event_flash.c - see event_flash.h. Author: Mahad Faisal (2026) */
 #include "platform/health/event_flash.h"
 
 #include <stddef.h>

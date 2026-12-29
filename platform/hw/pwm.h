@@ -1,6 +1,6 @@
 /*
  * pwm.h - PWM output in percent, for both boards.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef PLATFORM_HW_PWM_H
 #define PLATFORM_HW_PWM_H

@@ -1,4 +1,4 @@
-/* board_init_integration_test.c. Author: Mahad Faisal* (2026) */
+/* board_init_integration_test.c. Author: Mahad Faisal (2026) */
 #include "support/fake_hal.h"
 #include "app/app.h"
 #include "platform/host_tests/can/bus.h"

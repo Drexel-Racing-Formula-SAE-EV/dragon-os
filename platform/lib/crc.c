@@ -1,4 +1,4 @@
-/* crc.c - see crc.h. Author: Mahad Faisal* (2026) */
+/* crc.c - see crc.h. Author: Mahad Faisal (2026) */
 #include "platform/lib/crc.h"
 
 #include <string.h>

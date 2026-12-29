@@ -7,7 +7,7 @@ function report = production_acquisition_fault_recovery(prod,truth,ekf_metrics, 
 % qualification then requires healthy peer isolation, eventual clean
 % reacquisition inside the finite scenario, and bounded post-recovery error.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 arguments
     prod struct
     truth struct

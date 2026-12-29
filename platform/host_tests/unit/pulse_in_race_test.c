@@ -1,6 +1,6 @@
 /* A signal that fires while it is read: every value has to belong to one pulse.
  * The signal handler stands in for the interrupt, on one core as on the board.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #include <signal.h>
 #include <string.h>
 #include <sys/time.h>

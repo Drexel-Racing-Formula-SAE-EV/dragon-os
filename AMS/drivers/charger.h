@@ -2,7 +2,7 @@
  * charger.h
  *
  *  Created on: Jun 9, 2026
- *      Author: Mahad Faisal* (current implementation, 2026)
+ *      Author: Mahad Faisal (current implementation, 2026)
  *      First version by: Logan Sauerwald
  */
 

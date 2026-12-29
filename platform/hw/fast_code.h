@@ -1,7 +1,7 @@
 /* fast_code.h - critical code in the 16 KB zero-wait ITCM. The linker script lists the functions; this copies them there from
  * SystemInit(), before anything on the list can run, and write-protects them.
  * The first 256 bytes stay ordinary zeroed RAM, so address 0 behaves as before.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef FAST_CODE_H
 #define FAST_CODE_H
 #include "stm32f7xx.h"

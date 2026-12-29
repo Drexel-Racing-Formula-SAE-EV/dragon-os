@@ -2,7 +2,7 @@
  * stm32f767z.c
  *
  *  Created on: Jan 29, 2024
- *      Author: Mahad Faisal* (2026 changes)
+ *      Author: Mahad Faisal (2026 changes)
  *      First version by: Cole Bardin
  */
 

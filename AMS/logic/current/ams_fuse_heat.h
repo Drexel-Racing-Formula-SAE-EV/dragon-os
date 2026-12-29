@@ -1,6 +1,6 @@
 /*
  * ams_fuse_heat.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * New main-fuse heat model, watching only. It runs next to
  * ams_fuse_observer.c and shows its heat and limits in the CLI. Nothing may

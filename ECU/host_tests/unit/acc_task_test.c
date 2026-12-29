@@ -1,5 +1,5 @@
 /* acc_task_test.c - the accelerometer task logs every sample of the sensor once, at the time
- * it was measured, and always sleeps after a failure. Author: Mahad Faisal* (2026) */
+ * it was measured, and always sleeps after a failure. Author: Mahad Faisal (2026) */
 #include <setjmp.h>
 #include <stdio.h>
 #include <string.h>

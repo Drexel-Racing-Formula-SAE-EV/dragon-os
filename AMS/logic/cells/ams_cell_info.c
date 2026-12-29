@@ -1,6 +1,6 @@
 /*
  * ams_cell_info.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 
 #include "logic/cells/ams_cell_info.h"

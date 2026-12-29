@@ -1,6 +1,6 @@
 /*
  * watchdog.h - the independent watchdog: start and feed.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * What has to be fine before a board feeds it stays with the board. Once started it cannot be
  * stopped until the reset. The start and every feed also go to late_timer.h, which looks at the

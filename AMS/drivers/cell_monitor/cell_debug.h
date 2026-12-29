@@ -1,6 +1,6 @@
 /*
  * cell_debug.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * What the command line needs of the cell monitor library to look at the chips and the bus.
  * Only app/cli may include it (host_tests/cell_monitor/run.sh checks that). Everything else

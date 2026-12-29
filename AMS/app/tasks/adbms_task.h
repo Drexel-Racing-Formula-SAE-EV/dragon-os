@@ -2,7 +2,7 @@
  * adbms_task.h
  *
  *  Created on: June 3, 2025
- *      Author: Mahad Faisal* (2026 changes)
+ *      Author: Mahad Faisal (2026 changes)
  *      First version by: Cole Bardin
  */
 

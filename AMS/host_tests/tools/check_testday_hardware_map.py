@@ -1,4 +1,4 @@
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 """Prevent CubeMX/source drift on schematic-derived RTM/IMD/current pins."""
 from pathlib import Path
 import re

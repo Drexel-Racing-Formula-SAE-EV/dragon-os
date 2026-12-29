@@ -1,4 +1,4 @@
-/* crash_dump.c - see crash_dump.h. Author: Mahad Faisal* (2026) */
+/* crash_dump.c - see crash_dump.h. Author: Mahad Faisal (2026) */
 #include "app/logging/crash_dump.h"
 
 #if ECU_CRASH_DUMP

@@ -1,4 +1,4 @@
-/* torque_chain.c - see torque_chain.h. Author: Mahad Faisal* (2026) */
+/* torque_chain.c - see torque_chain.h. Author: Mahad Faisal (2026) */
 #include "logic/torque/torque_chain.h"
 
 #include <math.h>

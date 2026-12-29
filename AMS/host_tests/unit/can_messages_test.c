@@ -1,6 +1,6 @@
 /*
  * can_messages_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  * can/messages.toml against the sender of the AMS: random state into the real send
  * functions, and every field has to come back out of the bytes.
  */

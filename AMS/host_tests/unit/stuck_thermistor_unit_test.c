@@ -1,6 +1,6 @@
 /*
  * stuck_thermistor_unit_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Stuck thermistor selector warning, fed one mux position per scan like the
  * real temperature scan.

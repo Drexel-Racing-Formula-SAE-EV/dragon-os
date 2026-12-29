@@ -2,7 +2,7 @@
  * air_task.h
  *
  *  Created on: Apr 3, 2024
- *      Author: Mahad Faisal* (2026 changes)
+ *      Author: Mahad Faisal (2026 changes)
  *      First version by: Cole Bardin
  */
 

@@ -1,6 +1,6 @@
 /**
 * @file cli_common.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief parsing and formatting helpers, the SPI report buffer and the shared refusals
 * @version 0.1

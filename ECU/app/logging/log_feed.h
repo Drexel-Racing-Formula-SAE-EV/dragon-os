@@ -1,6 +1,6 @@
 /*
  * log_feed.h - what the logger takes from the rest of the ECU.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Everything that needs a critical section, a register or another task's memory is done
  * here. Normally the logger calls it itself. With ECU_LOGGER_CONTAINED the logger may only

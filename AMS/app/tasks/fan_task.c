@@ -4,7 +4,7 @@
  * fan_task.c
  *
  *  Created on: Feb 5, 2024
- *      Author: Mahad Faisal* (current implementation, 2026)
+ *      Author: Mahad Faisal (current implementation, 2026)
  *      First version by: Cassius Garcia
  */
 #include "app/tasks/fan_task.h"

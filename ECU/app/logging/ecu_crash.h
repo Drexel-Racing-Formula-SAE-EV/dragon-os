@@ -1,6 +1,6 @@
 /*
  * ecu_crash.h - what stopped the ECU, kept through a reset and a power-off.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * After a hard fault, a failed assert or a stack overflow: outputs safe, save the
  * record in RAM that survives a reset, reset at once. The next start writes it to

@@ -6,7 +6,7 @@ function cfg = p42a()
 % revise them only through a reviewed configuration change, never after
 % inspecting the holdout being judged.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 cfg = struct();
 cfg.schema_version = 1;

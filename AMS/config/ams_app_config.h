@@ -1,6 +1,6 @@
 /*
  * ams_app_config.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * What a build has when ams_build_profile.h does not say so, and the checks that stop
  * a build that does not fit together. Included by app.h.

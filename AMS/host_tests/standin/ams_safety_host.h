@@ -1,6 +1,6 @@
 /*
  * ams_safety_host.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * PC tests: set and read the state of ams_safety.c, ams_fault_log.c and
  * ams_watchdog.c. Include it after those files.

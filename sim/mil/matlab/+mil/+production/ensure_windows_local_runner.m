@@ -6,7 +6,7 @@ function ensure_windows_local_runner(exe,build_script,dependencies,label)
 % changes. This prevents overlay-extracted source updates from silently using
 % a stale .exe whose CSV schema happens to remain compatible.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 if ~ispc
     return;
 end

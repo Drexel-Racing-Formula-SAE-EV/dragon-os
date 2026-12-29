@@ -1,6 +1,6 @@
 /**
 * @file cli_can.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief can and uart commands
 * @version 0.1

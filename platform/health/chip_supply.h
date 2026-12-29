@@ -1,7 +1,7 @@
 /*
  * chip_supply.h - the processor's own supply voltage and temperature, and how
  * often the supply dipped.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * For the log only: nothing acts on it and no measurement is corrected with it.
  */

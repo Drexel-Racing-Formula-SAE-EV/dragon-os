@@ -1,6 +1,6 @@
 /*
  * cell_port.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * What the cell monitor library needs from the board it runs on: the SPI bus with a chip
  * select for each end of the chain, a clock and a short wait. The library itself knows no

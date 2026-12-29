@@ -1,6 +1,6 @@
 /*
  * logger_board.c - what the real SD logger needs of the board, for the tests on the
- * emulated Cortex-M7. Author: Mahad Faisal* (2026)
+ * emulated Cortex-M7. Author: Mahad Faisal (2026)
  */
 #include <stdio.h>
 #include <string.h>

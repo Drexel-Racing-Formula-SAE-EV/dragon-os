@@ -1,6 +1,6 @@
 /**
  * @file can_log_frames.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief messages for the logger: the pack, every cell and temperature, and the detail snapshot
  */

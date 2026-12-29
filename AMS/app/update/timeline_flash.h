@@ -1,6 +1,6 @@
 /*
  * timeline_flash.h - keeps timelines (platform/health/timeline.h) in the AMS's flash.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * 15 places at 0x08180000. A timeline that survived a reset is written at the start,
  * about 0.1 s, before the scheduler runs. One made because BMS_OK dropped is written a

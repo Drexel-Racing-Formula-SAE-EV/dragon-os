@@ -1,7 +1,7 @@
 /* The chip's CAN controller. It sends and receives single messages and knows nothing about
  * what they mean, about tasks or faults: each board decides what to send, when, and what a
  * lost message or a bus-off is worth. Whoever sends from more than one place uses can_tx.h.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef PLATFORM_CAN_H
 #define PLATFORM_CAN_H
 

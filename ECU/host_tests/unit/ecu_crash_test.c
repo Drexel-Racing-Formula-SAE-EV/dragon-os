@@ -1,6 +1,6 @@
 /*
  * ecu_crash_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * A crash resets at once, the third one within a minute waits for the watchdog, and
  * the record is still there after a power-off.

@@ -1,6 +1,6 @@
 /*
  * ecu_rtos_log.h - late cycles, interrupts, mutexes and queues of the ECU, for the raw log.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef ECU_RTOS_LOG_H
 #define ECU_RTOS_LOG_H

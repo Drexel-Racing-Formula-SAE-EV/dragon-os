@@ -1,6 +1,6 @@
 /*
  * logger_guard.h - a crash of the SD logger stops only the logger.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Bench only, off by default: ECU_LOGGER_CONTAINED=1. The logger then runs without
  * privileges. It can write its own 16 KB, the SD card's SPI and port G (chip select); it

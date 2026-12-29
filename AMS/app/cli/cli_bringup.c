@@ -1,6 +1,6 @@
 /**
 * @file cli_bringup.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief bringup command: the bench bring-up summaries
 * @version 0.1

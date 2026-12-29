@@ -1,4 +1,4 @@
-/* CHECK() names the line that failed and stops the test. Author: Mahad Faisal* (2026) */
+/* CHECK() names the line that failed and stops the test. Author: Mahad Faisal (2026) */
 #ifndef CHECK_H
 #define CHECK_H
 #include <stdio.h>

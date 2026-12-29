@@ -1,6 +1,6 @@
 /*
  * lock_wait.h - how long tasks wait for each mutex, and for whom.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The same result and the same longest wait as osMutexAcquire() alone. Only a task that
  * finds the mutex taken spends extra time. Not from interrupts.

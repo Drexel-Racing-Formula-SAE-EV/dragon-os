@@ -1,5 +1,5 @@
 /* What the tests can do to the other side of the CAN controller. On a PC can_pc.c does it, in
- * the emulated chip emulate.py. Author: Mahad Faisal* (2026) */
+ * the emulated chip emulate.py. Author: Mahad Faisal (2026) */
 #ifndef BUS_H
 #define BUS_H
 #include "platform/can/can.h"

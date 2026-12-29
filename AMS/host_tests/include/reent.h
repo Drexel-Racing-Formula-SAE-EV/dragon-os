@@ -1,4 +1,4 @@
-/* reent.h. Author: Mahad Faisal* (2026) */
+/* reent.h. Author: Mahad Faisal (2026) */
 #ifndef AMS_HOST_REENT_SHIM_H
 #define AMS_HOST_REENT_SHIM_H
 /*

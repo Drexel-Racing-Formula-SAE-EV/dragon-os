@@ -2,7 +2,7 @@
  * adbms2950_defs.h
  *
  *  Created on: May 13, 2025
- *      Author: Mahad Faisal* (2026 changes)
+ *      Author: Mahad Faisal (2026 changes)
  *      First version by: Cole Bardin
  */
 

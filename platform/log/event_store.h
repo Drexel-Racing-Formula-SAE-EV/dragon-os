@@ -1,6 +1,6 @@
 /*
  * event_store.h - keeps a board's event log in flash, so that it survives a power-off.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The board keeps its newest events in RAM anyway. This takes them from there four at a time
  * and appends them as pages of 64 bytes. The CRC is written last, so a page that a power-off

@@ -1,4 +1,4 @@
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 REPO_ROOT := ../../..
 AMS_ROOT := $(REPO_ROOT)/AMS
 CC ?= gcc

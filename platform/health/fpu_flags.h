@@ -1,7 +1,7 @@
 /*
  * fpu_flags.h - which task calculated with something that is not a number, divided by
  * zero or got a number too large.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The FPU keeps these flags for each task. The scheduler saves them with the task's
  * registers; fpu_flags_switch_out() reads and clears them there. For the log only.

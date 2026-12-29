@@ -1,4 +1,4 @@
-/* noise_spectrum.c - see noise_spectrum.h. Author: Mahad Faisal* (2026) */
+/* noise_spectrum.c - see noise_spectrum.h. Author: Mahad Faisal (2026) */
 #include "logic/current/noise_spectrum.h"
 #include "can/generated/ams_ecu_messages.h"
 

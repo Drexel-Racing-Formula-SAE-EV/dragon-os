@@ -1,6 +1,6 @@
 /*
  * watchdog_hw.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * platform/hw/watchdog.h with the AMS's time, only in builds with AMS_ENABLE_IWDG. For
  * ams_watchdog.c. The PC tests have their own version in host_tests/standin/.

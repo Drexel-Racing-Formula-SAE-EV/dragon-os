@@ -1,5 +1,5 @@
 /* task_stack_test.c - free stack per task: limits, recovery, a task that isn't there.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #include <stdio.h>
 
 #include "check.h"

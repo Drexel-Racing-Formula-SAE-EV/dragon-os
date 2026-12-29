@@ -1,6 +1,6 @@
 /*
  * ecu_sd_command.h - the card commands of the command line, done by the logger.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef ECU_SD_COMMAND_H
 #define ECU_SD_COMMAND_H

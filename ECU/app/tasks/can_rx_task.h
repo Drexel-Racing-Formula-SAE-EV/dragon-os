@@ -1,6 +1,6 @@
 /*
  * can_rx_task.h - reads the CAN messages that the interrupt stored.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef CAN_RX_TASK_H
 #define CAN_RX_TASK_H

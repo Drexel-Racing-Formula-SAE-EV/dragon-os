@@ -1,6 +1,6 @@
 /*
  * power_hold_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * One bad scan must not cut the power limit: the last limit is held for up to
  * AMS_POWER_LIMIT_HOLD_MS after the last good solve, and never longer or higher.

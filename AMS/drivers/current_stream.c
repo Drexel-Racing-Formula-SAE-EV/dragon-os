@@ -1,4 +1,4 @@
-/* current_stream.c - see current_stream.h. Author: Mahad Faisal* (2026) */
+/* current_stream.c - see current_stream.h. Author: Mahad Faisal (2026) */
 #include "drivers/current_stream.h"
 
 #include <stddef.h>

@@ -1,4 +1,4 @@
-/* ams_safety.h. Author: Mahad Faisal* (2026) */
+/* ams_safety.h. Author: Mahad Faisal (2026) */
 #ifndef AMS_SAFETY_H_
 #define AMS_SAFETY_H_
 

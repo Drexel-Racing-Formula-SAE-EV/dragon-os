@@ -1,6 +1,6 @@
 /*
  * sensor.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #include "platform/sensor/sensor.h"
 

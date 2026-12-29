@@ -1,6 +1,6 @@
 /*
  * ams_chip_reset_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * 0x6C2 cell-chip resets: new, missing (older AMS) and stopped.
  */

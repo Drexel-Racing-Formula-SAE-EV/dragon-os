@@ -1,7 +1,7 @@
 /*
  * switch_time_kernel_test.c - what the kernel port with memory protection costs. The same
  * test runs on both ports. The emulator counts instructions, not cycles of the board: 32 ns
- * each. Author: Mahad Faisal* (2026)
+ * each. Author: Mahad Faisal (2026)
  */
 #include <string.h>
 

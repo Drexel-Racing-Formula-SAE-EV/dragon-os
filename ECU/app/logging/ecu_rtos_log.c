@@ -1,4 +1,4 @@
-/* ecu_rtos_log.c - see ecu_rtos_log.h. Author: Mahad Faisal* (2026) */
+/* ecu_rtos_log.c - see ecu_rtos_log.h. Author: Mahad Faisal (2026) */
 #include "app/logging/ecu_rtos_log.h"
 
 #include "app/logging/ecu_event_log.h"

@@ -1,4 +1,4 @@
-/* event_save.c - see event_save.h. Author: Mahad Faisal* (2026) */
+/* event_save.c - see event_save.h. Author: Mahad Faisal (2026) */
 #include "app/logging/event_save.h"
 
 #include <stdio.h>

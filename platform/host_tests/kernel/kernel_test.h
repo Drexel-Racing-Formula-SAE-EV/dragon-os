@@ -1,5 +1,5 @@
 /* kernel_test.h - what the tests on the emulated Cortex-M7 share.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef KERNEL_TEST_H
 #define KERNEL_TEST_H
 #include <stdbool.h>

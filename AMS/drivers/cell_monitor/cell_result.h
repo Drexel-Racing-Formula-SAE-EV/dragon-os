@@ -1,6 +1,6 @@
 /*
  * cell_result.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * What a call of the cell monitor library returns. Only CELL_OK is zero, so an error
  * can never be read as OK, also not in an "if(result)".

@@ -8,7 +8,7 @@ function cfg = soh_capacity_window()
 % removes capacity/initial-SOC imbalance while leaving the firmware gates
 % unchanged; imbalance rejection is qualified separately.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 cfg=mil.default_config();cfg.id='soh_capacity_window';
 cfg.description='Balanced knee-to-knee production capacity-observability campaign';
 cfg.initial_soc=0.98;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 """Update a DER26 board over USB.
 
   python derflash.py AMS-image.bin              AMS, cable in the AMS or in the ECU

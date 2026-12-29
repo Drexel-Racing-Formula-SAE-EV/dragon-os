@@ -1,6 +1,6 @@
 /*
  * cell_monitor.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The calls of cell_monitor.h: which commands go to the chips, in which order. The commands
  * themselves are in adbms6830_*.c.

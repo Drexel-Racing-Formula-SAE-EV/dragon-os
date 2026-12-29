@@ -1,6 +1,6 @@
 /*
  * ecu_event_log.h - start and end of every fault, warning and relaxed check.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Information only: reads the state of the other tasks, changes nothing. The error
  * task samples at 100 Hz; the logger writes the rows to EVT###.CSV. Also keeps what

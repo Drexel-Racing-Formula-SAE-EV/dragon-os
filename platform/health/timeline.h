@@ -1,6 +1,6 @@
 /*
  * timeline.h - what ran when: the last 2,048 task switches and interrupts.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The scheduler's trace hooks and the interrupt handlers write 8 bytes each into RAM
  * that a reset does not clear. timeline_freeze() keeps what is there and recording goes

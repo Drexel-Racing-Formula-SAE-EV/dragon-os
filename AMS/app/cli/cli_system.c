@@ -1,6 +1,6 @@
 /**
 * @file cli_system.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief imd, air, fan, wdg, perf, rtos and recorder commands
 * @version 0.1

@@ -1,4 +1,4 @@
-/* call_stack.c - see call_stack.h. Author: Mahad Faisal* (2026) */
+/* call_stack.c - see call_stack.h. Author: Mahad Faisal (2026) */
 #include "platform/health/call_stack.h"
 
 #include <stdbool.h>

@@ -1,4 +1,4 @@
-/* fault_snapshot.c - see fault_snapshot.h. Author: Mahad Faisal* (2026) */
+/* fault_snapshot.c - see fault_snapshot.h. Author: Mahad Faisal (2026) */
 #include "logic/current/fault_snapshot.h"
 #include "platform/lib/bytes.h"
 

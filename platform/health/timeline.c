@@ -1,4 +1,4 @@
-/* timeline.c - see timeline.h. Author: Mahad Faisal* (2026) */
+/* timeline.c - see timeline.h. Author: Mahad Faisal (2026) */
 #include "platform/health/timeline.h"
 
 #include <stddef.h>

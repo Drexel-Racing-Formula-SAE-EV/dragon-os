@@ -1,6 +1,6 @@
 /**
  * @file can_charger.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief charger command and the reasons to disable the charger
  * @version 0.1

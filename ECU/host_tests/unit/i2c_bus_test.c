@@ -1,6 +1,6 @@
 /*
  * i2c_bus_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * A chip that stopped anywhere in a byte must let go of the bus.
  */

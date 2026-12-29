@@ -1,6 +1,6 @@
 /**
 * @file cli_common.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief Helpers that read dates and times typed by the user.
 * @version 0.1

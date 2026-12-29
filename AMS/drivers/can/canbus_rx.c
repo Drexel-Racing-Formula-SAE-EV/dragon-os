@@ -1,6 +1,6 @@
 /**
  * @file canbus_rx.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief Receiving: the interrupt, the queue and the messages the AMS reads
  */

@@ -1,6 +1,6 @@
 /*
  * cell_monitor_board.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #include "drivers/cell_monitor_board.h"
 #include "cmsis_os2.h"

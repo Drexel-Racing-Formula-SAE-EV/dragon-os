@@ -1,6 +1,6 @@
 /**
  * @file board.h
- * @author Mahad Faisal* (2026 changes)
+ * @author Mahad Faisal (2026 changes)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief 
  * @version 0.1

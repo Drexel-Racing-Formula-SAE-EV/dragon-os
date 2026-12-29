@@ -3,7 +3,7 @@ function artifact = build_candidate_cell( ...
     pack_configuration_name, acceptance_configuration_name)
 %BUILD_CANDIDATE_CELL Refit a completed candidate config and materialize a model.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 arguments
     cell_configuration_name (1, :) char

@@ -1,6 +1,6 @@
 /*
  * ams_fuse_heat.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * New main-fuse heat model, watching only. See ams_fuse_heat.h.
  */

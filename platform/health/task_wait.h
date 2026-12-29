@@ -1,6 +1,6 @@
 /*
  * task_wait.h - the wait between two cycles of a task, and how many came late.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef TASK_WAIT_H
 #define TASK_WAIT_H

@@ -1,6 +1,6 @@
 /**
 * @file cli_temps.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief thermistor debug: tempsns, tempbus, the temperature emulator and the stuck-thermistor report
 * @version 0.1

@@ -1,6 +1,6 @@
 /**
 * @file cli_drive.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief Commands for the pedals, brakes, ready-to-drive, inverter, power limits, BSPD and lights.
 * @version 0.1

@@ -1,4 +1,4 @@
-/* event_store.c - see event_store.h. Author: Mahad Faisal* (2026) */
+/* event_store.c - see event_store.h. Author: Mahad Faisal (2026) */
 #include "platform/log/event_store.h"
 
 #include <stddef.h>

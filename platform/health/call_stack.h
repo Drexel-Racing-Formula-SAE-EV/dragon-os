@@ -1,6 +1,6 @@
 /*
  * call_stack.h - which functions called the one that stopped.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Looks through a stack for return addresses with CmBacktrace. It cannot tell an
  * old return address that a function left on the stack from a live one, so there can

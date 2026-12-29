@@ -1,6 +1,6 @@
 /*
  * crash_log_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Crash records: reset after a panic, the log in flash through a power-off, and
  * the 0x6C5 frames.

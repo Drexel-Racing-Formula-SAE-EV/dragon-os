@@ -6,7 +6,7 @@ function report = numeric_health(result)
 % diagonal compatibility view. Covariance repair counters are reported as a
 % diagnostic; a bounded conservative repair is not itself a numeric failure.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 report=struct();
 report.failures={};
 report.production_covariance_repair_count_max=0;

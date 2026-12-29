@@ -1,6 +1,6 @@
 /*
  * sensors.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #include "board/sensors.h"
 

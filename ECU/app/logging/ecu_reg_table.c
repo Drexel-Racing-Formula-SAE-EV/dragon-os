@@ -1,4 +1,4 @@
-/* ecu_reg_table.c - see ecu_reg_table.h. Author: Mahad Faisal* (2026) */
+/* ecu_reg_table.c - see ecu_reg_table.h. Author: Mahad Faisal (2026) */
 #include "app/logging/ecu_reg_table.h"
 
 #include "main.h"

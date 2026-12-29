@@ -1,6 +1,6 @@
 /*
  * hold_timer.h - has something lasted long enough?
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  *   static hold_timer_t split;
  *   fault = hold_timer(&split, sensors_disagree, now_ms, 90u);

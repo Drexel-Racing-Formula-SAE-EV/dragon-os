@@ -1,4 +1,4 @@
-/* board_values.c - see board_values.h. Author: Mahad Faisal* (2026) */
+/* board_values.c - see board_values.h. Author: Mahad Faisal (2026) */
 #include "platform/link/board_values.h"
 
 #include <stddef.h>

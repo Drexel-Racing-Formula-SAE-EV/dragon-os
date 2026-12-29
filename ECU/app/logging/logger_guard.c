@@ -1,4 +1,4 @@
-/* logger_guard.c - see logger_guard.h. Author: Mahad Faisal* (2026) */
+/* logger_guard.c - see logger_guard.h. Author: Mahad Faisal (2026) */
 #include "app/logging/logger_guard.h"
 
 #if ECU_LOGGER_CONTAINED

@@ -1,6 +1,6 @@
 /*
  * cell_monitor.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The cell monitor library: a chain of ADBMS6830 chips, each with up to 16 cells and three
  * muxes with 8 thermistors. These are all the calls that the AMS uses. What only the

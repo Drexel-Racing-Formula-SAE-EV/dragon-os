@@ -1,6 +1,6 @@
 /*
  * fault_flags.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The fault flags of app_data_t as one bit for each row of ecu_fault_table.h.
  * They are read as they were last published, so a fault takes effect in the same

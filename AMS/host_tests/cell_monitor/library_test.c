@@ -1,6 +1,6 @@
 /*
  * library_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The cell monitor library alone on a PC: its own files, the simulated chips and nothing
  * else of the AMS. Runs with 1, 4 and 5 chips.

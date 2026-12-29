@@ -1,6 +1,6 @@
 /*
  * ecu_log_row.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef ECU_LOG_ROW_H
 #define ECU_LOG_ROW_H

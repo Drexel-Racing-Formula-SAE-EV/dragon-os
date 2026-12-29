@@ -1,6 +1,6 @@
 /*
  * can_rx_queue.h - received CAN messages on their way from the interrupt to the task that
- * reads them, app/tasks/can_rx_task.c. Author: Mahad Faisal* (2026)
+ * reads them, app/tasks/can_rx_task.c. Author: Mahad Faisal (2026)
  *
  * The CAN interrupts write, all at one priority, and that one task reads: no lock.
  */

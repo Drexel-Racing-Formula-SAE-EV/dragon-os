@@ -1,6 +1,6 @@
 /*
  * flash.h - erase and write the chip's own flash.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The core stands still while the flash works: up to 0.1 ms for a word, up to 4 s for a
  * 256K sector. So erase only at the start with the outputs off, and write from a running

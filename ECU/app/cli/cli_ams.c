@@ -1,6 +1,6 @@
 /**
 * @file cli_ams.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief The `ams` command: AMS status, `ams why`, cell info and AMS updates.
 * @version 0.1

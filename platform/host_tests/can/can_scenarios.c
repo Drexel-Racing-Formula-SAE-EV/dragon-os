@@ -1,6 +1,6 @@
 /* What platform/can promises. The same file runs with the fake controller of a PC and, as ARM
  * code with the real can_f7.c, in an emulated chip. can_scenario(i) returns 0, or the line that
- * is wrong. Author: Mahad Faisal* (2026) */
+ * is wrong. Author: Mahad Faisal (2026) */
 #include "platform/can/can_tx.h"
 #include "bus.h"
 

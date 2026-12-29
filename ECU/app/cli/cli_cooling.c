@@ -1,6 +1,6 @@
 /**
 * @file cli_cooling.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief The `cool` command: coolant readings and the pump override.
 * @version 0.1

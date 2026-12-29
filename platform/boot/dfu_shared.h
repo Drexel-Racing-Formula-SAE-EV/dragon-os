@@ -16,7 +16,7 @@
  *   0x081E0000  128K  events, platform/log/event_store.h. Not on a sector boundary with one
  *                     bank: sector 11 starts at 0x081C0000, so a large AMS image loaded by
  *                     ST-LINK erases the ECU's events
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef DFU_SHARED_H
 #define DFU_SHARED_H

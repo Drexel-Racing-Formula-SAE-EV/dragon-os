@@ -1,6 +1,6 @@
 /* crc.h - the checksums both boards use. One copy: a record written by one file and
  * checked by another, or sent from one board to the other, uses the same code.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef PLATFORM_LIB_CRC_H
 #define PLATFORM_LIB_CRC_H
 

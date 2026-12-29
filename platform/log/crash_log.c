@@ -1,4 +1,4 @@
-/* crash_log.c - see crash_log.h. Author: Mahad Faisal* (2026) */
+/* crash_log.c - see crash_log.h. Author: Mahad Faisal (2026) */
 #include "platform/log/crash_log.h"
 #include "can/generated/ams_ecu_messages.h"
 #include "platform/lib/crc.h"

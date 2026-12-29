@@ -5,7 +5,7 @@ function out = current_window_model(epoch_time_s,true_current_A,cfg,seed)
 % measurement epoch conservatively requires all Hall samples in its window to
 % be valid. The published current is the mean of the valid 20 ms samples.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 t = double(epoch_time_s(:));
 itruth = double(true_current_A(:));
 if numel(t) ~= numel(itruth) || numel(t) < 2 || any(diff(t) <= 0)

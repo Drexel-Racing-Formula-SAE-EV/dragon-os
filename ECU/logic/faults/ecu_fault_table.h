@@ -1,6 +1,6 @@
 /*
  * ecu_fault_table.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * What the car does for each fault. The code takes it from here and has no lists
  * of its own. Whether a fault is present is decided elsewhere (where the flag of

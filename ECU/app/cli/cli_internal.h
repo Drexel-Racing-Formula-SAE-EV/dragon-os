@@ -1,6 +1,6 @@
 /**
 * @file cli_internal.h
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief Private header for the CLI: what tasks/cli_task.c and the app/cli/ files share.
 * @version 0.1

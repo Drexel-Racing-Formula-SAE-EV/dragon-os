@@ -14,7 +14,7 @@
 % require a second clean acquisition window extend rest only as needed to prove
 % retry. Boot-under-load and warm-restart cases test deferred acquisition separately.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 clear functions;
 rehash;

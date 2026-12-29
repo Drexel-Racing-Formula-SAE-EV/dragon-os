@@ -1,6 +1,6 @@
 /**
 * @file cli_current.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief current, estimator and power commands
 * @version 0.1

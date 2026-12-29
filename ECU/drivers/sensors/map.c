@@ -1,6 +1,6 @@
 /**
 * @file map.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief Linear range conversion used by analog sensor drivers.
 * @version 0.2

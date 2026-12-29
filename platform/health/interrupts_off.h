@@ -1,6 +1,6 @@
 /*
  * interrupts_off.h - the longest critical section of FreeRTOS, and who started it.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Bench only: ECU_BENCH_INTERRUPTS_OFF=1 or AMS_BENCH_INTERRUPTS_OFF=1. The build script
  * then lets the linker send vPortEnterCritical() and vPortExitCritical() through here.

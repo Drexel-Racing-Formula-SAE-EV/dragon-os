@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" role="img" aria-label="ECU, AMS, inverter and logger on one CAN bus; ECU and AMS each drive the shutdown circuit" font-family="Arial,Helvetica,sans-serif" font-size="14" fill="#111">
+<defs><marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1L8 4L0 7z"/></marker></defs>
+<rect width="960" height="530" fill="#fff"/>
+<rect x="20" y="30" width="150" height="46" fill="none" stroke="#111" stroke-width="1.2"/><text x="95.0" y="49.0" text-anchor="middle" font-weight="bold">Pedal sensors</text><text x="95.0" y="67.0" text-anchor="middle">2 throttle, 2 brake</text>
+<rect x="20" y="92" width="150" height="46" fill="none" stroke="#111" stroke-width="1.2"/><text x="95.0" y="120.0" text-anchor="middle" font-weight="bold">Start button</text>
+<rect x="20" y="154" width="150" height="46" fill="none" stroke="#111" stroke-width="1.2"/><text x="95.0" y="173.0" text-anchor="middle" font-weight="bold">Laptop over USB</text><text x="95.0" y="191.0" text-anchor="middle">console, flashing</text>
+<rect x="270" y="20" width="220" height="190" fill="none" stroke="#111" stroke-width="2"/><text x="380.0" y="66.0" text-anchor="middle" font-weight="bold">Vehicle controller (ECU)</text><text x="380.0" y="84.0" text-anchor="middle">STM32F767, FreeRTOS</text><text x="380.0" y="102.0" text-anchor="middle"></text><text x="380.0" y="120.0" text-anchor="middle">torque control</text><text x="380.0" y="138.0" text-anchor="middle">start-up sequence</text><text x="380.0" y="156.0" text-anchor="middle">inverter supervision</text><text x="380.0" y="174.0" text-anchor="middle">cooling, dashboard</text>
+<rect x="270" y="320" width="220" height="190" fill="none" stroke="#111" stroke-width="2"/><text x="380.0" y="366.0" text-anchor="middle" font-weight="bold">Battery controller (AMS)</text><text x="380.0" y="384.0" text-anchor="middle">STM32F767, FreeRTOS</text><text x="380.0" y="402.0" text-anchor="middle"></text><text x="380.0" y="420.0" text-anchor="middle">cell and current monitoring</text><text x="380.0" y="438.0" text-anchor="middle">charge and power estimation</text><text x="380.0" y="456.0" text-anchor="middle">fuse model</text><text x="380.0" y="474.0" text-anchor="middle">charger control</text>
+<rect x="20" y="320" width="150" height="64" fill="none" stroke="#111" stroke-width="1.2"/><text x="95.0" y="339.0" text-anchor="middle" font-weight="bold">5 cell monitors</text><text x="95.0" y="357.0" text-anchor="middle">15 cells, 24 temp.</text><text x="95.0" y="375.0" text-anchor="middle">sensors each</text>
+<rect x="20" y="420" width="150" height="46" fill="none" stroke="#111" stroke-width="1.2"/><text x="95.0" y="439.0" text-anchor="middle" font-weight="bold">Current sensor</text><text x="95.0" y="457.0" text-anchor="middle">dual channel</text>
+<rect x="610" y="110" width="150" height="64" fill="none" stroke="#111" stroke-width="1.2"/><text x="685.0" y="138.0" text-anchor="middle" font-weight="bold">Motor inverter</text><text x="685.0" y="156.0" text-anchor="middle">and drive motor</text>
+<rect x="610" y="320" width="150" height="46" fill="none" stroke="#111" stroke-width="1.2"/><text x="685.0" y="339.0" text-anchor="middle" font-weight="bold">Raspberry Pi</text><text x="685.0" y="357.0" text-anchor="middle">listen-only logger</text>
+<rect x="610" y="20" width="150" height="46" fill="none" stroke="#111" stroke-width="1.2"/><text x="685.0" y="48.0" text-anchor="middle" font-weight="bold">SD card log</text>
+<path d="M170 53H270" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M170 115H270" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M170 177H270" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M170 352H270" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M170 443H270" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<text x="220" y="345" text-anchor="middle" font-size="12">isolated SPI</text>
+<text x="220" y="436" text-anchor="middle" font-size="12">analog</text>
+<path d="M490 43H610" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M230 265H800" fill="none" stroke="#111" stroke-width="3"/>
+<text x="230" y="257" font-size="12">CAN bus, 1 Mbit/s</text>
+<path d="M380 210V262" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M380 320V268" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M685 174V262" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M685 268V320" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M490 88H880V205" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<text x="790" y="82" text-anchor="middle" font-size="12">ECU healthy</text>
+<path d="M490 480H880V385" fill="none" stroke="#111" stroke-width="1.2" marker-end="url(#a)"/>
+<text x="690" y="473" text-anchor="middle" font-size="12">battery healthy</text>
+<rect x="820" y="205" width="120" height="180" fill="none" stroke="#111" stroke-width="1.2"/><text x="880.0" y="255.0" text-anchor="middle" font-weight="bold">Shutdown</text><text x="880.0" y="273.0" text-anchor="middle">circuit</text><text x="880.0" y="291.0" text-anchor="middle">(hardwired)</text><text x="880.0" y="309.0" text-anchor="middle"></text><text x="880.0" y="327.0" text-anchor="middle">cuts high</text><text x="880.0" y="345.0" text-anchor="middle">voltage</text>
+</svg>

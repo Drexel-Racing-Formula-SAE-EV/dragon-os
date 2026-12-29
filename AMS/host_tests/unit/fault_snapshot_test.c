@@ -1,4 +1,4 @@
-/* The current around a fault, from the ring to the CAN frames. Author: Mahad Faisal* (2026)
+/* The current around a fault, from the ring to the CAN frames. Author: Mahad Faisal (2026)
  * With a file name it also writes the frames, 8 bytes each, and the readings they came from:
  * for a check of Tools/logs/fault_snapshot.py of the ECU. */
 #include <math.h>

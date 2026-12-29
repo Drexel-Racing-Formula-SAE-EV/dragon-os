@@ -1,6 +1,6 @@
 /*
  * pulse_in.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #include "platform/hw/pulse_in.h"
 #include "platform/lib/num.h"

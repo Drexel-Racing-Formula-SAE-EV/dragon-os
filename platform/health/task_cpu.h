@@ -8,7 +8,7 @@
  *      after it became ready. Every interrupt handler and three more places of the scheduler
  *      have to call it (AMS).
  *
- * task_wait_job_cycles() of task_wait.h is here too. Author: Mahad Faisal* (2026)
+ * task_wait_job_cycles() of task_wait.h is here too. Author: Mahad Faisal (2026)
  */
 #ifndef TASK_CPU_H
 #define TASK_CPU_H

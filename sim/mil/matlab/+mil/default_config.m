@@ -5,7 +5,7 @@ function cfg = default_config()
 % qualification claims. Qualification configurations must replace them with
 % measured sensor/ADBMS statistics and freeze the resulting configuration.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 cfg = struct();
 cfg.schema_version = 1;

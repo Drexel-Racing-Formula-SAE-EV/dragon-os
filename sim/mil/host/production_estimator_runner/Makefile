@@ -1,4 +1,4 @@
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 REPO_ROOT := $(abspath ../../../..)
 AMS_ROOT := $(REPO_ROOT)/AMS
 BUILD_DIR := build

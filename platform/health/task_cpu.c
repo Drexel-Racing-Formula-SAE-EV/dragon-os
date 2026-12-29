@@ -1,4 +1,4 @@
-/* task_cpu.c - see task_cpu.h. Author: Mahad Faisal* (2026) */
+/* task_cpu.c - see task_cpu.h. Author: Mahad Faisal (2026) */
 #include "platform/health/task_cpu.h"
 
 #include <stddef.h>

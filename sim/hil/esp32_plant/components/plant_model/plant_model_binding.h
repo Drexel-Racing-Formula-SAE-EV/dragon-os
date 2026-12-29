@@ -1,4 +1,4 @@
-/* plant_model_binding.h. Author: Mahad Faisal* (2026) */
+/* plant_model_binding.h. Author: Mahad Faisal (2026) */
 #ifndef PLANT_MODEL_BINDING_H_
 #define PLANT_MODEL_BINDING_H_
 

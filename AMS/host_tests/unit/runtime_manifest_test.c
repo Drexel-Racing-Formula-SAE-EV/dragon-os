@@ -1,4 +1,4 @@
-/* runtime_manifest_test.c. Author: Mahad Faisal* (2026) */
+/* runtime_manifest_test.c. Author: Mahad Faisal (2026) */
 #include <stdio.h>
 #include <string.h>
 

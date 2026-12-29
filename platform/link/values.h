@@ -1,7 +1,7 @@
 /*
  * values.h - what a laptop can ask a board for over CAN (Tools/live in DER26-ECU): named values,
  * and lists of anything larger than eight bytes, such as the last events or the last crash.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * No RTOS, no HAL, no heap, and no way to write a
  * value: the tables hold only const pointers. The one exception is a build for the bench with

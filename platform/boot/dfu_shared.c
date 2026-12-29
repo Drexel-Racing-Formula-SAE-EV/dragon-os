@@ -1,4 +1,4 @@
-/* See dfu_shared.h. Author: Mahad Faisal* (2026) */
+/* See dfu_shared.h. Author: Mahad Faisal (2026) */
 #include "dfu_shared.h"
 
 uint32_t dfu_get32(const uint8_t *p)

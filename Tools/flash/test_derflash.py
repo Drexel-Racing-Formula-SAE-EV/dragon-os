@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 """derflash.py against a fake serial port with an ECU and an AMS behind it. No hardware."""
 import contextlib, io, pathlib, struct, sys, tempfile, types, unittest, zlib
 sys.dont_write_bytecode = True

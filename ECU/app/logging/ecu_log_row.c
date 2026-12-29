@@ -1,6 +1,6 @@
 /*
  * ecu_log_row.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * One row of ECU###.CSV. The names in the header and the values in ecu_log_row() have
  * the same order: a new column goes to the same place in both.

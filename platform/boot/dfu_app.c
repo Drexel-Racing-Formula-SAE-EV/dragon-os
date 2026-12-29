@@ -1,4 +1,4 @@
-/* dfu_app.c - see dfu_app.h. Author: Mahad Faisal* (2026) */
+/* dfu_app.c - see dfu_app.h. Author: Mahad Faisal (2026) */
 #include "platform/boot/dfu_app.h"
 
 #if (defined(AMS_CAN_BOOT) && AMS_CAN_BOOT) || (defined(ECU_USB_BOOT) && ECU_USB_BOOT)

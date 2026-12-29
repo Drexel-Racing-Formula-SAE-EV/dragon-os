@@ -5,7 +5,7 @@ function cfg = soh_resistance_only()
 % Apply the target resistance multiplier uniformly so a 40% growth target is
 % observable rather than asking a segment estimator to localize one cell group.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 cfg=mil.default_config();cfg.id='soh_resistance_only';
 cfg.description='Independent aggregate 40% resistance-growth case with nominal capacity';
 cfg.initial_soc=0.80;cfg.stop_time_s='profile';

@@ -1,6 +1,6 @@
 /*
  * can_messages_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  * can/messages.toml against the receiver of the ECU: random messages, and every field
  * has to be what the receiver takes out of the same bytes.
  */

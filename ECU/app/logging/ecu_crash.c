@@ -1,4 +1,4 @@
-/* ecu_crash.c - see ecu_crash.h. Author: Mahad Faisal* (2026) */
+/* ecu_crash.c - see ecu_crash.h. Author: Mahad Faisal (2026) */
 #include "app/logging/ecu_crash.h"
 
 #include <stdio.h>

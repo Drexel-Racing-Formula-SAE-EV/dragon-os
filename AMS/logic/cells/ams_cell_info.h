@@ -1,6 +1,6 @@
 /*
  * ams_cell_info.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Weakest-cell charge and the 0x6C1 information frame. Display and logging
  * only: nothing on either board acts on these values.

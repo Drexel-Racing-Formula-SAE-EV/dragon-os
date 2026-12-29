@@ -9,7 +9,7 @@ function report = production_soh(prod,truth,acceptance)
 % R0 multiplier. Weakest-cell/group safety remains qualified independently by
 % the distributed voltage/SoP oracle.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 capacity_target=double(truth.capacity_pack_mean);
 resistance_target=max(double(truth.resistance_segment_mean));
 report=struct();

@@ -4,7 +4,7 @@ function paths = project_paths()
 % HIL_DATA_ROOT may point at an external raw-data directory.
 % HIL_OUTPUT_ROOT may redirect generated validation/build artifacts.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 package_dir = fileparts(mfilename('fullpath'));
 simulink_root = fileparts(package_dir);

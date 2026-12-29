@@ -7,7 +7,7 @@ function result = sop_snapshot(truth, index, params, pack_cfg, cfg)
 % margins. Exact RC ZOH updates and a Tustin thermal step differ deliberately
 % from both the reference plant Euler integrator and ams_sop.c.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 if index < 1 || index > numel(truth.time_s)
     error('mil:soporacle:Index','Checkpoint index out of range.');

@@ -1,5 +1,5 @@
 /* platform/hw/pwm.c: the same compare values as the fan and pump code it replaces.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #include <math.h>
 #include <string.h>
 

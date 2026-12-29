@@ -1,6 +1,6 @@
 /*
  * drive_60s_profile_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Compile-only: the settings of the 60S driving build next to the wheels-up one.
  */

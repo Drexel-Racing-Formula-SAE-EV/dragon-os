@@ -1,6 +1,6 @@
 /*
  * watchdog_hw.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * PC tests: stands in for logic/faults/watchdog_hw.h. The start works at once or not
  * at all, and feeds are only counted, in app_data_t.

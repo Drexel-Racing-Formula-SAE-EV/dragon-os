@@ -1,4 +1,4 @@
-/* can_test.c. Author: Mahad Faisal* (2026) */
+/* can_test.c. Author: Mahad Faisal (2026) */
 #include <stdio.h>
 extern const unsigned can_scenario_count;
 int can_scenario(unsigned i);

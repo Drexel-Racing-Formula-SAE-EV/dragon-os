@@ -1,6 +1,6 @@
 /*
  * crash_log.h - crash records that survive a power-off.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  *
  * The crash handler only writes RAM that survives a reset. The next start copies

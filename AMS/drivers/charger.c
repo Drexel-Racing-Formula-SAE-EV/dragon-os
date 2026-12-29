@@ -2,7 +2,7 @@
  * charger.c
  *
  *  Created on: Jun 9, 2026
- *      Author: Mahad Faisal* (2026 changes)
+ *      Author: Mahad Faisal (2026 changes)
  *      First version by: Logan Sauerwald
  */
 

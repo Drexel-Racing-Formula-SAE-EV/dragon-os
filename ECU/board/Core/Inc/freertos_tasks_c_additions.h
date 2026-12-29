@@ -1,5 +1,5 @@
 /* freertos_tasks_c_additions.h - the end of FreeRTOS tasks.c, which alone can see its
- * lists. Only with ECU_CRASH_DUMP. Author: Mahad Faisal* (2026) */
+ * lists. Only with ECU_CRASH_DUMP. Author: Mahad Faisal (2026) */
 #include "freertos_crash_places.h"
 
 #define CRASH_TASKS_MAX 20u

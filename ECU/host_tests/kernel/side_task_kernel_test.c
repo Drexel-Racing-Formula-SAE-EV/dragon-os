@@ -1,7 +1,7 @@
 /*
  * side_task_kernel_test.c - app/tasks/side_task_guard.c on the real kernel: an endless loop
  * in every side task, and the longest normal work of the command line and the logger, which
- * may not be stopped. Author: Mahad Faisal* (2026)
+ * may not be stopped. Author: Mahad Faisal (2026)
  */
 #include <stdio.h>
 #include <string.h>

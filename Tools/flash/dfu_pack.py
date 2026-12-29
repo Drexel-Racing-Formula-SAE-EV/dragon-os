@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 """Pack an application for the DER26 bootloader (format: dfu_shared.h).
 
 <NAME>-image.bin          update file for Tools/flash/derflash.py; for the AMS also ST-LINK

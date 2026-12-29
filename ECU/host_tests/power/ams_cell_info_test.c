@@ -1,6 +1,6 @@
 /*
  * ams_cell_info_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * 0x6C1 cell information: new, missing (older AMS) and stopped.
  */

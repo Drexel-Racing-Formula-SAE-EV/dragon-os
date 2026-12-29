@@ -1,6 +1,6 @@
 /*
  * task_stack.h - how much of its stack a task never used, and which tasks are close to the end.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * In words of 4 bytes. FreeRTOS counts the bytes that still hold the fill pattern, up to 0.1 ms
  * for a large stack. What a low stack leads to stays with the board; a real overflow stops

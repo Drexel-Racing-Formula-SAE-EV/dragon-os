@@ -1,4 +1,4 @@
-/* ams_reg_table.c - see ams_reg_table.h. Author: Mahad Faisal* (2026) */
+/* ams_reg_table.c - see ams_reg_table.h. Author: Mahad Faisal (2026) */
 #include "app/diagnostics/ams_reg_table.h"
 
 #include "logic/faults/ams_safety.h"

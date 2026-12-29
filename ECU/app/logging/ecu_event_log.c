@@ -1,4 +1,4 @@
-/* ecu_event_log.c - see ecu_event_log.h. Author: Mahad Faisal* (2026) */
+/* ecu_event_log.c - see ecu_event_log.h. Author: Mahad Faisal (2026) */
 #include "app/logging/ecu_event_log.h"
 
 #include <stdio.h>

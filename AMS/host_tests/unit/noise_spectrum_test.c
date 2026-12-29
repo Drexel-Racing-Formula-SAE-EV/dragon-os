@@ -1,4 +1,4 @@
-/* Known signals through the noise spectrum. Author: Mahad Faisal* (2026) */
+/* Known signals through the noise spectrum. Author: Mahad Faisal (2026) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

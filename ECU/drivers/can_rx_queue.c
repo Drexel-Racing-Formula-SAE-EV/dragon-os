@@ -1,4 +1,4 @@
-/* can_rx_queue.c - see can_rx_queue.h. Author: Mahad Faisal* (2026) */
+/* can_rx_queue.c - see can_rx_queue.h. Author: Mahad Faisal (2026) */
 #include "drivers/can_rx_queue.h"
 
 static can_rx_frame_t queue[CAN_RX_QUEUE_LENGTH];

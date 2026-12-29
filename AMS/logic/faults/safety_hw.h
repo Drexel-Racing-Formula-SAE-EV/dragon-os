@@ -1,6 +1,6 @@
 /*
  * safety_hw.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The registers behind ams_safety.c, which includes it after its other headers.
  * The PC tests have their own version in host_tests/standin/.

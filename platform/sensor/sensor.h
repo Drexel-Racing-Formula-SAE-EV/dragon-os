@@ -1,6 +1,6 @@
 /*
  * sensor.h - analog sensors, one constant sensor_t for each, for both boards.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * A reading is always a value and a state. What a bad reading means, and how long it
  * may last, is decided by the task that asks: nothing here knows about faults or time.

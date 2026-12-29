@@ -1,6 +1,6 @@
 /*
  * safety_hw.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * PC tests: stands in for logic/faults/safety_hw.h. No registers, and the tests set
  * and read what the board would.

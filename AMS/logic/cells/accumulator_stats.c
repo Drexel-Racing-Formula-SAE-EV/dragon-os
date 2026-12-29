@@ -2,7 +2,7 @@
  * accumulator_stats.c
  *
  *  Created on: Feb 1, 2024
- *      Author: Mahad Faisal* (current implementation, 2026)
+ *      Author: Mahad Faisal (current implementation, 2026)
  *      First version by: Cole Bardin
  *
  * Cell voltage and temperature statistics, validity and invalidation.

@@ -1,6 +1,6 @@
 /*
  * cell_config.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The settings that the cell monitor library gets at start. It has no build switches.
  */

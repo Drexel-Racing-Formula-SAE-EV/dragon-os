@@ -1,6 +1,6 @@
 /**
  * @file can_frames_common.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Cole Bardin (cab572@drexel.edu)
  * @brief helpers that two or more of the CAN frame files use
  * @version 0.1

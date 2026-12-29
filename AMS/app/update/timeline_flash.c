@@ -1,4 +1,4 @@
-/* timeline_flash.c - see timeline_flash.h. Author: Mahad Faisal* (2026) */
+/* timeline_flash.c - see timeline_flash.h. Author: Mahad Faisal (2026) */
 #include "app/update/timeline_flash.h"
 
 #include <stddef.h>

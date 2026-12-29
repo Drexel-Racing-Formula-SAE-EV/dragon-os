@@ -1,4 +1,4 @@
-/* plant_model_adapter.h. Author: Mahad Faisal* (2026) */
+/* plant_model_adapter.h. Author: Mahad Faisal (2026) */
 #ifndef PLANT_MODEL_ADAPTER_H_
 #define PLANT_MODEL_ADAPTER_H_
 

@@ -1,6 +1,6 @@
 /*
  * event_flash.h - the event log of a board in its flash: platform/log/event_store.h with the
- * chip's registers. Author: Mahad Faisal* (2026)
+ * chip's registers. Author: Mahad Faisal (2026)
  *
  * The board decides when it may write: each word stops the core for up to 0.1 ms, 16 words per
  * poll. A build without the bootloader saves nothing, there the program may fill the place.

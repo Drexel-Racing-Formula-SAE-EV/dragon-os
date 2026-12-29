@@ -1,5 +1,5 @@
 /* timeline_flash_test.c - timelines in the AMS's flash: power-off half way, all places
- * full, BMS_OK high. Author: Mahad Faisal* (2026) */
+ * full, BMS_OK high. Author: Mahad Faisal (2026) */
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>

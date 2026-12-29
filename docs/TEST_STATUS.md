@@ -1,6 +1,6 @@
 # Test status of the shared code
 
-As of 2026-12-27. The AMS and ECU firmware have previously undergone hardware bring-up and bench testing in their original repositories. The newly consolidated gimmick-os revision has passed software regression testing and CI, with integrated hardware validation pending. Until then, the car's firmware comes from DER26-AMS and DER26-ECU.
+As of 2026-12-27. The AMS and ECU firmware have previously undergone hardware bring-up, bench testing and on-car driving in their original repositories. The newly consolidated gimmick-os revision has passed software regression testing and CI, with integrated hardware validation pending. Until then, the car's firmware comes from DER26-AMS and DER26-ECU.
 
 ## Passed on a PC, with all parts and the shared CAN driver
 

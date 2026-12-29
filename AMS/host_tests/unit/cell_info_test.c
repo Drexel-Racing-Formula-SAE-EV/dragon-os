@@ -1,6 +1,6 @@
 /*
  * cell_info_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Weakest-cell charge and the 0x6C1 frame bytes.
  */

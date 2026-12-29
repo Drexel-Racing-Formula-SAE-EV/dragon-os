@@ -1,4 +1,4 @@
-/* lock_wait.c - see lock_wait.h. Author: Mahad Faisal* (2026) */
+/* lock_wait.c - see lock_wait.h. Author: Mahad Faisal (2026) */
 #include "platform/health/lock_wait.h"
 
 #include "main.h"

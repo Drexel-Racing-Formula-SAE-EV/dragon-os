@@ -1,4 +1,4 @@
-/* i2c2_bus.c - see i2c2_bus.h. Author: Mahad Faisal* (2026) */
+/* i2c2_bus.c - see i2c2_bus.h. Author: Mahad Faisal (2026) */
 #include "board/i2c2_bus.h"
 
 #ifndef I2C2_BUS_HOST_TEST

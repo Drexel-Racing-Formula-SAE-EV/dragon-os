@@ -5,7 +5,7 @@
  * A board's table names them with the DER_ROWS_ macros. f is the board's own function for values
  * that are not one variable: it answers DER_COMMIT, DER_UPTIME and DER_STARTS itself, and hands
  * the rest to der_board_value().
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #ifndef BOARD_VALUES_H
 #define BOARD_VALUES_H

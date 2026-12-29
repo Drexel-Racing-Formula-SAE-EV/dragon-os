@@ -5,7 +5,7 @@ function result = run_sop(meas,prod_ekf,pack_cfg,cfg,varargin)
 % measurement image. Capacity/resistance SoH start from production conservative
 % priors unless independently available; hidden plant truth is never fed here.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 p=inputParser();p.addParameter('KeepFiles',false,@(x)islogical(x)&&isscalar(x));
 p.addParameter('WorkingDirectory','',@(x)ischar(x)||isstring(x));p.parse(varargin{:});opt=p.Results;
 S=size(prod_ekf.soc,2);if S~=5,error('mil:production:SopTopology','Expected five segment estimators.');end

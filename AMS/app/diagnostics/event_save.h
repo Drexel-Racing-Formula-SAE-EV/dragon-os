@@ -1,6 +1,6 @@
 /*
  * event_save.h - the event log in the AMS's flash.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Crashes and timelines have their own places. `fault events` lists what is here.
  */

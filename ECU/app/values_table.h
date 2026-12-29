@@ -1,6 +1,6 @@
 /*
  * values_table.h - the ECU values that a laptop can read over CAN: platform/link/values.h, `der list`.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Also the lists of events and the last crash. Read only, and the ECU sends nothing unless a laptop asks. A request comes in through the second
  * receive buffer of the chip (FIFO1), whose overflow is no fault, and waits in canbus_t until the gap after

@@ -3,7 +3,7 @@ function [tests, report] = normalize_dataset(raw, options)
 %
 % Positive current is always discharge after normalization.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 if nargin < 2
     options = struct();

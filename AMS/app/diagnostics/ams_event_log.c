@@ -1,4 +1,4 @@
-/* ams_event_log.c - see ams_event_log.h. Author: Mahad Faisal* (2026) */
+/* ams_event_log.c - see ams_event_log.h. Author: Mahad Faisal (2026) */
 #include "app/diagnostics/ams_event_log.h"
 
 #include <math.h>

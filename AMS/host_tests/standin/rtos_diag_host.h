@@ -1,6 +1,6 @@
 /*
  * rtos_diag_host.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * PC tests: includes ams_rtos_diag.c with a heap and stacks that the tests set.
  */

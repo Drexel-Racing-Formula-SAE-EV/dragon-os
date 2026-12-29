@@ -1,5 +1,5 @@
 /*
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  * AMS host tests: CAN bus-off recovery and safety policy by state.
  * Included by ams_host_test_runner.c, not compiled on its own.
  */

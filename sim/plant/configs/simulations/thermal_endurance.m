@@ -1,7 +1,7 @@
 function cfg = thermal_endurance()
 %THERMAL_ENDURANCE Repeated-load screening for passive-cooling sensitivity.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 cfg = us06_25c();
 paths = hil.project_paths();

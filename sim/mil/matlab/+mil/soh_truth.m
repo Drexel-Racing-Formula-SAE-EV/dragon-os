@@ -6,7 +6,7 @@ function truth_soh = soh_truth(truth, pack_cfg)
 % configured multiplicative plant parameter variation, independent of the
 % estimator's online R0 state.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 S = double(pack_cfg.segment_count);
 truth_soh = struct();
 truth_soh.capacity_group = truth.group_capacity_multiplier(:);

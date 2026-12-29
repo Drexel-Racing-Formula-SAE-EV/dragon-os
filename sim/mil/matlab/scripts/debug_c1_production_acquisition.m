@@ -10,7 +10,7 @@
 %   - segment consensus before re-anchoring,
 %   - conservative covariance reset and adaptive-R reset on anchor.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 
 clear functions;
 rehash;

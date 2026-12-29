@@ -1,6 +1,6 @@
 /*
  * adbms_recovery.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * A cell chip that resets by itself while driving. One chip gets its settings
  * back and is read again while BMS_OK stays up, for at most

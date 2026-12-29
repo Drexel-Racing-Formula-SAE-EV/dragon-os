@@ -1,6 +1,6 @@
 /*
  * power_limit_temp_test.c
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  *
  * The power limit of a healthy pack must not drop to 0 A because the cells are
  * cool or warm, or because the estimator skipped one reading.

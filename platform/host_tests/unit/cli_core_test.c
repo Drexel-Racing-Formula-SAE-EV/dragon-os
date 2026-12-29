@@ -1,5 +1,5 @@
 /* cli_core_test.c - lines in, bytes out, words, commands and numbers.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

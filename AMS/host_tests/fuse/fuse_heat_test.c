@@ -1,6 +1,6 @@
 /*
  * fuse_heat_test.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Tests for the new fuse heat model. The reference here is written separately
  * in double precision and searches for each limit instead of using the

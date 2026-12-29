@@ -1,6 +1,6 @@
 /*
  * ecu_pin_log.h - every edge of the four fault inputs, by pin interrupt.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * For the log only. The error task still reads the pins every 10 ms and decides;
  * this catches pulses in between and shows which pin moved first. A pin may

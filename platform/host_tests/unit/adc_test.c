@@ -1,5 +1,5 @@
 /* platform/hw/adc.c: the reads of both boards, with every step failing in turn.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #include "adc_fake.h"
 #include "check.h"
 #include "platform/hw/adc.h"

@@ -2,7 +2,7 @@
  * adbms6830_functions.h
  *
  *  Created on: May 13, 2025
- *      Author: Mahad Faisal* (current implementation, 2026)
+ *      Author: Mahad Faisal (current implementation, 2026)
  *      First version by: Brendan Hoag
  */
 

@@ -1,4 +1,4 @@
-# Author: Mahad Faisal* (2026)
+# Author: Mahad Faisal (2026)
 # Tests of platform/ that run on a PC: make -C platform/host_tests
 # A new test is unit/<name>_test.c plus one SRC_<name>_test line with the files it tests.
 CC ?= cc

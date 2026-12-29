@@ -1,4 +1,4 @@
-/* ams_power_state.c - see ams_power_state.h. Author: Mahad Faisal* (2026) */
+/* ams_power_state.c - see ams_power_state.h. Author: Mahad Faisal (2026) */
 #include "logic/power_limit/ams_power_state.h"
 #include "platform/lib/num.h"
 

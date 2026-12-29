@@ -1,4 +1,4 @@
-/* task_cpu_test.c. Author: Mahad Faisal* (2026) */
+/* task_cpu_test.c. Author: Mahad Faisal (2026) */
 #include <assert.h>
 #include <stdio.h>
 #include "platform/health/task_cpu.h"

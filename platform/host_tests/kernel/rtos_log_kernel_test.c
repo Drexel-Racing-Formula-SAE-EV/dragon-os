@@ -1,6 +1,6 @@
 /*
  * rtos_log_kernel_test.c - the timing log on the real kernel, with the FreeRTOSConfig.h of
- * the board. Author: Mahad Faisal* (2026)
+ * the board. Author: Mahad Faisal (2026)
  */
 #include <string.h>
 

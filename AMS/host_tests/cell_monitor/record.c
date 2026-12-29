@@ -1,6 +1,6 @@
 /*
  * record.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Everything the AMS sends to the cell chips, written down: the real driver and the real
  * scan task on the simulated chips of the fault rig. cell_monitor/run.sh compares it with

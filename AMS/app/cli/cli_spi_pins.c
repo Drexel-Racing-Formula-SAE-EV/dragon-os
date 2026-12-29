@@ -1,6 +1,6 @@
 /**
 * @file cli_spi_pins.c
-* @author Mahad Faisal* (current implementation, 2026)
+* @author Mahad Faisal (current implementation, 2026)
 * @note First version by Cole Bardin (cab572@drexel.edu)
 * @brief spi pins, onboard, cs and cspins: pin report and chip-select tests
 * @version 0.1

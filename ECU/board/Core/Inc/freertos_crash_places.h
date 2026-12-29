@@ -1,5 +1,5 @@
 /* freertos_crash_places.h - where the scheduler keeps its data. Only with ECU_CRASH_DUMP.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef FREERTOS_CRASH_PLACES_H
 #define FREERTOS_CRASH_PLACES_H
 #include <stdint.h>

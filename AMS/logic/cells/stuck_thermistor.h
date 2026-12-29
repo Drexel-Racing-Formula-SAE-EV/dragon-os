@@ -1,6 +1,6 @@
 /*
  * stuck_thermistor.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Warning for a stuck thermistor selector. Each segment board reads 24
  * thermistors through three ADG728 8-way selectors: sensors 0-7, 8-15, 16-23.

@@ -1,6 +1,6 @@
 /*
  * reduced_measurement_store.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Forced into every file of the topology guard test: a one-segment
  * measurement store with the configured pack's SoP/SoH model. Firmware builds

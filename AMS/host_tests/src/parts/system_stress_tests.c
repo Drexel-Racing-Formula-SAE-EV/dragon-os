@@ -1,5 +1,5 @@
 /*
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  * AMS host tests: whole system: start-up garbage, seeded fuzz and concurrent faults.
  * Included by ams_host_test_runner.c, not compiled on its own.
  */

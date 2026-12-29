@@ -2,7 +2,7 @@
  * ams.c
  *
  *  Created on: Mar 28, 2024
- *      Author: Mahad Faisal* (current implementation, 2026)
+ *      Author: Mahad Faisal (current implementation, 2026)
  *      First version by: Cole Bardin
  */
 

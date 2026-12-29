@@ -1,6 +1,6 @@
 /*
  * chips.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The simulated chain of ADBMS6830 chips with their muxes and sensors. The fault rig and
  * the test of the library alone (library_test.c) use it. Who includes it has before:

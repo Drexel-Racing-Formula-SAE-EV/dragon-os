@@ -1,7 +1,7 @@
 /*
 *   imd_task.h
 *   Created: 3/25/2024
-*   Author: Mahad Faisal* (2026 changes)
+*   Author: Mahad Faisal (2026 changes)
 *   First version by: Brendan Hoag
 *   Purpose: Device driver task for IR151-3204 ground fault monitoring system
 *   datasheet: https://www.benderinc.com/products/ground-fault-monitoring-ungrounded/isometer-ir155-03-04-series/

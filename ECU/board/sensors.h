@@ -1,6 +1,6 @@
 /*
  * sensors.h - the analog sensors of the ECU that go through platform/sensor.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * A new sensor needs a name here and a row in sensors.c. The pedal and brake sensors
  * still have their own drivers.

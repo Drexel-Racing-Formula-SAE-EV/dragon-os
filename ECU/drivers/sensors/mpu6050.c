@@ -2,7 +2,7 @@
  * mpu6050.c
  *
  *  Created on: Feb 19, 2024
- *      Author: Mahad Faisal* (2026 changes)
+ *      Author: Mahad Faisal (2026 changes)
  *      First version by: Cole Bardin & Azmain Yousuf
  */
 

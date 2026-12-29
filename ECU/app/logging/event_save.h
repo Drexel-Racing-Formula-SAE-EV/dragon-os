@@ -1,6 +1,6 @@
 /*
  * event_save.h - the event log in the ECU's flash, for when the SD card is out or stopped.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Crashes have their own place in flash, ecu_crash.h. `crash events` lists what is here.
  */

@@ -1,6 +1,6 @@
 /*
  * replay_runner.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Runs the real estimator task on a PC, 60S wheels-up configuration.
  * replay.py feeds it from a CAN log. Only the RTOS calls are replaced: the

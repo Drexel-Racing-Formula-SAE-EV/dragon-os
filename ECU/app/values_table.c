@@ -1,4 +1,4 @@
-/* values_table.c - see values_table.h. Author: Mahad Faisal* (2026) */
+/* values_table.c - see values_table.h. Author: Mahad Faisal (2026) */
 #include "app/values_table.h"
 
 #include "app/fault_flags.h"

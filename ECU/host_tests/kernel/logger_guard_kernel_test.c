@@ -2,7 +2,7 @@
  * logger_guard_kernel_test.c - crashes of the contained SD logger (ECU_LOGGER_CONTAINED=1)
  * on the real kernel with memory protection: the real logger, FatFs and SD driver on a
  * simulated card. Tasks with the priority and period of the pedal, CAN and error tasks run
- * next to it and may never be late. Author: Mahad Faisal* (2026)
+ * next to it and may never be late. Author: Mahad Faisal (2026)
  */
 #include <stdio.h>
 #include <string.h>

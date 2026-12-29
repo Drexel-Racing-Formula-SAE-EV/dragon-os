@@ -1,6 +1,6 @@
 /*
  * torque_chain.h - from the pedal to the torque that is asked of the inverter.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * 1 gate      no torque with a fault, before ready-to-drive or until the pedal was lifted
  * 2 pedal     pedal position to torque

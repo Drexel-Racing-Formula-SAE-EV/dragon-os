@@ -1,4 +1,4 @@
-/* watchdog.c - see watchdog.h. Author: Mahad Faisal* (2026) */
+/* watchdog.c - see watchdog.h. Author: Mahad Faisal (2026) */
 #include "platform/hw/watchdog.h"
 
 #include "platform/health/late_timer.h"

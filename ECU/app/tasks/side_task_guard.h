@@ -1,6 +1,6 @@
 /*
  * side_task_guard.h - stop a side task that hangs.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * The command line, accelerometer, dashboard and logger tasks do nothing the car needs.
  * One that hangs would take all the time of those below it. Every 100 ms the error task adds up the

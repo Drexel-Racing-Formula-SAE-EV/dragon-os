@@ -1,5 +1,5 @@
 /* num.h - small number helpers. All inline, so they also work in fast-memory functions.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #ifndef PLATFORM_LIB_NUM_H
 #define PLATFORM_LIB_NUM_H
 

@@ -1,6 +1,6 @@
 /**
  * @file error_task.h
- * @author Mahad Faisal* (current implementation, 2026)
+ * @author Mahad Faisal (current implementation, 2026)
  * @note First version by Ian Kennedy (ibk24@drexel.edu)
  * @brief
  * @version 0.1

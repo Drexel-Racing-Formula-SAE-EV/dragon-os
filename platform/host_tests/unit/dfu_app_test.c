@@ -1,5 +1,5 @@
 /* dfu_app_test.c - when a new image is confirmed, with the real flash addresses mapped on the PC.
- * Author: Mahad Faisal* (2026) */
+ * Author: Mahad Faisal (2026) */
 #define _GNU_SOURCE
 #include <assert.h>
 #include <stdio.h>

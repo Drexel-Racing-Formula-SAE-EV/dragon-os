@@ -1,4 +1,4 @@
-/* The arithmetic of the current sample stream. Author: Mahad Faisal* (2026) */
+/* The arithmetic of the current sample stream. Author: Mahad Faisal (2026) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -4,7 +4,7 @@ function result = run_scenario(scenario,varargin)
 % This runner deliberately reuses sim/plant only as the checked-in battery
 % plant/parameter library. It does not invoke the real-time HIL target.
 %
-% Author: Mahad Faisal* (2026)
+% Author: Mahad Faisal (2026)
 p=inputParser();
 p.addParameter('OutputDirectory','',@(x)ischar(x)||isstring(x));
 p.addParameter('Export',true,@(x)islogical(x)&&isscalar(x));

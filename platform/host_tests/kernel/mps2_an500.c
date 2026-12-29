@@ -1,6 +1,6 @@
 /*
  * mps2_an500.c - start-up, clock and output on QEMU's mps2-an500 (Cortex-M7).
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  */
 #include <string.h>
 

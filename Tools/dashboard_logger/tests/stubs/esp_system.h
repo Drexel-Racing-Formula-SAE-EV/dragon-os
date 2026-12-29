@@ -1,2 +1,2 @@
-/* esp_system.h. Author: Mahad Faisal* (2026) */
+/* esp_system.h. Author: Mahad Faisal (2026) */
 #include "esp_test_stubs.h"

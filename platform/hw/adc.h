@@ -1,6 +1,6 @@
 /*
  * adc.h - one reading of an analog input, for both boards.
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Each input is a constant in the board's own files. Nothing here waits longer than
  * the time-out of the input. The caller holds the lock of a shared converter.

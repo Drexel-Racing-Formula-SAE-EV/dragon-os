@@ -1,6 +1,6 @@
 /*
  * adbms_sim.c
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * What the simulator build does in place of the cell chips, see adbms_sim.h.
  */

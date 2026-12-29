@@ -1,4 +1,4 @@
-/* cli_core.c - see cli_core.h. Author: Mahad Faisal* (2026) */
+/* cli_core.c - see cli_core.h. Author: Mahad Faisal (2026) */
 #include "platform/cli/cli_core.h"
 
 #include <errno.h>

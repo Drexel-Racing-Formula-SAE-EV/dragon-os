@@ -1,6 +1,6 @@
 /*
  * ams_problem_log.h
- * Author: Mahad Faisal* (2026)
+ * Author: Mahad Faisal (2026)
  *
  * Two log-only CAN frames: what blocks BMS_OK and why the current limit is low
  * (0x6C3), and how noisy the readings are (0x6C4). Nothing acts on them. docs/ams/AMS_ECU_CAN_CONTRACT.md has the bytes.

@@ -1,4 +1,4 @@
-/* side_task_guard.c - see side_task_guard.h. Author: Mahad Faisal* (2026) */
+/* side_task_guard.c - see side_task_guard.h. Author: Mahad Faisal (2026) */
 #include "app/tasks/side_task_guard.h"
 
 #include "platform/health/task_cpu.h"

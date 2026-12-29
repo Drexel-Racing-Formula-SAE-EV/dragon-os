@@ -2,7 +2,7 @@
  * adbms_diagnostics.c
  *
  *  Created on: June 3, 2025
- *      Author: Mahad Faisal* (current implementation, 2026)
+ *      Author: Mahad Faisal (current implementation, 2026)
  *      First version by: Cole Bardin
  *
  * Device resets, diagnostic confirm, open-wire checks and the periodic diagnostics.
